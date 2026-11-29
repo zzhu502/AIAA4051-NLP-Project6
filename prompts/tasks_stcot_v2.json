@@ -1,0 +1,6 @@
+{
+  "template_version": "tasks_stcot_v2",
+  "verify_indexed": "[VER-COT]\n{grid_text}Candidate plan: {candidate_text}\nTask: Simulate step-by-step coordinates from Start, then output '||' followed by 'valid' or 'invalid | step=<index> | reason=<collision|out_of_bounds|illegal_action|goal_not_reached>'. Format: 0:r,c 1:r,c ... (=G / ! / ? / END!) || <verdict>.\nAnswer:",
+  "verify_compact": "[VER-COT-C]\n{grid_text}Candidate plan: {candidate_text}\nTask: Simulate step-by-step coordinates from Start, then output '||' followed by 'valid' or 'invalid | step=<index> | reason=<collision|out_of_bounds|illegal_action|goal_not_reached>'. Format: r,c r,c ... (=G / ! / ? / END!) || <verdict>.\nAnswer:",
+  "repair_state": "[REP-STATE]\n{grid_text}Candidate plan: {candidate_text}\nFeedback: {feedback_text}\nTask: Use the failure diagnosis and state coordinates to output a complete valid action sequence from Start to Goal using only {{up, down, left, right}}.\nAnswer:"
+}

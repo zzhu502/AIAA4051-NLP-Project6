@@ -1,0 +1,5 @@
+Grid navigation (0-based [row,col]; up decreases row, down increases row, left decreases col, right increases col).
+Size: {height}x{width}
+Start: [{start_row},{start_col}]
+Goal: [{goal_row},{goal_col}]
+Obstacles: {obstacles}
