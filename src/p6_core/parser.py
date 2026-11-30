@@ -88,7 +88,7 @@ def format_candidate_actions(
 ) -> str:
     """Format candidate actions for prompts (plain or 1-based step-indexed)."""
     if not actions:
-        return "<empty>"
+        return "[empty]"
     if numbered:
         return " ".join(f"{i}:{tok}" for i, tok in enumerate(actions, start=1))
     return " ".join(actions)

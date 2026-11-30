@@ -7,8 +7,9 @@
 ## 1. 项目必读文档（优先级从高到低）
 
 1. **`DESIGN_v2.md`**（**v2.2 · Locked，当前唯一权威技术与实验定稿**）：涵盖两轨独立核算、v2.2 数据与执行契约、`ST-CoT` 双格式与 5 项在线自洽门控、15%（210/1,400）确定性坐标置空主消融、三基线 + 2×2 探针 + Tier-1 必做 4 项及 Phase 1/2 架构。
-2. **`DECISION_REVIEW_HANDOFF.md`**（原始 v2.0 决策背景与 5 项裁决/9 项扩展源起）与 **`DECISION_REVIEW_FEEDBACK.md`**（独立审校修订意见与外部单例 tokenizer 测量记录）。
-3. **官方原始 PDF**：
+2. **`PHASE2_PRACTICE_SUMMARY.md`**（**Phase 2 练习轨收口与正式脚本接口总账**）：汇总 4060 Ti 练习轨全部实测（Tokenizer 0 `<unk>`/P95、三基线 Pilot、统一新口径三模型 2×2 矩阵与 77M M3 反超 248M M0、`formal_rehearsal_v22` 端到端预演、P-A/P-B/P-C/15% 坐标置空/编号消融/Zero-shot 与全链路案例）、8 项关键排雷经验、4060 Ti 全流程耗时上界（`32.1 min / 0.54 GPU-h`）及正式轨脚本 CLI/环境变量契约。
+3. **`DECISION_REVIEW_HANDOFF.md`**（原始 v2.0 决策背景与 5 项裁决/9 项扩展源起）与 **`DECISION_REVIEW_FEEDBACK.md`**（独立审校修订意见与外部单例 tokenizer 测量记录）。
+4. **官方原始 PDF**：
    - `项目要求/Project6_Grid_Path_Planning.pdf`（主依据）
    - `项目要求/AIAA4051_Project_Evaluation.pdf`（评分细则：Poster 10%、Report 13% 含 23 分计算效率、个人 Code Interview 12%）
    - `数据与接口约定/P6_数据与接口约定_v1.3_补充稿.pdf`（仅作历史参考契约，已剥离多人协作与 `diag` 包袱）
@@ -52,23 +53,26 @@
 
 ---
 
-## 5. 合流后 WSL2 第一批验证与 Phase 2 启动顺序
+## 5. 当前项目进度与核心验证入口
 
-1. **回归纯 CPU 契约与流程单测（应秒级全通）**：
+> **当前状态**：Phase 1 纯 CPU 契约层与 **Phase 2 本地 4060 Ti 练习轨已全面收口**（详见 `PHASE2_PRACTICE_SUMMARY.md`），代码库已具备可直接用于后续正式轨的基础设施无关脚本，全套回归测试为 **`44 passed, 0 skipped`**。
+
+1. **全套契约、Layer 2 与 GPU 集成回归单测**：
    ```bash
    cd /home/zzhu/projects/NLP_Project6
-   /home/zzhu/.venvs/nlp_project6/bin/python -m pytest -v
+   PPNL_EXECUTOR_PATH=<path-to-executor-point-sg.py> \
+     /home/zzhu/.venvs/nlp_project6/bin/python -m pytest -v
    ```
-2. **原地生成并独立审计练习轨合成数据（约 4 秒，4,000/200/200/200）**：
-   ```bash
-   /home/zzhu/.venvs/nlp_project6/bin/python scripts/build_practice_data.py \
-     --output-dir artifacts/practice/data_prac_v22
-   ```
-   *(若已拉取官方 PPNL 仓库，先提取 817 个官方 `env_hash` 写入纯哈希排重文件，再传入 `--forbidden-hashes-file` 断言 0 交集；同时可设 `PPNL_EXECUTOR_PATH` 激活 Layer 2 真实 `executor-point-sg.py` SHA-256 + AST 一致性回归。)*
-3. **按 `DESIGN_v2.md` 推进 Phase 2 GPU 实现**：
-   - 基于 `src/p6_models/pipeline.py` 的抽象 `ModelRunner` 接口实现 `hf_runner.py`、`constrained.py` 与 `trainer.py`（支持 `per_task` 与 `multitask`，`bf16` 适配 8GB 显存）；
-   - 在官方 `Flan-T5-small`、`Flan-T5-base`、`BART-base` tokenizer 上复测 `stcot-indexed` vs `stcot-compact` 的全量 P95 长度与 0 `<unk>` 编码解码；
-   - 在合成练习轨执行 30–50 步 Pilot 吞吐/显存实测与 2×2 探针矩阵（`M0–M3`，锁定 `K=1` 主对比 + `K=1→2` 迭代 + 15% 坐标置空消融 + `P-A`/`P-C` 子探针）。
+2. **练习轨已完成产物（保留在本地 `artifacts/practice/`，不入 Git、严禁跨轨迁移）**：
+   - 合成数据 `artifacts/practice/data_prac_v22`（4,000/200/200/200，与 817 官方环境 0 交集）；
+   - 官方 Tokenizer 全量基准 `tokenizer_benchmark_v22.json`（0 `<unk>`）与三基线 Pilot 报告；
+   - 统一新口径（`BS=4, GA=1, epochs=3.0, cot_style=indexed, numbered_actions=True`）三模型完整 2×2 矩阵（`Flan-T5-small` / `BART-base` / `Flan-T5-base`）与 `P-A`/`P-B`/`P-C`/Tier-1 #3 探针；
+   - 正式脚本 100% 端到端预演 `artifacts/practice/formal_rehearsal_v22/`（`primary_selection.json`、`summary_bundle.json`、`summary_tables.md`、`cost_ledger.jsonl`）。
+3. **已就绪的基础设施无关正式轨入口（零本机路径硬编码，接口详见 `PHASE2_PRACTICE_SUMMARY.md` §4.2）**：
+   - `scripts/build_formal_data.py`：从固定 commit 4 文件构建正式集并执行 Layer 2 真实 `executor-point-sg.py` SHA-256 + AST 逐条一致性门控；
+   - `scripts/benchmark_tokenizers.py --splits train dev`：在 `test_id`/`test_ood` 封存期执行只读 `train/dev` tokenizer 复检；
+   - `scripts/run_pilot.py --track formal`：执行 30–50 步正式轨 Pilot 吞吐/显存基准；
+   - `scripts/run_formal_track.py --track formal`：执行三基线冻结选型 → 主模型 `M3` 训练与消融 → 一次性开箱评测 `test_id`/`test_ood` → 导出 `summary_tables.md` & `summary_bundle.json`。
 
 ---
 

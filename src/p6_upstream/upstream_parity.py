@@ -12,9 +12,10 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import os
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from p6_core.errors import ContractError, DatasetError
 from p6_core.executor import MOVES, execute, validate_task
@@ -138,15 +139,29 @@ def load_upstream_is_goal_from_file(
     source = p.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(p))
 
+    fn_node: Optional[ast.FunctionDef] = None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "is_goal":
+            fn_node = node
+            break
+
+    if fn_node is None:
+        raise ContractError(f"Function `is_goal` not found in {p}")
+
+    # Only include imports actually referenced inside `is_goal` (avoids unused third-party
+    # imports such as `pandas` at top level of upstream executor-point-sg.py).
+    used_names: Set[str] = {
+        n.id for n in ast.walk(fn_node) if isinstance(n, ast.Name)
+    }
     target_nodes: List[ast.stmt] = []
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
-            target_nodes.append(node)
-        elif isinstance(node, ast.FunctionDef) and node.name == "is_goal":
-            target_nodes.append(node)
-
-    if not any(isinstance(n, ast.FunctionDef) and n.name == "is_goal" for n in target_nodes):
-        raise ContractError(f"Function `is_goal` not found in {p}")
+            bound_names = {
+                alias.asname or alias.name.split(".")[0] for alias in node.names
+            }
+            if bound_names & used_names:
+                target_nodes.append(node)
+    target_nodes.append(fn_node)
 
     isolated_module = ast.Module(body=target_nodes, type_ignores=[])
     ast.fix_missing_locations(isolated_module)
@@ -161,13 +176,24 @@ def _invoke_upstream_is_goal(
     task: TaskView,
     actions: Sequence[str],
 ) -> int:
-    """Invoke either our 2-arg reference spec or upstream PPNL `is_goal` signature cleanly."""
+    """Invoke either our 2-arg reference spec or real upstream 5-arg PPNL `is_goal`."""
     world = task_to_upstream_world(task)
     actions_str = " ".join(actions)
+    params = list(inspect.signature(is_goal_fn).parameters.values())
+    if len(params) == 5:
+        # Real upstream PPNL signature: is_goal(grid, pos, actions, nx, ny)
+        return int(
+            is_goal_fn(
+                world,
+                (task.start[0], task.start[1]),
+                actions_str,
+                task.height,
+                task.width,
+            )
+        )
     try:
         return int(is_goal_fn(world, actions_str))
     except TypeError:
-        # Upstream PPNL signature may take (actions_str, world) or (world, actions_str, ...).
         return int(is_goal_fn(actions_str, world))
 
 
@@ -190,7 +216,7 @@ def check_parity_batch(
     sha_verified: Optional[str] = None
     fn: Callable[..., Any]
 
-    env_path = os.environ.get("PPNL_EXECUTOR_PATH")
+    env_path = os.environ.get("PPNL_EXECUTOR_PATH") if require_real_file else None
     resolved_path = executor_path or env_path
 
     if is_goal_fn is not None:

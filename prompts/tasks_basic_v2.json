@@ -1,6 +1,6 @@
 {
   "template_version": "tasks_basic_v2",
-  "generate": "[GEN]\n{grid_text}Task: Generate a valid shortest action sequence from Start to Goal using only space-separated tokens from {{up, down, left, right}}.\nAnswer:",
-  "verify": "[VER]\n{grid_text}Candidate plan: {candidate_text}\nTask: Verify the candidate plan. Output exactly 'valid' or 'invalid | step=<1-based index> | reason=<collision|out_of_bounds|illegal_action|goal_not_reached>'. Use step=L+1 for goal_not_reached.\nAnswer:",
-  "repair": "[REP]\n{grid_text}Candidate plan: {candidate_text}\nFeedback: {feedback_text}\nTask: Repair the candidate plan and output a complete valid action sequence from Start to Goal using only {{up, down, left, right}}.\nAnswer:"
+  "generate": "[GEN]\n{grid_text}Task: Generate a valid shortest action sequence from Start to Goal using only space-separated tokens from [up, down, left, right].\nAnswer:",
+  "verify": "[VER]\n{grid_text}Candidate plan: {candidate_text}\nTask: Verify the candidate plan. Output exactly 'valid' or 'invalid | step=STEP | reason=REASON' where REASON is one of (collision|out_of_bounds|illegal_action|goal_not_reached). Use step=L+1 for goal_not_reached.\nAnswer:",
+  "repair": "[REP]\n{grid_text}Candidate plan: {candidate_text}\nFeedback: {feedback_text}\nTask: Repair the candidate plan and output a complete valid action sequence from Start to Goal using only [up, down, left, right].\nAnswer:"
 }

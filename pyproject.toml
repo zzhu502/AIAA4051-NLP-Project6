@@ -16,6 +16,8 @@ gpu = [
     "transformers>=4.40",
     "accelerate>=0.30",
     "tokenizers>=0.20",
+    "safetensors>=0.4",
+    "sentencepiece>=0.2",
 ]
 dev = [
     "pytest>=7.4",
