@@ -275,6 +275,7 @@ class HFModelRunner(ModelRunner):
         max_new_tokens: int,
         candidate_length: Optional[int] = None,
         cot_style: Optional[str] = None,
+        logits_processor_override: Optional[Any] = None,
     ) -> ModelCallResult:
         model = self.models_by_task[task_name]
         enc = self.tokenizer(
@@ -301,7 +302,9 @@ class HFModelRunner(ModelRunner):
             "length_penalty": 1.0,
             "early_stopping": self.decoding.num_beams > 1,
         }
-        if self.decoding.constrained_decoding:
+        if logits_processor_override is not None:
+            gen_kwargs["logits_processor"] = logits_processor_override
+        elif self.decoding.constrained_decoding:
             gen_kwargs["logits_processor"] = build_logits_processors(
                 task=task_name,
                 tokenizer=self.tokenizer,

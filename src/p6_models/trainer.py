@@ -56,7 +56,7 @@ from .hf_runner import (
     get_cuda_vram_mb,
     reset_cuda_vram_peaks,
 )
-from .prompt_builder import PromptBuilder
+from .prompt_builder import PromptBuilder, VALID_GRID_REPRESENTATIONS
 
 INSTRUCTOR_HARDWARE_POLICY_NOTE = (
     "Instructor authorized own GPU resources (2026-12-01): "
@@ -131,6 +131,7 @@ class TrainConfig:
     verify_cot_style: Optional[str] = None  # None | "indexed" | "compact"
     repair_use_state: bool = False
     numbered_actions: bool = False
+    grid_representation: str = "coords"  # "coords" | "grid_only"
     coord_null_ratio: float = 0.15
     coord_null_seed: int = 405106
     num_train_epochs: float = 3.0
@@ -164,6 +165,11 @@ class TrainConfig:
             )
         if self.verify_cot_style is not None and self.verify_cot_style not in VALID_STCOT_STYLES:
             raise ContractError(f"Invalid verify_cot_style: {self.verify_cot_style!r}")
+        if self.grid_representation not in VALID_GRID_REPRESENTATIONS:
+            raise ContractError(
+                f"Invalid grid_representation: {self.grid_representation!r}; "
+                f"expected one of {VALID_GRID_REPRESENTATIONS}"
+            )
         if self.num_train_epochs <= 0 or self.num_train_epochs > 3.0:
             raise ContractError(
                 f"v2.2 hard limit violated: num_train_epochs must be in (0, 3.0], got {self.num_train_epochs}"
@@ -321,11 +327,22 @@ def _tokenize_and_precheck(
             }
         )
 
+    def _p95(vals: Sequence[int]) -> int:
+        if not vals:
+            return 0
+        s = sorted(vals)
+        idx = max(0, min(len(s) - 1, math.ceil(0.95 * len(s)) - 1))
+        return int(s[idx])
+
     stats = {
         "n_examples": len(tokenized_rows),
         "total_input_tokens": sum(in_lens),
         "total_target_tokens": sum(tgt_lens),
+        "mean_input_tokens": round(sum(in_lens) / len(in_lens), 2) if in_lens else 0.0,
+        "p95_input_tokens": _p95(in_lens),
         "max_input_tokens_seen": max(in_lens) if in_lens else 0,
+        "mean_target_tokens": round(sum(tgt_lens) / len(tgt_lens), 2) if tgt_lens else 0.0,
+        "p95_target_tokens": _p95(tgt_lens),
         "max_target_tokens_seen": max(tgt_lens) if tgt_lens else 0,
         "unk_count": 0,
     }
@@ -397,6 +414,7 @@ def validate_pilot_for_resume(
         "verify_cot_style",
         "repair_use_state",
         "numbered_actions",
+        "grid_representation",
         "coord_null_ratio",
         "coord_null_seed",
         "num_train_epochs",
@@ -406,6 +424,8 @@ def validate_pilot_for_resume(
         "seed",
     ):
         found_v = cfg.get(field_name)
+        if field_name == "grid_representation" and found_v is None:
+            found_v = "coords"
         exp_v = getattr(expected_cfg, field_name)
         if isinstance(exp_v, float):
             if found_v is None or abs(float(found_v) - exp_v) > 1e-12:
@@ -468,7 +488,12 @@ def train_seq2seq_model(
     if cfg.pilot_stop_at_step is not None and resume_from_pilot_dir is not None:
         raise ContractError("Cannot specify both cfg.pilot_stop_at_step and resume_from_pilot_dir.")
 
-    pb = prompt_builder or PromptBuilder()
+    pb = prompt_builder or PromptBuilder(grid_representation=cfg.grid_representation)
+    if pb.grid_representation != cfg.grid_representation:
+        raise ContractError(
+            f"PromptBuilder grid_representation={pb.grid_representation!r} "
+            f"!= TrainConfig.grid_representation={cfg.grid_representation!r}"
+        )
     ds_root = Path(dataset_dir)
     out_root = Path(output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
