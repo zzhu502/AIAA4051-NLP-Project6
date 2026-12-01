@@ -615,12 +615,28 @@ def render_summary_tables_md(bundle: Mapping[str, Any]) -> str:
     lines.append(f"# AIAA 4051 P6 — Experiment Summary Tables (`{meta['track']}` track)")
     lines.append("")
     lines.append(f"- **Track**: `{meta['track']}` | **Dataset**: `{meta['dataset_version']}` (`data_manifest_sha256={meta['data_manifest_sha256'][:16]}...`)")
-    lines.append(f"- **Seed**: `{meta['seed']}` | **ST-CoT Style**: `{meta['cot_style']}` | **Numbered Actions**: `{meta['numbered_actions']}`")
+    lines.append(f"- **Seed**: `{meta['seed']}` | **ST-CoT Style**: `{meta['cot_style']}` | **Numbered Actions**: `{meta['numbered_actions']}` | **Device Bucket**: `{meta.get('device_bucket')}`")
     lines.append(
         f"- **Frozen Primary Model**: `{sel['selected_model_id']}` (`{primary_key}`, "
         f"`{sel['selected_n_params']:,}` params, `Score_dev={sel['selected_score_dev']:.4f}`, "
         f"`dev_run_id={sel['selected_dev_run_id']}`, `ckpt_hash={sel['selected_checkpoint_hash'][:16]}...`)"
     )
+    hw = meta.get("hardware_profile")
+    if isinstance(hw, Mapping):
+        gpu_desc = (
+            f"`{hw.get('gpu_name')}` ({hw.get('gpu_total_vram_mb')} MB VRAM, CC `{hw.get('gpu_compute_capability')}`, `bf16={hw.get('bf16_supported')}`)"
+            if hw.get("cuda_available")
+            else "`CPU-only`"
+        )
+        lines.append(
+            f"- **Hardware & Device Disclosure**: GPU={gpu_desc} | "
+            f"CPU=`{hw.get('cpu_model')}` ({hw.get('cpu_count')} threads) | "
+            f"OS=`{hw.get('os_platform')}` | "
+            f"Python `{hw.get('python_version')}`, PyTorch `{hw.get('torch_version')}` (CUDA `{hw.get('cuda_version')}`), "
+            f"Transformers `{hw.get('transformers_version')}`"
+        )
+        if hw.get("hardware_policy_note"):
+            lines.append(f"- **Hardware Policy Note**: {hw['hardware_policy_note']}")
     lines.append("")
 
     # Table 1: Three-baseline Quality-Cost Pareto Table

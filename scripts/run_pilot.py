@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin CLI for v2.2 §5.1 30–50 step Pilot VRAM/throughput benchmark (practice or formal)."""
+"""Thin CLI for v2.2 §5.1 Option A Resumable 30–50 step Pilot VRAM/throughput benchmark."""
 
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from p6_models.trainer import run_pilot_benchmark
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run 30-50 step Pilot benchmark (v2.2).")
+    parser = argparse.ArgumentParser(
+        description="Run Option A resumable 30-50 step Pilot benchmark (v2.2)."
+    )
     parser.add_argument(
         "--track",
         default="practice",
@@ -30,11 +32,30 @@ def main() -> None:
     )
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--pilot-steps", type=int, default=40)
+    parser.add_argument(
+        "--training-regime",
+        default="multitask",
+        choices=("per_task", "multitask"),
+        help="Training regime to pilot (use 'per_task' + 'generate' for Phase A M0 resume, 'multitask' + 'all' for Phase B M3 resume).",
+    )
+    parser.add_argument(
+        "--task-subset",
+        default="all",
+        choices=("generate", "verify", "repair", "all"),
+        help="Task subset to pilot ('all' for multitask; 'generate'/'verify'/'repair' for per_task).",
+    )
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--grad-accum", type=int, default=1)
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--grad-checkpointing", action="store_true")
     parser.add_argument("--cot-style", default="indexed", choices=("indexed", "compact"))
+    parser.add_argument(
+        "--no-state-repair",
+        dest="repair_use_state",
+        action="store_false",
+        default=True,
+        help="Disable state repair template (automatically disabled for per_task generate).",
+    )
     parser.add_argument(
         "--numbered-actions",
         dest="numbered_actions",
@@ -47,6 +68,13 @@ def main() -> None:
         dest="numbered_actions",
         action="store_false",
         help="Disable 1-based numbered candidate actions.",
+    )
+    parser.add_argument(
+        "--non-resumable",
+        dest="resumable",
+        action="store_false",
+        default=True,
+        help="Disable Option A resumable checkpointing (not recommended for formal track).",
     )
     parser.add_argument("--dev-samples", type=int, default=30)
     parser.add_argument("--seed", type=int, default=405106)
@@ -66,13 +94,17 @@ def main() -> None:
         output_dir=args.output_dir,
         track=args.track,
         pilot_steps=args.pilot_steps,
+        training_regime=args.training_regime,
+        task_subset=args.task_subset,
         per_device_train_batch_size=args.batch_size,
         gradient_accumulation_steps=args.grad_accum,
         learning_rate=args.lr,
         gradient_checkpointing=args.grad_checkpointing,
         verify_cot_style=args.cot_style,
+        repair_use_state=args.repair_use_state,
         numbered_actions=args.numbered_actions,
         dev_decode_sample_count=args.dev_samples,
+        resumable=args.resumable,
         seed=args.seed,
     )
     print(json.dumps(report, indent=2, ensure_ascii=False))

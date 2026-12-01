@@ -2,7 +2,7 @@
 
 Supports:
 - Both shared `multitask` checkpoints and 3-head `per_task` checkpoints (`M0`/`M1`).
-- Native `bf16` inference on RTX 4060 Ti 8GB (and 4090) with exact CUDA-synchronized
+- Native `bf16` inference on RTX 4060 Ti 8GB (practice & formal tracks) with exact CUDA-synchronized
   latency, `input_tokens`, `output_tokens`, `finish_reason` ('eos' vs 'length'), and
   separate peak allocated/reserved VRAM tracking.
 - Non-silent input length precheck (never truncates silently).

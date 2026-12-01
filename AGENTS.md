@@ -6,10 +6,11 @@
 
 ## 1. 项目必读文档（优先级从高到低）
 
-1. **`DESIGN_v2.md`**（**v2.2 · Locked，当前唯一权威技术与实验定稿**）：涵盖两轨独立核算、v2.2 数据与执行契约、`ST-CoT` 双格式与 5 项在线自洽门控、15%（210/1,400）确定性坐标置空主消融、三基线 + 2×2 探针 + Tier-1 必做 4 项及 Phase 1/2 架构。
-2. **`PHASE2_PRACTICE_SUMMARY.md`**（**Phase 2 练习轨收口与正式脚本接口总账**）：汇总 4060 Ti 练习轨全部实测（Tokenizer 0 `<unk>`/P95、三基线 Pilot、统一新口径三模型 2×2 矩阵与 77M M3 反超 248M M0、`formal_rehearsal_v22` 端到端预演、P-A/P-B/P-C/15% 坐标置空/编号消融/Zero-shot 与全链路案例）、8 项关键排雷经验、4060 Ti 全流程耗时上界（`32.1 min / 0.54 GPU-h`）及正式轨脚本 CLI/环境变量契约。
-3. **`DECISION_REVIEW_HANDOFF.md`**（原始 v2.0 决策背景与 5 项裁决/9 项扩展源起）与 **`DECISION_REVIEW_FEEDBACK.md`**（独立审校修订意见与外部单例 tokenizer 测量记录）。
-4. **官方原始 PDF**：
+1. **`FORMAL_TRACK_HANDOFF.md`**（**当前主战场 · RTX 4060 Ti 正式轨分阶段推进手册与交接总纲**）：记录 2026-12-01 教师书面批准自有 GPU 决议、Stage 1→6 精确 CLI 命令、Option A 可续训 Pilot 衔接、分阶段人工审批闸门（`--stop-after phase_a / phase_b / all`）与每步验收核查清单。
+2. **`DESIGN_v2.md`**（**v2.2 · Locked，权威技术与实验定稿**）：涵盖两轨独立核算、v2.2 数据与执行契约、`ST-CoT` 双格式与 5 项在线自洽门控、15%（210/1,400）确定性坐标置空主消融、三基线 + 2×2 探针 + Tier-1 必做 4 项及 Phase 1/2 架构。
+3. **`PHASE2_PRACTICE_SUMMARY.md`**（**Phase 2 练习轨收口与正式脚本接口总账**）：汇总 4060 Ti 练习轨全部实测（Tokenizer 0 `<unk>`/P95、三基线 Pilot、统一新口径三模型 2×2 矩阵与 77M M3 反超 248M M0、`formal_rehearsal_v22` 端到端预演、P-A/P-B/P-C/15% 坐标置空/编号消融/Zero-shot 与全链路案例）、8 项关键排雷经验、4060 Ti 全流程耗时上界（`32.1 min / 0.54 GPU-h`）及正式轨脚本 CLI/环境变量契约。
+4. **`DECISION_REVIEW_HANDOFF.md`** 与 **`DECISION_REVIEW_FEEDBACK.md`**（原始 v2.0 决策背景、审校修订意见与外部单例 tokenizer 测量记录，作历史参考）。
+5. **官方原始 PDF**：
    - `项目要求/Project6_Grid_Path_Planning.pdf`（主依据）
    - `项目要求/AIAA4051_Project_Evaluation.pdf`（评分细则：Poster 10%、Report 13% 含 23 分计算效率、个人 Code Interview 12%）
    - `数据与接口约定/P6_数据与接口约定_v1.3_补充稿.pdf`（仅作历史参考契约，已剥离多人协作与 `diag` 包袱）
@@ -44,7 +45,7 @@
 - **隔离红线**：
   - **严禁触碰旧 CV 项目（`cv-home` 端口 22）的任何目录、进程、配置或仓库**；
   - **严禁修改或复用 `~/.venvs/` 下的其他虚拟环境**，本项目仅使用 `/home/zzhu/.venvs/nlp_project6/`；
-  - **两轨严格隔离**：4060 Ti 练习轨数据、训练权重、优化器状态、预测缓存与分数全部留在本地练习轨（`artifacts/practice/`），严禁带入未来的 4090 正式轨（`artifacts/formal/`）。
+  - **两轨严格隔离（同机 `RTX 4060 Ti 8GB`）**：2026-12-01 课程教师已书面批准直接使用自有 GPU（如实报告设备信息，无需严格硬件折算）。练习轨（`artifacts/practice/`，`gpu_4060ti_practice`）数据、训练权重、优化器状态、预测缓存与分数全部留在本地练习轨，**严禁带入或复用到正式轨（`artifacts/formal/`，`gpu_4060ti_formal`）**。
 - **SSH 端口转发运维自愈**：
   - 若台式机重启或手动执行 `wsl --shutdown` 导致 `node-nlp-wsl:2222` 端口转发失效，在 **Mac** 执行以下命令即可恢复：
     ```bash
@@ -55,12 +56,12 @@
 
 ## 5. 当前项目进度与核心验证入口
 
-> **当前状态**：Phase 1 纯 CPU 契约层与 **Phase 2 本地 4060 Ti 练习轨已全面收口**（详见 `PHASE2_PRACTICE_SUMMARY.md`），代码库已具备可直接用于后续正式轨的基础设施无关脚本，全套回归测试为 **`44 passed, 0 skipped`**。
+> **当前状态**：Phase 1 纯 CPU 契约层、Phase 2 本地 4060 Ti 练习轨与 **Stage 0 正式轨收口改造（`gpu_4060ti_formal` 账本桶 + 硬件档案自动披露 + Option A 可续训 Pilot + `--stop-after phase_a/phase_b/all` 人工审阅闸门）已全部完成**（详见 `FORMAL_TRACK_HANDOFF.md` 与 `PHASE2_PRACTICE_SUMMARY.md`），全套回归测试为 **`46 passed, 0 skipped`**，`artifacts/formal/` 处于完全干净待启动状态。
 
 1. **全套契约、Layer 2 与 GPU 集成回归单测**：
    ```bash
    cd /home/zzhu/projects/NLP_Project6
-   PPNL_EXECUTOR_PATH=<path-to-executor-point-sg.py> \
+   PPNL_EXECUTOR_PATH=.cache/ppnl_official/ppnl-spatial-temporal-reasoning/evaluate/executor-point-sg.py \
      /home/zzhu/.venvs/nlp_project6/bin/python -m pytest -v
    ```
 2. **练习轨已完成产物（保留在本地 `artifacts/practice/`，不入 Git、严禁跨轨迁移）**：
@@ -68,11 +69,11 @@
    - 官方 Tokenizer 全量基准 `tokenizer_benchmark_v22.json`（0 `<unk>`）与三基线 Pilot 报告；
    - 统一新口径（`BS=4, GA=1, epochs=3.0, cot_style=indexed, numbered_actions=True`）三模型完整 2×2 矩阵（`Flan-T5-small` / `BART-base` / `Flan-T5-base`）与 `P-A`/`P-B`/`P-C`/Tier-1 #3 探针；
    - 正式脚本 100% 端到端预演 `artifacts/practice/formal_rehearsal_v22/`（`primary_selection.json`、`summary_bundle.json`、`summary_tables.md`、`cost_ledger.jsonl`）。
-3. **已就绪的基础设施无关正式轨入口（零本机路径硬编码，接口详见 `PHASE2_PRACTICE_SUMMARY.md` §4.2）**：
-   - `scripts/build_formal_data.py`：从固定 commit 4 文件构建正式集并执行 Layer 2 真实 `executor-point-sg.py` SHA-256 + AST 逐条一致性门控；
+3. **正式轨待执行入口（完整分阶段推进手册与验收门控见 `FORMAL_TRACK_HANDOFF.md`）**：
+   - `scripts/build_formal_data.py`：从本地 `.cache/ppnl_official`（固定 commit `5fd0376fc50ae9860bc986085165ebac5675fd44`）构建正式集并执行 Layer 2 真实 `executor-point-sg.py` SHA-256 + AST 逐条一致性门控；
    - `scripts/benchmark_tokenizers.py --splits train dev`：在 `test_id`/`test_ood` 封存期执行只读 `train/dev` tokenizer 复检；
-   - `scripts/run_pilot.py --track formal`：执行 30–50 步正式轨 Pilot 吞吐/显存基准；
-   - `scripts/run_formal_track.py --track formal`：执行三基线冻结选型 → 主模型 `M3` 训练与消融 → 一次性开箱评测 `test_id`/`test_ood` → 导出 `summary_tables.md` & `summary_bundle.json`。
+   - `scripts/run_pilot.py --track formal`：执行 **Option A 可续训 40 步 Pilot**（保留完整 3.0 epochs LR 调度，保存完整 `optimizer.pt`/`scheduler.pt`/`rng_state.pth` 供正式训练无缝续训，0 浪费步数）；
+   - `scripts/run_formal_track.py --track formal --pilot-resume-dir ... --stop-after {phase_a,phase_b,all}`：分阶段门控推进——`phase_a`（三基线冻结选型）→ `phase_b`（主模型 `M3` 训练、dev 诊断、编号消融与 Zero-shot dev）→ `all`（一次性开箱评测 `test_id`/`test_ood` 并导出含硬件披露头的 `summary_tables.md` & `summary_bundle.json`）。
 
 ---
 

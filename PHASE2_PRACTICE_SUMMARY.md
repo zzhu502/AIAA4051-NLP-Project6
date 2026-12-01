@@ -237,15 +237,17 @@
 | `--dataset-dir` | 按 `--track` 推导相对路径 | 冻结数据集目录（Phase A 结束并写出 `primary_selection.json` 前绝不加载 `test_id`/`test_ood`） |
 | `--output-dir` | **必填** | 实验产物根目录（输出 `primary_selection.json`、`run_manifest.json`、`cost_ledger.jsonl`、`summary_bundle.json`、`summary_tables.md` 及逐样本 `eval/` 预测） |
 | `--reuse-checkpoints-dir` | `[]`（可重复传参） | 仅限同轨同 `data_manifest_sha256` 复用已有权重；支持 `PATH` 或 `model_key=PATH` |
+| `--pilot-resume-dir` | `[]`（可重复传参） | Option A 可续训 Pilot 目录（自动匹配同配置 40 步断点并续训至满 3.0 epochs，计入 `≤3 epochs`） |
+| `--stop-after` | `all`（`phase_a` \| `phase_b` \| `all`） | 分阶段人工审阅闸门：`phase_a`（三基线 `dev` 选型后暂停）/ `phase_b`（主模型 `M3` 与 `dev` 诊断后暂停，`test` 保持封存）/ `all`（一次性开箱测试集） |
 | `--flan-t5-small-model` / `--flan-t5-base-model` / `--bart-base-model` | 官方 HF ID | 支持传入本地离线模型目录路径；原生遵从标准 `HF_HOME` / `HF_HUB_OFFLINE` 环境变量 |
 | `--lr-flan-t5-small` / `--lr-flan-t5-base` / `--lr-bart-base` | `1e-3` / `5e-4` / `8e-5` | 三基线分架构学习率 |
 | `--epochs` / `--batch-size` / `--grad-accum` | `3.0` / `4` / `1` | 硬性校验 `epochs <= 3.0`；可选 `--grad-checkpointing` |
 | `--cot-style` / `--numbered-actions` / `--no-numbered-actions` | `indexed` / `True` | ST-CoT 格式与 1-based 编号开关 |
 | `--seed` / `--bootstrap-resamples` / `--max-input-tokens` | `405106` / `2000` / `384` | 确定性主种子、聚类 Bootstrap 次数与防静默截断上限 |
-| `--device-bucket` | 自动按 `--track`+CUDA 推断 | `CostLedger` 设备分账桶（`cpu` / `gpu_4060ti_practice` / `gpu_4090_formal`） |
+| `--device-bucket` | 自动按 `--track`+CUDA 推断 | `CostLedger` 设备分账桶（`cpu` / `gpu_4060ti_practice` / `gpu_4060ti_formal`） |
 
-#### (3) 前置预检脚本与打包依赖补齐（已适配正式轨防泄漏与离线/新机安装）
+#### (3) 前置预检脚本与打包依赖补齐（已适配 4060 Ti 正式轨 Option A 续训与防泄漏）
 
-- **`scripts/run_pilot.py`**（调用 `p6_models.trainer.run_pilot_benchmark`）：新增 `--track {practice,formal}`（强校验 `data_manifest.json["track"]`，缺省 `--dataset-dir` 按 `--track` 自动推导）与 `--numbered-actions` / `--no-numbered-actions`（默认 `True`），默认 `BS=4, GA=1, LR=5e-4`，避免在正式数据集上因硬编码 `practice` 触发 `ContractError`。
+- **`scripts/run_pilot.py`**（调用 `p6_models.trainer.run_pilot_benchmark`）：支持 `--track {practice,formal}`、`--training-regime {per_task,multitask}`、`--task-subset {generate,verify,repair,all}` 及默认开启的 **Option A 可续训模式**（保留完整 3.0 epochs 线性 LR 曲线，在 `--pilot-steps` 保存含 `optimizer.pt`/`scheduler.pt`/`rng_state.pth` 的完整断点供 `run_formal_track.py --pilot-resume-dir` 续训）。
 - **`scripts/benchmark_tokenizers.py`**：新增 `--splits` 参数（可选 `train / dev / test_id / test_ood`，默认全 4 split），在正式轨 `test_id/test_ood` 封存期传入 `--splits train dev` 可严格保证只读 `train` 与 `dev`、不触碰封存测试文件。
 - **`pyproject.toml` `[gpu]` 可选依赖组**：已补齐 `safetensors>=0.4` 与 `sentencepiece>=0.2`（与 `torch / transformers / accelerate / tokenizers` 一并构成全新 GPU 环境最小可安装闭环）。

@@ -325,7 +325,7 @@ class CostRecord:
     """Single-call cost ledger entry separating actual vs standalone-equivalent spend."""
 
     call_id: str
-    device_bucket: str  # "cpu" | "gpu_4060ti_practice" | "gpu_4090_formal"
+    device_bucket: str  # "cpu" | "gpu_4060ti_practice" | "gpu_4060ti_formal"
     phase: str  # "data_build" | "train" | "infer" | "eval_offline"
     condition: str
     sample_id: Optional[str] = None

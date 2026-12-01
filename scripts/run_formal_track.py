@@ -168,6 +168,9 @@ def validate_reused_checkpoint(
         return None
 
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    # Never mistake an incomplete Option A resumable pilot dir for a completed 3-epoch checkpoint
+    if manifest.get("is_resumable_pilot"):
+        return None
     cfg = manifest.get("config", {})
 
     found_track = cfg.get("track")
@@ -263,6 +266,165 @@ def find_reusable_checkpoint(
         if found is not None:
             return found
     return None
+
+
+def find_resumable_pilot(
+    *,
+    pilot_global_dirs: Sequence[Path],
+    pilot_keyed_dirs: Mapping[str, Sequence[Path]],
+    model_key: str,
+    ckpt_name: str,
+    expected_cfg: Any,
+    expected_data_manifest_sha256: str,
+) -> Optional[Path]:
+    """Discover a matching Option A resumable pilot directory under `--pilot-resume-dir`.
+
+    Cross-track or mismatched-dataset pilot directories raise `ContractError` immediately.
+    """
+    from p6_models.trainer import validate_pilot_for_resume
+
+    candidate_dirs: List[Path] = []
+    for base in list(pilot_keyed_dirs.get(model_key, ())) + list(pilot_global_dirs):
+        if not base.exists():
+            continue
+        candidate_dirs.append(base)
+        for sub_name in (ckpt_name, model_key, f"{model_key}_{ckpt_name}"):
+            sub = base / sub_name
+            if sub.is_dir():
+                candidate_dirs.append(sub)
+        if base.is_dir():
+            for child in sorted(base.iterdir()):
+                if child.is_dir() and (child / "train_manifest.json").is_file():
+                    candidate_dirs.append(child)
+
+    seen: set[Path] = set()
+    for cand in candidate_dirs:
+        resolved = cand.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if not (resolved / "train_manifest.json").is_file():
+            continue
+        res = validate_pilot_for_resume(
+            resolved,
+            expected_cfg=expected_cfg,
+            expected_data_manifest_sha256=expected_data_manifest_sha256,
+            strict_config_match=False,
+        )
+        if res is not None:
+            return resolved
+    return None
+
+
+def _collect_hardware_profile_safe() -> Dict[str, Any]:
+    try:
+        from p6_models.trainer import collect_hardware_profile
+
+        return collect_hardware_profile()
+    except Exception:
+        import platform
+
+        return {
+            "os_platform": platform.platform(),
+            "python_version": platform.python_version(),
+            "cpu_model": platform.processor() or platform.machine(),
+            "cpu_count": os.cpu_count(),
+            "cuda_available": False,
+            "gpu_name": None,
+        }
+
+
+def _replay_reused_train_cost(
+    ledger: CostLedger,
+    *,
+    manifest: Mapping[str, Any],
+    device_bucket: str,
+    condition_label: str,
+) -> None:
+    """Record training spend from a reused same-track checkpoint so staged runs keep a complete ledger."""
+    tm = manifest.get("training_metrics") or {}
+    cfg = manifest.get("config") or {}
+    wall_s = float(tm.get("wall_seconds") or 0.0)
+    g_steps = int(tm.get("global_steps") or 0)
+    if wall_s <= 0.0 or g_steps <= 0:
+        return
+    est_in = int(tm.get("est_input_tokens") or 0)
+    est_tgt = int(tm.get("est_target_tokens") or 0)
+    task_subset = str(cfg.get("task_subset") or "unknown")
+    model_id = str(cfg.get("model_id") or "")
+    regime = str(cfg.get("training_regime") or "")
+
+    if manifest.get("pilot_resumed") and int(tm.get("pilot_steps") or 0) > 0:
+        p_steps = int(tm["pilot_steps"])
+        r_steps = int(tm.get("resumed_steps") or max(0, g_steps - p_steps))
+        p_wall = float(tm.get("pilot_wall_seconds") or 0.0)
+        r_wall = float(tm.get("resumed_wall_seconds") or max(0.0, wall_s - p_wall))
+        p_frac = p_steps / max(g_steps, 1)
+        p_in, p_tgt = int(round(est_in * p_frac)), int(round(est_tgt * p_frac))
+        ledger.add(
+            CostRecord(
+                call_id=f"train:{condition_label}:{task_subset}:pilot",
+                device_bucket=device_bucket,
+                phase="train",
+                condition=condition_label,
+                input_tokens=p_in,
+                output_tokens=p_tgt,
+                wall_ms=p_wall * 1000.0,
+                model_calls=p_steps,
+                peak_vram_allocated_mb=tm.get("peak_vram_allocated_mb"),
+                peak_vram_reserved_mb=tm.get("peak_vram_reserved_mb"),
+                metadata={
+                    "model_id": model_id,
+                    "training_regime": regime,
+                    "task_subset": task_subset,
+                    "pilot_segment": True,
+                    "reused_checkpoint": True,
+                },
+            )
+        )
+        ledger.add(
+            CostRecord(
+                call_id=f"train:{condition_label}:{task_subset}:resume",
+                device_bucket=device_bucket,
+                phase="train",
+                condition=condition_label,
+                input_tokens=max(0, est_in - p_in),
+                output_tokens=max(0, est_tgt - p_tgt),
+                wall_ms=r_wall * 1000.0,
+                model_calls=r_steps,
+                peak_vram_allocated_mb=tm.get("peak_vram_allocated_mb"),
+                peak_vram_reserved_mb=tm.get("peak_vram_reserved_mb"),
+                metadata={
+                    "model_id": model_id,
+                    "training_regime": regime,
+                    "task_subset": task_subset,
+                    "resumed_from_pilot": True,
+                    "reused_checkpoint": True,
+                },
+            )
+        )
+    else:
+        ledger.add(
+            CostRecord(
+                call_id=f"train:{condition_label}:{task_subset}",
+                device_bucket=device_bucket,
+                phase="train",
+                condition=condition_label,
+                input_tokens=est_in,
+                output_tokens=est_tgt,
+                wall_ms=wall_s * 1000.0,
+                model_calls=g_steps,
+                peak_vram_allocated_mb=tm.get("peak_vram_allocated_mb"),
+                peak_vram_reserved_mb=tm.get("peak_vram_reserved_mb"),
+                metadata={
+                    "model_id": model_id,
+                    "training_regime": regime,
+                    "task_subset": task_subset,
+                    "global_steps": g_steps,
+                    "reused_checkpoint": True,
+                },
+            )
+        )
 
 
 def _build_shuffled_feedback_map(
@@ -722,6 +884,8 @@ def _default_hf_trainer(
     output_dir: Path,
     prompt_builder: PromptBuilder,
     ledger: CostLedger,
+    *,
+    resume_from_pilot_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     from p6_models.trainer import train_seq2seq_model
 
@@ -731,6 +895,7 @@ def _default_hf_trainer(
         output_dir=output_dir,
         prompt_builder=prompt_builder,
         ledger=ledger,
+        resume_from_pilot_dir=resume_from_pilot_dir,
     )
 
 
@@ -780,15 +945,19 @@ def run_formal_experiment(
     bootstrap_resamples: int = 2000,
     max_input_tokens: int = 384,
     reuse_checkpoints_dirs: Sequence[str] = (),
+    pilot_resume_dirs: Sequence[str] = (),
+    stop_after: str = "all",
     device_bucket: Optional[str] = None,
     trainer_fn: Optional[Callable[..., Dict[str, Any]]] = None,
     runner_factory: Optional[Callable[[str | Mapping[str, str], str, int], ModelRunner]] = None,
 ) -> Dict[str, Any]:
-    """Execute the full closed-loop v2.2 experiment pipeline (a)–(e)."""
+    """Execute the closed-loop v2.2 experiment pipeline (a)–(e) with optional stage gates."""
     if track not in ("practice", "formal"):
         raise ContractError(f"Invalid --track {track!r}; expected 'practice' or 'formal'.")
     if epochs <= 0 or epochs > 3.0:
         raise ContractError(f"v2.2 hard epoch cap violated: epochs={epochs} > 3.0")
+    if stop_after not in ("phase_a", "phase_b", "all"):
+        raise ContractError(f"Invalid --stop-after {stop_after!r}; expected 'phase_a', 'phase_b', or 'all'.")
 
     ds_root = Path(dataset_dir)
     manifest_path = ds_root / "data_manifest.json"
@@ -805,22 +974,19 @@ def run_formal_experiment(
     out_root.mkdir(parents=True, exist_ok=True)
     pb = PromptBuilder()
     master_ledger = CostLedger()
+    hardware_profile = _collect_hardware_profile_safe()
 
     if device_bucket is None:
-        try:
-            import torch
-
-            use_cuda = torch.cuda.is_available()
-        except Exception:
-            use_cuda = False
+        use_cuda = bool(hardware_profile.get("cuda_available"))
         if not use_cuda:
             device_bucket = "cpu"
         else:
-            device_bucket = "gpu_4060ti_practice" if track == "practice" else "gpu_4090_formal"
+            device_bucket = "gpu_4060ti_practice" if track == "practice" else "gpu_4060ti_formal"
 
     do_train = trainer_fn or _default_hf_trainer
     make_runner = runner_factory or _default_hf_runner_factory
     reuse_global, reuse_keyed = parse_reuse_dirs(reuse_checkpoints_dirs)
+    pilot_global, pilot_keyed = parse_reuse_dirs(pilot_resume_dirs)
 
     # IMPORTANT: Load ONLY dev during Phase A & B (test splits remain strictly sealed!)
     dev_bundle = load_split_bundle(ds_root, "dev", include_private_targets=True)
@@ -858,8 +1024,16 @@ def run_formal_experiment(
         key = f"{spec.model_key}/{ckpt_name}"
         if found is not None:
             ckpt_dir, m = found
+            _replay_reused_train_cost(
+                master_ledger,
+                manifest=m,
+                device_bucket=device_bucket,
+                condition_label=f"{spec.model_key}:{condition_label}",
+            )
             train_records[key] = {
                 "reused": True,
+                "pilot_resumed": bool(m.get("pilot_resumed", False)),
+                "pilot_source_dir": m.get("pilot_source_dir"),
                 "checkpoint_dir": str(ckpt_dir),
                 "checkpoint_hash": m.get("checkpoint_hash"),
                 "model_info": m.get("model_info", {}),
@@ -888,10 +1062,30 @@ def run_formal_experiment(
             track=track,
             condition_label=f"{spec.model_key}:{condition_label}",
         )
+        pilot_dir: Optional[Path] = None
+        if pilot_global or pilot_keyed:
+            pilot_dir = find_resumable_pilot(
+                pilot_global_dirs=pilot_global,
+                pilot_keyed_dirs=pilot_keyed,
+                model_key=spec.model_key,
+                ckpt_name=ckpt_name,
+                expected_cfg=cfg,
+                expected_data_manifest_sha256=data_manifest_sha,
+            )
+
         cdir = out_root / "checkpoints" / spec.model_key / ckpt_name
-        m = do_train(cfg, ds_root, cdir, pb, master_ledger)
+        if pilot_dir is not None:
+            print(
+                f"  -> [Option A Pilot Resume] Continuing {key} from resumable pilot: {pilot_dir}",
+                flush=True,
+            )
+            m = do_train(cfg, ds_root, cdir, pb, master_ledger, resume_from_pilot_dir=pilot_dir)
+        else:
+            m = do_train(cfg, ds_root, cdir, pb, master_ledger)
         train_records[key] = {
             "reused": False,
+            "pilot_resumed": bool(m.get("pilot_resumed", False)),
+            "pilot_source_dir": m.get("pilot_source_dir"),
             "checkpoint_dir": str(m["checkpoint_dir"]),
             "checkpoint_hash": m.get("checkpoint_hash"),
             "model_info": m.get("model_info", {}),
@@ -1020,6 +1214,42 @@ def run_formal_experiment(
         f"Score_dev={primary_selection['selected_score_dev']:.4f} ===",
         flush=True,
     )
+
+    if stop_after == "phase_a":
+        master_ledger.write_jsonl(out_root / "cost_ledger_phase_a.jsonl")
+        phase_a_summary: Dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "contract_version": CONTRACT_VERSION,
+            "stage_gate": "phase_a",
+            "sealed_test_not_yet_loaded": True,
+            "next_stage": "phase_b",
+            "metadata": {
+                "track": track,
+                "dataset_version": dev_bundle.dataset_version,
+                "data_manifest_sha256": data_manifest_sha,
+                "prompt_template_bundle_hash": pb.template_bundle_hash,
+                "git_commit": _git_commit_or_none(),
+                "seed": seed,
+                "epochs": epochs,
+                "batch_size": batch_size,
+                "grad_accum": grad_accum,
+                "cot_style": cot_style,
+                "numbered_actions": numbered_actions,
+                "device_bucket": device_bucket,
+                "hardware_profile": hardware_profile,
+            },
+            "primary_selection": primary_selection,
+            "baselines_dev": {k: v["metrics"] for k, v in m0_dev_eval_by_key.items()},
+            "checkpoints": train_records,
+            "cost_ledger_summary": master_ledger.summarize(),
+        }
+        _write_json(out_root / "phase_a_summary.json", phase_a_summary)
+        print(
+            f"=== [STAGE GATE: phase_a PAUSED] Review {out_root}/phase_a_summary.json & "
+            f"{out_root}/primary_selection.json before proceeding to --stop-after phase_b ===",
+            flush=True,
+        )
+        return phase_a_summary
 
     # =========================================================================
     # PHASE B: Primary Model M3 + Dev Ablations (Tier-1 #3, Zero-shot dev)
@@ -1170,6 +1400,84 @@ def run_formal_experiment(
         loc_n, loc_p, ver_env_dev, n_resamples=bootstrap_resamples, base_seed=seed
     )
 
+    # Tier-1 #4 (dev portion): Zero-shot Prompting reference on dev before unsealing test splits
+    print(f"=== [Phase B] Tier-1 #4 Zero-Shot Reference on dev ({primary_spec.model_id}) ===", flush=True)
+    zero_shot_reference: Dict[str, Any] = {}
+    zs_dev_runner = make_runner(primary_spec.model_id, primary_spec.model_id, max_input_tokens)
+    try:
+        zs_cache_dev = InitialGenCache()
+        zs_cfg_dev = PipelineConfig(
+            condition=f"dev:{primary_key}:zero_shot_G",
+            mode="G",
+            max_repair_rounds=0,
+            device_bucket=device_bucket,
+            run_id=f"{track}-{primary_key}-zeroshot-dev",
+            split="dev",
+        )
+        zs_preds_dev, _ = run_end_to_end_panel(
+            manifest_records=dev_bundle.samples_by_task["generate"],
+            task_lookup=dev_bundle.tasks_by_hash,
+            runner=zs_dev_runner,
+            prompt_builder=pb,
+            cfg=zs_cfg_dev,
+            ledger=master_ledger,
+            initial_cache=zs_cache_dev,
+            targets_by_id=dev_bundle.targets_by_id,
+        )
+        _write_jsonl(out_root / "eval" / primary_key / "zero_shot" / "pred_G_dev.jsonl", zs_preds_dev)
+        zero_shot_reference["dev"] = score_routes(
+            dev_bundle.samples_by_task["generate"],
+            zs_preds_dev,
+            dev_bundle.targets_by_id,
+            task_lookup=dev_bundle.tasks_by_hash,
+            panel_name="zero_shot_generate_dev",
+            expected_denominator=len(dev_bundle.samples_by_task["generate"]),
+        )
+    finally:
+        _release_runner(zs_dev_runner)
+
+    if stop_after == "phase_b":
+        master_ledger.write_jsonl(out_root / "cost_ledger_phase_b.jsonl")
+        m0_dev_m = m0_dev_eval_by_key[primary_key]["metrics"]
+        m3_dev_m = m3_dev_res["metrics"]
+        s_plus_fb_dev = m3_dev_m["controlled_repair"].get("S+_k1_fallback_diagnostics")
+        phase_b_summary: Dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "contract_version": CONTRACT_VERSION,
+            "stage_gate": "phase_b",
+            "sealed_test_not_yet_loaded": True,
+            "next_stage": "all (one-shot unseal test_id & test_ood)",
+            "metadata": {
+                "track": track,
+                "dataset_version": dev_bundle.dataset_version,
+                "data_manifest_sha256": data_manifest_sha,
+                "prompt_template_bundle_hash": pb.template_bundle_hash,
+                "git_commit": _git_commit_or_none(),
+                "seed": seed,
+                "epochs": epochs,
+                "batch_size": batch_size,
+                "grad_accum": grad_accum,
+                "cot_style": cot_style,
+                "numbered_actions": numbered_actions,
+                "device_bucket": device_bucket,
+                "hardware_profile": hardware_profile,
+            },
+            "primary_selection": primary_selection,
+            "primary_dev_comparison": {"M0": m0_dev_m, "M3": m3_dev_m},
+            "s_plus_fallback_dev": s_plus_fb_dev,
+            "tier1_3_dev_numbering_ablation": tier1_3_results,
+            "zero_shot_dev": zero_shot_reference["dev"],
+            "checkpoints": train_records,
+            "cost_ledger_summary": master_ledger.summarize(),
+        }
+        _write_json(out_root / "phase_b_summary.json", phase_b_summary)
+        print(
+            f"=== [STAGE GATE: phase_b PAUSED] Review {out_root}/phase_b_summary.json before "
+            f"unsealing test_id & test_ood with --stop-after all ===",
+            flush=True,
+        )
+        return phase_b_summary
+
     # =========================================================================
     # PHASE C: One-Shot Test Unsealing (`test_id` and `test_ood`)
     # =========================================================================
@@ -1184,12 +1492,11 @@ def run_formal_experiment(
         "test_ood": test_ood_bundle,
     }
 
-    # Tier-1 #4: Zero-shot Prompting reference on frozen primary model (0 training cost)
-    print(f"=== [Phase C] Tier-1 #4 Zero-Shot Reference ({primary_spec.model_id}) ===", flush=True)
-    zero_shot_reference: Dict[str, Any] = {}
+    # Tier-1 #4 (test_id & test_ood): Zero-shot Prompting reference on frozen primary model
+    print(f"=== [Phase C] Tier-1 #4 Zero-Shot Reference on test splits ({primary_spec.model_id}) ===", flush=True)
     zs_runner = make_runner(primary_spec.model_id, primary_spec.model_id, max_input_tokens)
     try:
-        for sp in ("dev", "test_id", "test_ood"):
+        for sp in ("test_id", "test_ood"):
             b = bundles_by_split[sp]
             assert b.targets_by_id is not None
             zs_cache = InitialGenCache()
@@ -1568,6 +1875,7 @@ def run_formal_experiment(
             "cot_style": cot_style,
             "numbered_actions": numbered_actions,
             "device_bucket": device_bucket,
+            "hardware_profile": hardware_profile,
             "hf_hub_offline": os.environ.get("HF_HUB_OFFLINE"),
         },
         "primary_selection": primary_selection,
@@ -1651,6 +1959,24 @@ def build_arg_parser() -> argparse.ArgumentParser:
             "Repeatable. Cross-track or mismatched-dataset checkpoints raise ContractError."
         ),
     )
+    parser.add_argument(
+        "--pilot-resume-dir",
+        action="append",
+        default=[],
+        help=(
+            "Optional Option A resumable pilot root (`PATH` or `model_key=PATH`). Repeatable. "
+            "Matching 30-50 step pilots resume cleanly to exact <=3.0 epochs."
+        ),
+    )
+    parser.add_argument(
+        "--stop-after",
+        default="all",
+        choices=("phase_a", "phase_b", "all"),
+        help=(
+            "Stage gate: 'phase_a' stops after 3-baseline M0 dev selection; 'phase_b' stops "
+            "after primary M3 & dev ablations (test splits stay sealed); 'all' unseals test splits."
+        ),
+    )
     parser.add_argument("--flan-t5-small-model", default="google/flan-t5-small")
     parser.add_argument("--flan-t5-base-model", default="google/flan-t5-base")
     parser.add_argument("--bart-base-model", default="facebook/bart-base")
@@ -1681,7 +2007,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--device-bucket",
         default=None,
-        choices=("cpu", "gpu_4060ti_practice", "gpu_4090_formal"),
+        choices=("cpu", "gpu_4060ti_practice", "gpu_4060ti_formal"),
         help="Optional explicit CostLedger device bucket (auto-inferred from --track & CUDA).",
     )
     return parser
@@ -1720,6 +2046,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         bootstrap_resamples=args.bootstrap_resamples,
         max_input_tokens=args.max_input_tokens,
         reuse_checkpoints_dirs=args.reuse_checkpoints_dir,
+        pilot_resume_dirs=args.pilot_resume_dir,
+        stop_after=args.stop_after,
         device_bucket=args.device_bucket,
     )
 

@@ -1,12 +1,13 @@
 # AIAA 4051 NLP Project 6 — 独立方案与协议定稿（v2.2 · Locked）
 
-> **文档状态**：已通过双模型交叉审校、指导模型 Go 会诊与三级核查的最终锁定版（立即启动 Phase 1 纯 CPU 契约层与单测实现）  
+> **文档状态**：已通过双模型交叉审校、指导模型 Go 会诊与三级核查的最终锁定版（2026-12-01 硬件治理修订：课程教师书面批准直接使用个人自有 GPU，如实报告设备信息，无需严格硬件折算；正式轨统一在本地 WSL2 `RTX 4060 Ti 8GB` 上以严格两轨隔离执行）  
 > **信源优先级**：  
 > 1. `[S1]` `项目要求/Project6_Grid_Path_Planning.pdf`（课程英文原版主依据）  
 > 2. `[S2]` `项目要求/AIAA4051_Project_Evaluation.pdf`（官方评分细则）  
 > 3. `[S3]` `数据与接口约定/P6_数据与接口约定_v1.3_补充稿.pdf`（历史参考契约；其中 p.25 D1–D4 为原团队登记的 2026-11-13 助教书面答复摘要，本工作区未直接核验原邮件）  
 > 4. `[S4]` `DECISION_REVIEW_FEEDBACK.md`（独立审校修订意见与 tokenizer 单例实测记录）  
-> **标注约定**：凡涉及未在本机/目标硬件上实测的吞吐、耗时、显存或官方全量 tokenizer 分布，均显式区分 **`[外部单例实测，待本地/4090 复测]`** 与 **`[待 4090 Pilot 实测]`**，不作既定事实引用。  
+> 5. `[S5]` 2026-12-01 课程教师书面答复：*"Thanks for asking. You can use your own GPU resources. Just report your device information and there is no need for a strict hardware normalization."*  
+> **标注约定**：凡涉及未在正式官方数据上实测的吞吐、耗时、显存或官方全量 tokenizer 分布，均显式标注 **`[待正式轨 4060 Ti Pilot/数据构建实测]`**，不作既定事实引用。  
 > **核心北极星研究问题**：*给定同一条初始路线、同一次修复机会，模型自己预测的坐标反馈究竟能多救回几条路线、会改坏几条，以及要额外花多少推理成本？*
 
 ---
@@ -17,7 +18,7 @@
 
 | 评分项（权重） | 细项分值（依据 `[S2]` p.1） | v2.2 方案落点 |
 | :--- | :--- | :--- |
-| **Report (13%)** | Research & Reporting **77 pts**（Problem 8 / Literature 8 / Method 15 / Experiments 23 / Analysis 15 / Writing 8）+ **Computational Efficiency 23 pts**（Resource Measurements 8 / Efficiency Choices & Justification 8 / Quality vs Cost 7） | 全流程逐调用成本账（CPU 构建 / 4090 实际占用 / 共享初始生成缓存后的独立等效成本分离）；正式训练前强制执行 Pilot 实测吞吐与显存；以三基线质量–成本散点/非支配前沿 + 迭代转移净收益表支撑效率分析 |
+| **Report (13%)** | Research & Reporting **77 pts**（Problem 8 / Literature 8 / Method 15 / Experiments 23 / Analysis 15 / Writing 8）+ **Computational Efficiency 23 pts**（Resource Measurements 8 / Efficiency Choices & Justification 8 / Quality vs Cost 7） | 全流程逐调用成本账（CPU 构建 / `gpu_4060ti_formal` 实际占用 / 共享初始生成缓存后的独立等效成本分离）+ 完整设备档案如实披露（依 `[S5]`）；正式训练前强制执行可续训 Pilot 实测吞吐与显存；以三基线质量–成本散点/非支配前沿 + 迭代转移净收益表支撑效率分析 |
 | **Code Interview (12%)** | Code Understanding **60 pts**（Core Impl 20 / Trace Reported Results 20 / Behavior & Failures 20）+ Code Readability **40 pts**（Modularity 10 / Naming 10 / Docs 10 / Config & Traceability 10） | 纯 CPU 零三方依赖核心契约包 `src/p6_core/`（Python 3.9+ 标准库）与 GPU 层 `src/p6_models/` 严格解耦；建立 `metrics.json -> predictions.jsonl -> case_traces.jsonl -> run_manifest.json -> data_manifest.json` 的 `sample_id` 级与 SHA-256 级全链路可追溯闭环 |
 | **Poster (10%)** | Participation 10 + Base 60（Background 20 / Solution 20 / Experiments 20）+ Advanced **30 pts**（Baselines/Ablations 10 / **Theory 10** / Case Studies 10） | 以**可被实验证伪的迭代转移恒等式**与 `E` 零回退不变量（见 §5.3）锚定 Theory 10 pts；配以 ≥2 个全链路真实修复案例与分箱/首错分组分析 |
 
@@ -25,18 +26,18 @@
 
 ## 2. 两阶段防泄漏架构与两轨独立核算
 
-### 2.1 练习轨（4060 Ti）vs 正式轨（4090）严格隔离
+### 2.1 练习轨（合成数据）vs 正式轨（官方数据）严格隔离（同机 `RTX 4060 Ti 8GB`）
 
-| 维度 | 练习轨（Practice Track · 4060 Ti） | 正式轨（Formal Track · 4090） |
+| 维度 | 练习轨（Practice Track · `gpu_4060ti_practice`） | 正式轨（Formal Track · `gpu_4060ti_formal`） |
 | :--- | :--- | :--- |
 | **目录与标识** | `artifacts/practice/`，`track="practice"`，`dataset_version="prac-v2.2-*"`，`run_id="prac-*"` | `artifacts/formal/`，`track="formal"`，`dataset_version="formal-v2.2-*"`，`run_id="formal-*"` |
 | **数据源** | 纯合成 6×6 网格（4,000 训练 / 200 dev / 200 ID / 200 OOD，仅由几何先验生成：1–5 障碍、$L^* \ge 3$；严禁读取官方 `dev`/`test` 估计分布参数） | 官方 PPNL 仓库固定 commit `5fd0376fc50ae9860bc986085165ebac5675fd44` 下 4 个 `single_goal` 6×6 文件（`[S3]` p.23 登记合并去重 817 环境、`[待正式构建脚本实测复核]`） |
-| **防泄漏校验** | 合成地图与官方地图按完整 64 位障碍布局 `env_hash` 排重（官方全量布局哈希仅用于此项排重，断言交集为 0） | 100% 在 4090 上从固定官方数据与原始预训练 checkpoint 从零构建、训练、评测并哈希闭合；`test_id`/`test_ood` 封存至主模型与配置冻结后一次性开箱 |
-| **跨轨边界** | **允许迁移**：通过全套单测的代码模块（按 git commit 引用）、提示与输出格式设计、候选方法、调试与优化经验。<br>**严禁迁移**：练习数据、训练权重、优化器状态、预测缓存和分数全部留在本地练习轨 | 正式主模型只由官方 `dev` 选择，正式改进与消融证据完全来自冻结后的官方 4090 评测，无须为证明两轨独立而在 4090 重跑整套练习矩阵 |
+| **防泄漏校验** | 合成地图与官方地图按完整 64 位障碍布局 `env_hash` 排重（官方全量布局哈希仅用于此项排重，断言交集为 0） | 100% 在本机 `RTX 4060 Ti 8GB` 上从固定官方数据与原始预训练 checkpoint 从零构建、训练、评测并哈希闭合；`test_id`/`test_ood` 封存至主模型与配置冻结后一次性开箱 |
+| **跨轨边界** | **允许迁移**：通过全套单测的代码模块（按 git commit 引用）、提示与输出格式设计、候选方法、调试与优化经验。<br>**严禁迁移**：练习数据、训练权重、优化器状态、预测缓存和分数全部留在 `artifacts/practice/` | 正式主模型只由官方 `dev` 选择，正式改进与消融证据完全来自冻结后的官方正式轨评测，无须为证明两轨独立而在正式轨重跑整套练习矩阵 |
 
 ### 2.2 两轨独立核算原则（已锁定工作前提）
-- **练习轨（4060 Ti）**：采用个人独立核算前提，可使用 4,000 条纯合成训练记录执行完整梯度训练、2×2 方法探针（`M0–M3`）与优化试验；练习方式与本地资源预算自行安排，无须计入正式课程提交（`[S3]` p.25 D3 登记的是 4090 实际额度与 Mac MPS 折算问题，不构成对本地合成练习探针的审批前置）。
-- **正式轨（4090）**：严格遵守 `[S1]` p.2–5 与 `[S3]` D2 硬约束——单目标 6×6、三项任务训练合计 **≤ 4,000 条**（`1,200 / 1,400 / 1,400`）、每适用子集 **≤ 3 epochs**、`dev / test_id / test_ood` 各 **200 条 task-specific 记录**（`60 / 70 / 70`）、四 split 障碍布局两两互斥；带梯度更新的 4090 Pilot 直接作为对应正式训练的开头并计入 ≤3 epochs；4090 全部训练、推理、消融与重跑控制在 **20 GPU-hours** 规划上限内，CPU 构建与执行器开销单独记账。
+- **练习轨（`gpu_4060ti_practice`）**：采用个人独立核算前提，使用 4,000 条纯合成训练记录完成全套 2×2 方法探针（`M0–M3`）与优化试验（见 `PHASE2_PRACTICE_SUMMARY.md`）；练习产物全部封存于 `artifacts/practice/`，不混入正式课程提交。
+- **正式轨（`gpu_4060ti_formal`）**：依 `[S5]` 课程教师书面批准直接在自有 `RTX 4060 Ti 8GB` 上执行并如实披露设备档案（无需严格硬件折算），同时严格遵守 `[S1]` p.2–5 与 `[S3]` D2 全部数据与训练硬约束——单目标 6×6、三项任务训练合计 **≤ 4,000 条**（`1,200 / 1,400 / 1,400`）、每适用子集 **≤ 3 epochs**、`dev / test_id / test_ood` 各 **200 条 task-specific 记录**（`60 / 70 / 70`）、四 split 障碍布局两两互斥；带梯度更新的正式 Pilot 采用 **Option A 可续训断点机制**（保留完整 3.0 epochs 学习率曲线，于第 40 步保存完整优化器/调度器/RNG 状态，审阅通过后直接续训至满 3.0 epochs，0 浪费步数），全部训练/推理/消融均记录于 `gpu_4060ti_formal` 账本桶，CPU 构建与执行器开销单独记账。
 
 ---
 
@@ -100,7 +101,7 @@
   - `illegal_action`（`right jump`）：`0:0,0 1:0,1 2:? || invalid | step=2 | reason=illegal_action`
   - `goal_not_reached`（`right`）：`0:0,0 1:0,1 2:END! || invalid | step=2 | reason=goal_not_reached`（空路线：`0:0,0 1:END! || invalid | step=1 | reason=goal_not_reached`）
 - **备选格式 B（极简隐式位置版 `stcot-compact`）**：`0,0 1,0! || invalid | step=1 | reason=collision`。
-- **单例 tokenizer 长度参考**（`[S4]` 使用 `tokenizers 0.21.4` 在碰撞例上实测，不含特殊 token，三种格式均精确解码；`[外部单例证据，全量分布待本地/4090 Pilot 复测]`）：
+- **单例 tokenizer 长度参考**（`[S4]` 使用 `tokenizers 0.21.4` 在碰撞例上实测，不含特殊 token，三种格式均精确解码；已在本地练习轨全量 4,600 条复核 0 `<unk>`，正式轨官方 `train/dev` 待 Stage 1 复测）：
   - `0:[0,0] 1:[1,0]! || ...`：Flan-T5-small/base = 28，BART-base = 24
   - `0:0,0 1:1,0! || ...`（`indexed`）：Flan-T5-small/base = 23，BART-base = 22
   - `0,0 1,0! || ...`（`compact`）：Flan-T5-small/base = 18，BART-base = 18
@@ -155,7 +156,7 @@ NLP_Project6/
 │   │   ├── scorer.py                    # 统一评分（严禁 zip、abstain Macro-F1 + 严格敏感性、
 │   │   │                                # 双最优性、错误/分箱/含-jump 分组、K1->K2 转移计数、
 │   │   │                                # 按 env_hash 聚类的配对 Bootstrap 95% CI、case_traces 打标）
-│   │   └── ledger.py                    # 逐调用成本账（CPU / 4060 Ti / 4090 分账；实际 vs 独立等效）
+│   │   └── ledger.py                    # 逐调用成本账（CPU / 4060 Ti 练习 / 4060 Ti 正式分账；实际 vs 独立等效）
 │   ├── p6_models/                       # 【Phase 2：GPU 接入后实现】
 │   │   ├── prompt_builder.py            # 白名单字段渲染 + 官方 tokenizer 长度与无 <unk> 预检
 │   │   ├── constrained.py               # 动作/裁决受约束解码 LogitsProcessor
@@ -176,7 +177,7 @@ NLP_Project6/
 │   └── test_scorer_and_p14.py           # 第 14 页 Macro-F1 例、零分母、缺失/重复 ID、转移计数与聚类 Bootstrap
 └── artifacts/
     ├── practice/                        # 练习轨产物
-    └── formal/                          # 正式轨产物（仅在 4090 生成）
+    └── formal/                          # 正式轨产物（本机 RTX 4060 Ti 8GB 从官方数据零起生成）
 ```
 
 ---
@@ -205,14 +206,14 @@ NLP_Project6/
    - `M3`（`multitask` + `ST-CoT` Verify + State Repair + `K=1`）
    - **天然面板单因子隔离**：`verify` 面板 `M0` vs `M1` 单因子隔离 `ST-CoT`；受控 `repair(E)` 面板 `M0` vs `M1` 单因子隔离状态反馈；`M0/M1` vs `M2/M3` 单因子隔离 `multitask`。
    - **低成本子探针**：在 `M1`/`M3` 上零重训叠加 `K=1` vs `K=2`（`P-B`）与无约束 vs 受约束解码（`P-C`）；在合成 `dev` 运行 `P-A`（全路径 vs `keep p | suffix` 按早报/报准/晚报分层）及反馈遮蔽/打乱诊断。
-   - **迁移规则**：练习轨用于筛选出最值得验证的正式改进方法带往 4090；4090 从官方数据和原始预训练 checkpoint 从零重新开始，无须为证明独立而在 4090 重跑整套练习矩阵。
-2. **4090 正式轨主表与聚焦消融（仅对官方 `dev` 选出的主模型）**：
+   - **迁移规则**：练习轨用于筛选出最值得验证的正式改进方法带往正式轨；正式轨在 `artifacts/formal/` 从官方数据和原始预训练 checkpoint 从零重新开始，无须为证明独立而在正式轨重跑整套练习矩阵。
+2. **RTX 4060 Ti 正式轨主表与聚焦消融（仅对官方 `dev` 选出的主模型）**：
    - **正式主表（`K=1` 公平主比较）**：在 `test_id`（单错）与 `test_ood`（受控双错 + 留出环境对照）上报告 `G`、`S_base`、`E_base` 与胜出改进方法（`S+`, `E+`, `K=1`）；同步报告共享缓存下的真实耗时与独立运行等效成本。
    - **迭代修复单列分析（`K=2`）**：复用 `K=1` 的 $p^{(1)}$，展示 `K=1 -> K=2` 的救回数、改坏数、净收益与边际 GPU 秒/token。
    - **聚焦消融研究（锁定 15% 确定性坐标 `null` 主消融）**：
      - **若胜出方法含状态坐标反馈（`M1` 或 `M3`）**：在改进模型的 1,400 条修复训练记录中，按 `gold reason` 分层（固定序 `[53, 53, 52, 52]` = 精确 **210 / 1,400 = 15%**，每条 `sample_id` 仅出现一次），通过确定性 B7 派生随机流选取 210 条记录，**保留两个坐标字段名并将两值同时置为 `null`**（`last_safe_position=null | attempted_position=null`），不动基线 `M0`。
      - **同检查点零重训单因子评测**：在相同 70 条受控修复样本、同一 checkpoint、同一诊断（`step/reason/failed_action`）、`K=1` 与相同解码下，逐条配对比较“给坐标 vs 双 `null`”的救回/改坏计数与边际开销（Report 归因最洁净，Code Interview 可直接拿单条 `sample_id` 现场重放）。同时单列报告 `S+` 真实自洽回退率与回退子组的修复成功率（不把 15% 均匀掩码与真实难例回退混为一谈）。
-     - **若练习轨胜出为纯共享权重（`M2`）**：正式聚焦消融固定反馈格式与 `K=1`，单因子比较 `multitask`（1 共享权重）vs `per_task`（3 独立权重）；共享权重理论省约 2/3 存储，峰值显存与总训练 token 均以 4090 实测为准。
+     - **若练习轨胜出为纯共享权重（`M2`）**：正式聚焦消融固定反馈格式与 `K=1`，单因子比较 `multitask`（1 共享权重）vs `per_task`（3 独立权重）；共享权重理论省约 2/3 存储，峰值显存与总训练 token 均以正式轨 `RTX 4060 Ti` 实测为准。
 
 ### 5.3 收敛后的必做扩展（Top 4）与预算门控扩展（Tier-2）
 
@@ -224,7 +225,7 @@ NLP_Project6/
 | **Tier-1 必做 #2** | **按 `env_hash` 聚类的配对 Bootstrap 95% CI** | 主表维持单一固定种子 `405106`；同一 split 内按完整 `env_hash` 聚类重采样报告关键差值 95% CI（0 额外 GPU 耗时，直面 60 条单条占 1.67pp / 70 条占 1.43pp 的小样本波动） |
 | **Tier-1 必做 #3** | **输入候选动作编号受控消融（`1:down 2:right` vs `down right`）** | 在 `dev` 上仅切换输入是否带 1-based 步号，对比全部无效例的定位准确率、晚报率与输入 token，直接定量检验 `wrong_step` 有多少源于隐式计数困难 |
 | **Tier-1 必做 #4** | **Zero-shot Prompting 实测参照** | 用主模型微调前同一 checkpoint 跑 `generate`（固定提示/解码/样本，0 训练成本），直呼题目 *"Prompting and Fine-tuning"* 并量化微调的质量–训练成本 ROI（作为实测参照，不预设必然低于微调） |
-| **Tier-2 预算门控** | **仅在主表与 Tier-1 全部闭合且 4090 余量充足时单列附表** | ① **次模型迁移验证**（把胜出改进迁移到 `Flan-T5-small`，冲击 23 分效率亮点）；② **额外 2 种子稳健性附表**；③ **高密 6×6 或 7×7 纯推理 OOD 附表**（仅作可选补充，绝不混入 200 条主表，不削弱双错主叙事） |
+| **Tier-2 预算门控** | **仅在主表与 Tier-1 全部闭合且正式轨算力/时间充裕时单列附表** | ① **次模型迁移验证**（把胜出改进迁移到 `Flan-T5-small`，冲击 23 分效率亮点）；② **额外 2 种子稳健性附表**；③ **高密 6×6 或 7×7 纯推理 OOD 附表**（仅作可选补充，绝不混入 200 条主表，不削弱双错主叙事） |
 | **明确砍掉** | 三错与 `K=3`、三套网格编码横评、Best-of-$B$ 验证器重排、预先 Loss 重加权 | 避免引入新分布噪声、复杂计费与过度工程（Loss 重加权仅在 Multitask 日志证实长目标主导梯度时才考虑） |
 
 ### 5.4 OOD 分层披露与结果可追溯要求（针对审校红旗 #3）

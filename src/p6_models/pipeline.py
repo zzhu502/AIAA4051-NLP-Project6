@@ -2,7 +2,7 @@
 
 Enforces all v2.2 contract & anti-leakage guarantees independent of GPU backends:
 - Abstract `ModelRunner` interface (implemented by MockModelRunner on Mac CPU and
-  by HFRunner on WSL2 RTX 4060 Ti / 4090 later).
+  by HFRunner on WSL2 RTX 4060 Ti 8GB).
 - Shared Initial-Generation Cache (`InitialGenCache`): every end-to-end branch
   (G, S, E, S+, E+) starts from the exact same initial `raw_text / actions` for a given
   `(model_id, checkpoint_hash, config_hash, sample_id)`, recording `cache_hit=True`

@@ -282,7 +282,7 @@ class TestScorerAndP14(unittest.TestCase):
         ledger.add(
             CostRecord(
                 call_id="c1",
-                device_bucket="gpu_4090_formal",
+                device_bucket="gpu_4060ti_formal",
                 phase="infer",
                 condition="G",
                 sample_id="s1",
@@ -298,7 +298,7 @@ class TestScorerAndP14(unittest.TestCase):
         ledger.add(
             CostRecord(
                 call_id="c2",
-                device_bucket="gpu_4090_formal",
+                device_bucket="gpu_4060ti_formal",
                 phase="infer",
                 condition="E+",
                 sample_id="s1",
@@ -313,7 +313,7 @@ class TestScorerAndP14(unittest.TestCase):
         ledger.add(
             CostRecord(
                 call_id="c3",
-                device_bucket="gpu_4090_formal",
+                device_bucket="gpu_4060ti_formal",
                 phase="infer",
                 condition="E+",
                 sample_id="s1",

@@ -619,7 +619,7 @@ class TestFormalScriptsAndReporting(unittest.TestCase):
             self.assertEqual(len(train_calls), 0, "Expected 100% same-track checkpoint reuse!")
 
     def test_pilot_track_guard_tokenizer_sealed_splits_and_pyproject_gpu_deps(self) -> None:
-        # 1. pyproject.toml [gpu] group must include sentencepiece & safetensors for fresh 4090 installs
+        # 1. pyproject.toml [gpu] group must include sentencepiece & safetensors for fresh GPU installs
         pyproj = (ROOT_DIR / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn("sentencepiece", pyproj)
         self.assertIn("safetensors", pyproj)
@@ -687,6 +687,298 @@ class TestFormalScriptsAndReporting(unittest.TestCase):
                 rep["models"]["google/flan-t5-small"]["all_splits_combined"]["verify_stcot_indexed_numbered"]["inputs"]["unk_sample_count"],
                 0,
             )
+
+    def test_staged_phase_gates_and_4060ti_formal_bucket(self) -> None:
+        """Verify 4060 Ti formal bucket, hardware disclosure, and phase_a -> phase_b -> all gates."""
+        from p6_core.ledger import CostLedger, VALID_DEVICE_BUCKETS
+        from p6_core.types import CostRecord
+        import run_formal_track
+
+        self.assertEqual(VALID_DEVICE_BUCKETS, ("cpu", "gpu_4060ti_practice", "gpu_4060ti_formal"))
+        with self.assertRaises(ContractError):
+            CostLedger().add(
+                CostRecord(
+                    call_id="bad_4090",
+                    device_bucket="gpu_4090_formal",
+                    phase="infer",
+                    condition="G",
+                    wall_ms=1.0,
+                )
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            ds_dir = tmp_path / "data_formal_mock"
+            envs, tasks_by_env, _ = generate_synthetic_pool(
+                num_envs=40, tasks_per_env=8, base_seed=777101
+            )
+            build_dataset(
+                envs_by_hash=envs,
+                tasks_by_env_hash=tasks_by_env,
+                output_dir=ds_dir,
+                track="formal",
+                dataset_version="formal-v2.2-gatecheck",
+                base_seed=405106,
+                quotas=SMALL_TEST_QUOTAS,
+            )
+
+            # Physically move test_id & test_ood aside during Phase A & Phase B to PROVE zero test access!
+            sealed_backup = tmp_path / "sealed_backup"
+            sealed_backup.mkdir()
+            sealed_files: List[Tuple[Path, Path]] = []
+            for sp in ("test_id", "test_ood"):
+                for rel in (
+                    Path("environments") / f"{sp}.jsonl",
+                    Path("tasks") / f"{sp}.jsonl",
+                    Path("private/targets") / f"{sp}.jsonl",
+                    Path("samples") / f"generate_{sp}.jsonl",
+                    Path("samples") / f"verify_{sp}.jsonl",
+                    Path("samples") / f"repair_{sp}.jsonl",
+                ):
+                    src = ds_dir / rel
+                    dst = sealed_backup / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    src.rename(dst)
+                    sealed_files.append((src, dst))
+
+            out_dir = tmp_path / "run_staged"
+            ds_sha = file_sha256(ds_dir / "data_manifest.json")
+            specs = (
+                run_formal_track.BaselineModelSpec("flan_t5_small", "mock/flan-t5-small", 1e-3),
+                run_formal_track.BaselineModelSpec("flan_t5_base", "mock/flan-t5-base", 5e-4),
+                run_formal_track.BaselineModelSpec("bart_base", "mock/bart-base", 8e-5),
+            )
+            train_events: List[str] = []
+
+            def _mock_train(cfg: Any, dataset_dir: Path, output_dir: Path, pb: Any, ledger: Any) -> Dict[str, Any]:
+                train_events.append(f"{cfg.model_id}:{cfg.task_subset}:{cfg.condition_label}")
+                output_dir.mkdir(parents=True, exist_ok=True)
+                final_dir = output_dir / "final_model"
+                final_dir.mkdir(parents=True, exist_ok=True)
+                (final_dir / "mock.bin").write_text(cfg.condition_label, encoding="utf-8")
+                n_params = 77_000_000 if "small" in cfg.model_id else (139_000_000 if "bart" in cfg.model_id else 248_000_000)
+                manifest = {
+                    "schema_version": "2.0",
+                    "contract_version": "2.2",
+                    "data_manifest_sha256": ds_sha,
+                    "is_resumable_pilot": False,
+                    "pilot_resumed": False,
+                    "config": {
+                        "model_id": cfg.model_id,
+                        "training_regime": cfg.training_regime,
+                        "task_subset": cfg.task_subset,
+                        "verify_cot_style": cfg.verify_cot_style,
+                        "repair_use_state": cfg.repair_use_state,
+                        "numbered_actions": cfg.numbered_actions,
+                        "num_train_epochs": cfg.num_train_epochs,
+                        "seed": cfg.seed,
+                        "track": cfg.track,
+                    },
+                    "model_info": {"model_id": cfg.model_id, "n_params": n_params},
+                    "training_metrics": {
+                        "global_steps": 120,
+                        "wall_seconds": 12.5,
+                        "est_input_tokens": 5000,
+                        "est_target_tokens": 500,
+                        "peak_vram_allocated_mb": 1500.0,
+                        "peak_vram_reserved_mb": 1800.0,
+                    },
+                    "checkpoint_dir": str(final_dir),
+                    "checkpoint_hash": file_sha256(final_dir / "mock.bin"),
+                }
+                (output_dir / "train_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                return manifest
+
+            def _mock_runner_factory(
+                ckpt_spec: Any, base_model_id: str, max_in: int
+            ) -> Any:
+                del max_in
+                if isinstance(ckpt_spec, str) and ckpt_spec == base_model_id:
+                    return _DeterministicMockRunner(model_id=base_model_id, quality_tier="zero_shot", is_m3=False)
+                is_m3 = isinstance(ckpt_spec, str) and ("M3_" in ckpt_spec or "stcot" in ckpt_spec)
+                tier = "strong" if "flan-t5-base" in base_model_id else "weak"
+                return _DeterministicMockRunner(model_id=base_model_id, quality_tier=tier, is_m3=is_m3)
+
+            # Gate 1: Phase A (test splits physically absent!)
+            pa = run_formal_track.run_formal_experiment(
+                track="formal",
+                dataset_dir=ds_dir,
+                output_dir=out_dir,
+                baseline_specs=specs,
+                bootstrap_resamples=50,
+                device_bucket="gpu_4060ti_formal",
+                stop_after="phase_a",
+                trainer_fn=_mock_train,
+                runner_factory=_mock_runner_factory,
+            )
+            self.assertEqual(pa["stage_gate"], "phase_a")
+            self.assertTrue(pa["sealed_test_not_yet_loaded"])
+            self.assertEqual(len(train_events), 9)  # 3 baselines x 3 per-task heads only
+            self.assertTrue((out_dir / "phase_a_summary.json").is_file())
+            self.assertTrue((out_dir / "primary_selection.json").is_file())
+            self.assertFalse((out_dir / "summary_bundle.json").is_file())
+
+            # Gate 2: Phase B (test splits STILL physically absent; reuses all 9 Phase A ckpts!)
+            train_events.clear()
+            pb_res = run_formal_track.run_formal_experiment(
+                track="formal",
+                dataset_dir=ds_dir,
+                output_dir=out_dir,
+                baseline_specs=specs,
+                bootstrap_resamples=50,
+                device_bucket="gpu_4060ti_formal",
+                stop_after="phase_b",
+                trainer_fn=_mock_train,
+                runner_factory=_mock_runner_factory,
+            )
+            self.assertEqual(pb_res["stage_gate"], "phase_b")
+            self.assertTrue(pb_res["sealed_test_not_yet_loaded"])
+            self.assertEqual(len(train_events), 3)  # M3 + 2 Tier-1 #3 verify heads only
+            self.assertIn("zero_shot_dev", pb_res)
+            self.assertTrue((out_dir / "phase_b_summary.json").is_file())
+            self.assertFalse((out_dir / "summary_bundle.json").is_file())
+
+            # Restore sealed test splits for one-shot Phase C + D unsealing
+            for src, dst in sealed_files:
+                dst.rename(src)
+
+            # Gate 3: All (0 retraining calls, unseals test_id & test_ood, exports hardware disclosure!)
+            train_events.clear()
+            full_bundle = run_formal_track.run_formal_experiment(
+                track="formal",
+                dataset_dir=ds_dir,
+                output_dir=out_dir,
+                baseline_specs=specs,
+                bootstrap_resamples=50,
+                device_bucket="gpu_4060ti_formal",
+                stop_after="all",
+                trainer_fn=_mock_train,
+                runner_factory=_mock_runner_factory,
+            )
+            self.assertEqual(len(train_events), 0)
+            self.assertEqual(full_bundle["metadata"]["device_bucket"], "gpu_4060ti_formal")
+            self.assertIn("hardware_profile", full_bundle["metadata"])
+            md = (out_dir / "summary_tables.md").read_text(encoding="utf-8")
+            self.assertIn("Hardware & Device Disclosure", md)
+            self.assertIn("gpu_4060ti_formal", md)
+
+    def test_option_a_resumable_pilot_real_gpu_continuation(self) -> None:
+        """Verify Option A resumable Pilot saves full state at step K and resumes cleanly to exact epochs."""
+        from p6_core.ledger import CostLedger
+        from p6_models.trainer import TrainConfig, train_seq2seq_model
+        import run_formal_track
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            ds_dir = tmp_path / "data_prac_pilot_resume"
+            envs, tasks_by_env, _ = generate_synthetic_pool(
+                num_envs=30, tasks_per_env=8, base_seed=991122
+            )
+            build_dataset(
+                envs_by_hash=envs,
+                tasks_by_env_hash=tasks_by_env,
+                output_dir=ds_dir,
+                track="practice",
+                dataset_version="prac-v2.2-pilot-resume-test",
+                base_seed=405106,
+                quotas=SMALL_TEST_QUOTAS,
+            )
+            ds_sha = file_sha256(ds_dir / "data_manifest.json")
+
+            pilot_dir = tmp_path / "pilot_t5s_gen"
+            cfg_pilot = TrainConfig(
+                model_id="google/flan-t5-small",
+                training_regime="per_task",
+                task_subset="generate",
+                verify_cot_style=None,
+                repair_use_state=False,
+                numbered_actions=True,
+                num_train_epochs=1.0,
+                pilot_stop_at_step=2,
+                learning_rate=1e-3,
+                per_device_train_batch_size=4,
+                gradient_accumulation_steps=1,
+                seed=405106,
+                track="practice",
+                condition_label="pilot_test_gen",
+                eval_each_epoch=False,
+                save_checkpoint=True,
+            )
+            pm = train_seq2seq_model(cfg_pilot, dataset_dir=ds_dir, output_dir=pilot_dir)
+            self.assertTrue(pm["is_resumable_pilot"])
+            self.assertEqual(pm["training_metrics"]["global_steps"], 2)
+            planned_total = pm["training_metrics"]["planned_total_steps"]
+            self.assertGreater(planned_total, 2)
+            resumable_ckpt = Path(pm["resumable_checkpoint_dir"])
+            self.assertTrue((resumable_ckpt / "optimizer.pt").is_file())
+            self.assertTrue((resumable_ckpt / "scheduler.pt").is_file())
+            self.assertIn("hardware_profile", pm)
+
+            # validate_reused_checkpoint must NEVER treat a 2-step pilot as a completed final checkpoint!
+            self.assertIsNone(
+                run_formal_track.validate_reused_checkpoint(
+                    ckpt_root=pilot_dir,
+                    expected_track="practice",
+                    expected_data_manifest_sha256=ds_sha,
+                    expected_model_id="google/flan-t5-small",
+                    expected_training_regime="per_task",
+                    expected_task_subset="generate",
+                    expected_verify_cot_style=None,
+                    expected_repair_use_state=False,
+                    expected_numbered_actions=True,
+                    expected_seed=405106,
+                )
+            )
+
+            # Resume into formal full 1.0-epoch training and check exact step/ledger accounting
+            cfg_full = TrainConfig(
+                model_id="google/flan-t5-small",
+                training_regime="per_task",
+                task_subset="generate",
+                verify_cot_style=None,
+                repair_use_state=False,
+                numbered_actions=True,
+                num_train_epochs=1.0,
+                learning_rate=1e-3,
+                per_device_train_batch_size=4,
+                gradient_accumulation_steps=1,
+                seed=405106,
+                track="practice",
+                condition_label="resumed_test_gen",
+                eval_each_epoch=True,
+                save_checkpoint=True,
+            )
+            # Discovery via find_resumable_pilot works
+            discovered = run_formal_track.find_resumable_pilot(
+                pilot_global_dirs=[tmp_path],
+                pilot_keyed_dirs={},
+                model_key="flan_t5_small",
+                ckpt_name="pt_generate",
+                expected_cfg=cfg_full,
+                expected_data_manifest_sha256=ds_sha,
+            )
+            self.assertEqual(discovered, pilot_dir.resolve())
+
+            ledger = CostLedger()
+            full_dir = tmp_path / "full_t5s_gen"
+            fm = train_seq2seq_model(
+                cfg_full,
+                dataset_dir=ds_dir,
+                output_dir=full_dir,
+                ledger=ledger,
+                resume_from_pilot_dir=discovered,
+            )
+            self.assertTrue(fm["pilot_resumed"])
+            self.assertFalse(fm["is_resumable_pilot"])
+            self.assertEqual(fm["training_metrics"]["pilot_steps"], 2)
+            self.assertEqual(fm["training_metrics"]["resumed_steps"], planned_total - 2)
+            self.assertEqual(fm["training_metrics"]["global_steps"], planned_total)
+            self.assertAlmostEqual(fm["training_metrics"]["epochs_completed"], 1.0, places=3)
+
+            # Ledger must contain BOTH :pilot (2 steps) and :resume (planned_total - 2 steps)
+            call_ids = {r.call_id: r.model_calls for r in ledger.records}
+            self.assertEqual(call_ids["train:resumed_test_gen:generate:pilot"], 2)
+            self.assertEqual(call_ids["train:resumed_test_gen:generate:resume"], planned_total - 2)
 
 
 if __name__ == "__main__":

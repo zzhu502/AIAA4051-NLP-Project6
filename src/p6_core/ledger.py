@@ -1,4 +1,4 @@
-"""Per-call resource and cost ledger separating CPU, 4060 Ti practice, and 4090 formal spend.
+"""Per-call resource and cost ledger separating CPU, 4060 Ti practice, and 4060 Ti formal spend.
 
 Directly serves Report Computational Efficiency (23 pts):
 - Tracks input/output tokens, wall_ms, model_calls, executor_calls_online,
@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 from .errors import ContractError
 from .types import CostRecord
 
-VALID_DEVICE_BUCKETS = ("cpu", "gpu_4060ti_practice", "gpu_4090_formal")
+VALID_DEVICE_BUCKETS = ("cpu", "gpu_4060ti_practice", "gpu_4060ti_formal")
 
 
 class CostLedger:

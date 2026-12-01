@@ -1,4 +1,4 @@
-"""Official PPNL 6x6 single-goal importer (used on formal 4090 build).
+"""Official PPNL 6x6 single-goal importer (used on formal RTX 4060 Ti build).
 
 Implements v2.2 §3.1 ingestion & filtering rules:
 - Reads the 4 pinned single_goal 6x6 files from commit 5fd0376fc50ae9860bc986085165ebac5675fd44.

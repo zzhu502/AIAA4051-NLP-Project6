@@ -6,7 +6,7 @@ Guarantees:
 - Strict input whitelist: raises ContractError if private ground-truth or metadata
   fields are ever passed into model-visible rendering.
 - Deterministic `prompt_hash` covering templates, task type, and formatting flags.
-- Non-silent length precheck hook (`precheck_token_length`) for GPU tokenizers on WSL2/4090.
+- Non-silent length precheck hook (`precheck_token_length`) for GPU tokenizers on WSL2 RTX 4060 Ti.
 """
 
 from __future__ import annotations
