@@ -58,6 +58,7 @@ from p6_models.cpat import (
     route_violates_hard_bans,
 )
 from p6_models.dataset_io import SplitBundle, load_split_bundle
+from p6_models.hf_runner import compute_checkpoint_hash
 from p6_models.reporting import paired_route_bootstrap_from_scores
 from run_formal_track import (
     _collect_hardware_profile_safe,
@@ -65,13 +66,19 @@ from run_formal_track import (
     _default_hf_trainer,
     _git_commit_or_none,
     _release_runner,
-    _replay_reused_train_cost,
     _write_json,
     _write_jsonl,
     evaluate_system_on_split,
 )
 
 ALL_COMPONENTS: Tuple[str, ...] = ("cpat", "grid_only", "grid_cpat", "dev_fb_probe")
+_HF_CKPT_FILES: Tuple[str, ...] = (
+    "config.json",
+    "generation_config.json",
+    "model.safetensors",
+    "model.safetensors.index.json",
+    "pytorch_model.bin",
+)
 
 
 def _fmt_pct(val: Optional[float], digits: int = 1) -> str:
@@ -171,6 +178,147 @@ def _extract_manifest_train_token_stats(manifest: Mapping[str, Any]) -> Dict[str
     return {}
 
 
+def _is_subpath(child: Path, parent: Path) -> bool:
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _resolve_manifest_dtype_str(manifest: Mapping[str, Any]) -> str:
+    mi = manifest.get("model_info") or {}
+    cfg = manifest.get("config") or {}
+    if "bf16_active" in mi:
+        use_bf16 = bool(mi["bf16_active"])
+    else:
+        use_bf16 = bool(cfg.get("bf16", False))
+    return "bfloat16" if use_bf16 else "float32"
+
+
+def _verify_checkpoint_disk_hash(final_dir: Path, manifest: Mapping[str, Any]) -> str:
+    """Recompute local HF checkpoint SHA-256 on disk and verify against train_manifest.json."""
+    expected_hash = manifest.get("checkpoint_hash")
+    if not isinstance(expected_hash, str) or not expected_hash.strip():
+        raise ContractError(f"Missing or empty checkpoint_hash in train_manifest for {final_dir}")
+    if not any((final_dir / fname).is_file() for fname in _HF_CKPT_FILES):
+        raise ContractError(
+            f"Checkpoint directory {final_dir} contains none of the verifiable HF checkpoint files {_HF_CKPT_FILES}."
+        )
+    dtype_str = _resolve_manifest_dtype_str(manifest)
+    actual_hash = compute_checkpoint_hash(final_dir, None, dtype_str=dtype_str)
+    if actual_hash != expected_hash:
+        raise ContractError(
+            f"Checkpoint weight hash mismatch for {final_dir}: "
+            f"computed={actual_hash} != manifest={expected_hash} (dtype={dtype_str})"
+        )
+    return actual_hash
+
+
+def _replay_reused_grid_train_cost(
+    ledger: CostLedger,
+    *,
+    manifest: Mapping[str, Any],
+    device_bucket: str,
+    condition_label: str,
+    source_ckpt_dir: Path,
+) -> None:
+    """Replay historical Grid-Only training spend as cache_hit=True (standalone-equivalent only)."""
+    tm = manifest.get("training_metrics") or {}
+    cfg = manifest.get("config") or {}
+    wall_s = float(tm.get("wall_seconds") or 0.0)
+    g_steps = int(tm.get("global_steps") or 0)
+    if wall_s <= 0.0 or g_steps <= 0:
+        return
+    est_in = int(tm.get("est_input_tokens") or 0)
+    est_tgt = int(tm.get("est_target_tokens") or 0)
+    task_subset = str(cfg.get("task_subset") or "all")
+    model_id = str(cfg.get("model_id") or "")
+    regime = str(cfg.get("training_regime") or "")
+    src_cond = str(cfg.get("condition_label") or condition_label)
+
+    if manifest.get("pilot_resumed") and int(tm.get("pilot_steps") or 0) > 0:
+        p_steps = int(tm["pilot_steps"])
+        r_steps = int(tm.get("resumed_steps") or max(0, g_steps - p_steps))
+        p_wall = float(tm.get("pilot_wall_seconds") or 0.0)
+        r_wall = float(tm.get("resumed_wall_seconds") or max(0.0, wall_s - p_wall))
+        p_frac = p_steps / max(g_steps, 1)
+        p_in, p_tgt = int(round(est_in * p_frac)), int(round(est_tgt * p_frac))
+        ledger.add(
+            CostRecord(
+                call_id=f"train:{condition_label}:{task_subset}:pilot:reused",
+                device_bucket=device_bucket,
+                phase="train",
+                condition=condition_label,
+                shared_source_condition=src_cond,
+                cache_hit=True,
+                input_tokens=p_in,
+                output_tokens=p_tgt,
+                wall_ms=p_wall * 1000.0,
+                model_calls=p_steps,
+                peak_vram_allocated_mb=tm.get("peak_vram_allocated_mb"),
+                peak_vram_reserved_mb=tm.get("peak_vram_reserved_mb"),
+                metadata={
+                    "model_id": model_id,
+                    "training_regime": regime,
+                    "task_subset": task_subset,
+                    "pilot_segment": True,
+                    "reused_checkpoint": True,
+                    "reused_from_dir": str(source_ckpt_dir),
+                },
+            )
+        )
+        ledger.add(
+            CostRecord(
+                call_id=f"train:{condition_label}:{task_subset}:resume:reused",
+                device_bucket=device_bucket,
+                phase="train",
+                condition=condition_label,
+                shared_source_condition=src_cond,
+                cache_hit=True,
+                input_tokens=max(0, est_in - p_in),
+                output_tokens=max(0, est_tgt - p_tgt),
+                wall_ms=r_wall * 1000.0,
+                model_calls=r_steps,
+                peak_vram_allocated_mb=tm.get("peak_vram_allocated_mb"),
+                peak_vram_reserved_mb=tm.get("peak_vram_reserved_mb"),
+                metadata={
+                    "model_id": model_id,
+                    "training_regime": regime,
+                    "task_subset": task_subset,
+                    "resumed_from_pilot": True,
+                    "reused_checkpoint": True,
+                    "reused_from_dir": str(source_ckpt_dir),
+                },
+            )
+        )
+    else:
+        ledger.add(
+            CostRecord(
+                call_id=f"train:{condition_label}:{task_subset}:reused",
+                device_bucket=device_bucket,
+                phase="train",
+                condition=condition_label,
+                shared_source_condition=src_cond,
+                cache_hit=True,
+                input_tokens=est_in,
+                output_tokens=est_tgt,
+                wall_ms=wall_s * 1000.0,
+                model_calls=g_steps,
+                peak_vram_allocated_mb=tm.get("peak_vram_allocated_mb"),
+                peak_vram_reserved_mb=tm.get("peak_vram_reserved_mb"),
+                metadata={
+                    "model_id": model_id,
+                    "training_regime": regime,
+                    "task_subset": task_subset,
+                    "global_steps": g_steps,
+                    "reused_checkpoint": True,
+                    "reused_from_dir": str(source_ckpt_dir),
+                },
+            )
+        )
+
+
 def validate_stage62_checkpoint(
     *,
     ckpt_root: Path,
@@ -192,15 +340,23 @@ def validate_stage62_checkpoint(
     expected_grad_accum: int,
     expected_epochs: float,
     expected_seed: int,
+    strict: bool = False,
 ) -> Optional[Tuple[Path, Dict[str, Any]]]:
-    """Strict checkpoint reuse guard checking ALL config, template, and mask fingerprints."""
+    """Strict checkpoint reuse guard verifying config, template, 210-sample mask, and disk weight SHA-256."""
     final_dir = ckpt_root / "final_model"
     manifest_file = ckpt_root / "train_manifest.json"
     if not (final_dir.is_dir() and manifest_file.is_file()):
+        if strict:
+            raise ContractError(
+                f"Required checkpoint missing at {ckpt_root} "
+                f"(final_model exists={final_dir.is_dir()}, train_manifest.json exists={manifest_file.is_file()})."
+            )
         return None
 
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     if manifest.get("is_resumable_pilot"):
+        if strict:
+            raise ContractError(f"Required checkpoint {ckpt_root} is an unfinished resumable pilot.")
         return None
 
     cfg = manifest.get("config", {})
@@ -220,31 +376,59 @@ def validate_stage62_checkpoint(
     if ep_cfg > 3.0 or ep_done > 3.0 + 1e-3:
         raise ContractError(f"Checkpoint {ckpt_root} violates <=3.0 epoch limit: cfg={ep_cfg}, done={ep_done}")
 
+    # Always recompute disk weight fingerprint via compute_checkpoint_hash (tamper/corruption is fatal)
+    _verify_checkpoint_disk_hash(final_dir, manifest)
+
     def _same_model(a: str, b: str) -> bool:
         return a == b or (bool(Path(a).name) and Path(a).name == Path(b).name)
 
     found_grid_rep = cfg.get("grid_representation") or "coords"
     found_mask_hash = _extract_manifest_mask_hash(manifest)
 
-    matches = (
-        _same_model(str(cfg.get("model_id", "")), expected_model_id)
-        and manifest.get("prompt_template_bundle_hash") == expected_template_bundle_hash
-        and cfg.get("training_regime") == expected_training_regime
-        and cfg.get("task_subset") == expected_task_subset
-        and cfg.get("verify_cot_style") == expected_verify_cot_style
-        and bool(cfg.get("repair_use_state")) == bool(expected_repair_use_state)
-        and bool(cfg.get("numbered_actions")) == bool(expected_numbered_actions)
-        and found_grid_rep == expected_grid_representation
-        and abs(float(cfg.get("coord_null_ratio", -1.0)) - expected_coord_null_ratio) < 1e-9
-        and int(cfg.get("coord_null_seed", -1)) == int(expected_coord_null_seed)
-        and (expected_coord_null_ids_hash is None or found_mask_hash == expected_coord_null_ids_hash)
-        and abs(float(cfg.get("learning_rate", -1.0)) - expected_learning_rate) < 1e-12
-        and int(cfg.get("per_device_train_batch_size", -1)) == int(expected_batch_size)
-        and int(cfg.get("gradient_accumulation_steps", -1)) == int(expected_grad_accum)
-        and abs(ep_cfg - expected_epochs) < 1e-9
-        and int(cfg.get("seed", -1)) == int(expected_seed)
-    )
-    if not matches:
+    mismatches: List[str] = []
+    if not _same_model(str(cfg.get("model_id", "")), expected_model_id):
+        mismatches.append(f"model_id={cfg.get('model_id')!r}!={expected_model_id!r}")
+    if manifest.get("prompt_template_bundle_hash") != expected_template_bundle_hash:
+        mismatches.append(
+            f"template_hash={manifest.get('prompt_template_bundle_hash')!r}!={expected_template_bundle_hash!r}"
+        )
+    if cfg.get("training_regime") != expected_training_regime:
+        mismatches.append(f"training_regime={cfg.get('training_regime')!r}!={expected_training_regime!r}")
+    if cfg.get("task_subset") != expected_task_subset:
+        mismatches.append(f"task_subset={cfg.get('task_subset')!r}!={expected_task_subset!r}")
+    if cfg.get("verify_cot_style") != expected_verify_cot_style:
+        mismatches.append(f"verify_cot_style={cfg.get('verify_cot_style')!r}!={expected_verify_cot_style!r}")
+    if bool(cfg.get("repair_use_state")) != bool(expected_repair_use_state):
+        mismatches.append(f"repair_use_state={cfg.get('repair_use_state')!r}!={expected_repair_use_state!r}")
+    if bool(cfg.get("numbered_actions")) != bool(expected_numbered_actions):
+        mismatches.append(f"numbered_actions={cfg.get('numbered_actions')!r}!={expected_numbered_actions!r}")
+    if found_grid_rep != expected_grid_representation:
+        mismatches.append(f"grid_representation={found_grid_rep!r}!={expected_grid_representation!r}")
+    if abs(float(cfg.get("coord_null_ratio", -1.0)) - expected_coord_null_ratio) >= 1e-9:
+        mismatches.append(f"coord_null_ratio={cfg.get('coord_null_ratio')!r}!={expected_coord_null_ratio!r}")
+    if int(cfg.get("coord_null_seed", -1)) != int(expected_coord_null_seed):
+        mismatches.append(f"coord_null_seed={cfg.get('coord_null_seed')!r}!={expected_coord_null_seed!r}")
+    if expected_coord_null_ids_hash is not None:
+        if found_mask_hash != expected_coord_null_ids_hash:
+            mismatches.append(f"coord_null_ids_hash={found_mask_hash!r}!={expected_coord_null_ids_hash!r}")
+    elif expected_coord_null_ratio > 0.0 and not found_mask_hash:
+        mismatches.append("coord_null_ids_hash missing in train_manifest")
+    if abs(float(cfg.get("learning_rate", -1.0)) - expected_learning_rate) >= 1e-12:
+        mismatches.append(f"learning_rate={cfg.get('learning_rate')!r}!={expected_learning_rate!r}")
+    if int(cfg.get("per_device_train_batch_size", -1)) != int(expected_batch_size):
+        mismatches.append(f"batch_size={cfg.get('per_device_train_batch_size')!r}!={expected_batch_size!r}")
+    if int(cfg.get("gradient_accumulation_steps", -1)) != int(expected_grad_accum):
+        mismatches.append(f"grad_accum={cfg.get('gradient_accumulation_steps')!r}!={expected_grad_accum!r}")
+    if abs(ep_cfg - expected_epochs) >= 1e-9:
+        mismatches.append(f"epochs={ep_cfg!r}!={expected_epochs!r}")
+    if int(cfg.get("seed", -1)) != int(expected_seed):
+        mismatches.append(f"seed={cfg.get('seed')!r}!={expected_seed!r}")
+
+    if mismatches:
+        if strict:
+            raise ContractError(
+                f"Strict checkpoint validation failed for {ckpt_root}: {'; '.join(mismatches)}"
+            )
         return None
     return final_dir, manifest
 
@@ -636,27 +820,165 @@ def _paired_feasibility_bootstrap(
 
 
 def _condition_ledger_spend(ledger: CostLedger, condition: str, device_bucket: str) -> Dict[str, Any]:
-    wall_ms = 0.0
-    in_toks = 0
-    out_toks = 0
-    calls = 0
+    act_wall_ms = 0.0
+    act_in_toks = 0
+    act_out_toks = 0
+    act_calls = 0
+    std_wall_ms = 0.0
+    std_in_toks = 0
+    std_out_toks = 0
+    std_calls = 0
+    cache_hits = 0
     exec_online = 0
+    exec_offline = 0
     for rec in ledger.records:
         if rec.condition != condition:
             continue
-        if rec.device_bucket == device_bucket and not rec.cache_hit:
-            wall_ms += rec.wall_ms
-            in_toks += rec.input_tokens
-            out_toks += rec.output_tokens
-            calls += rec.model_calls
+        if rec.device_bucket == device_bucket:
+            std_wall_ms += rec.wall_ms
+            std_in_toks += rec.input_tokens
+            std_out_toks += rec.output_tokens
+            std_calls += rec.model_calls
+            if rec.cache_hit:
+                cache_hits += 1
+            else:
+                act_wall_ms += rec.wall_ms
+                act_in_toks += rec.input_tokens
+                act_out_toks += rec.output_tokens
+                act_calls += rec.model_calls
         exec_online += rec.executor_calls_online
+        exec_offline += rec.executor_calls_offline
     return {
-        "actual_model_calls": calls,
-        "actual_input_tokens": in_toks,
-        "actual_output_tokens": out_toks,
-        "actual_wall_seconds": round(wall_ms / 1000.0, 3),
+        "actual_model_calls": act_calls,
+        "actual_input_tokens": act_in_toks,
+        "actual_output_tokens": act_out_toks,
+        "actual_wall_seconds": round(act_wall_ms / 1000.0, 3),
+        "standalone_model_calls": std_calls,
+        "standalone_input_tokens": std_in_toks,
+        "standalone_output_tokens": std_out_toks,
+        "standalone_wall_seconds": round(std_wall_ms / 1000.0, 3),
+        "cache_hits": cache_hits,
         "executor_calls_online": exec_online,
+        "executor_calls_offline": exec_offline,
     }
+
+
+def _load_validated_g_predictions(
+    g_path: Path,
+    manifest_records: Sequence[Mapping[str, Any]],
+    *,
+    split: str,
+) -> Dict[str, Dict[str, Any]]:
+    """Load precomputed G predictions strictly rejecting duplicate or extra sample_ids."""
+    manifest_id_set = {str(rec["sample_id"]) for rec in manifest_records}
+    by_id: Dict[str, Dict[str, Any]] = {}
+    for line_no, raw_line in enumerate(g_path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not raw_line.strip():
+            continue
+        row = json.loads(raw_line)
+        sid = row.get("sample_id")
+        if not isinstance(sid, str) or not sid.strip():
+            raise ContractError(f"Preloaded G file {g_path} line {line_no} missing valid sample_id.")
+        if sid in by_id:
+            raise ContractError(f"Duplicate sample_id {sid!r} in preloaded G file {g_path} (line {line_no}).")
+        if sid not in manifest_id_set:
+            raise ContractError(
+                f"Unexpected extra sample_id {sid!r} in preloaded G file {g_path} not in {split!r} generate manifest."
+            )
+        by_id[sid] = row
+    return by_id
+
+
+def _load_source_g_costs_by_id(
+    live_ledger: CostLedger,
+    *,
+    source_ledger_path: Optional[Path],
+    expected_condition: Optional[str],
+    valid_sample_ids: Set[str],
+) -> Dict[str, CostRecord]:
+    """Resolve per-sample_id non-cached initial G CostRecords from live ledger or source JSONL ledger."""
+    if not expected_condition:
+        return {}
+
+    def _collect(records: Iterable[CostRecord], src_desc: str) -> Dict[str, CostRecord]:
+        out: Dict[str, CostRecord] = {}
+        for rec in records:
+            if (
+                rec.condition != expected_condition
+                or rec.phase != "infer"
+                or rec.model_calls <= 0
+                or rec.cache_hit
+                or rec.sample_id is None
+                or rec.sample_id not in valid_sample_ids
+            ):
+                continue
+            if rec.sample_id in out:
+                raise ContractError(
+                    f"Duplicate source G CostRecord for sample_id={rec.sample_id!r} "
+                    f"condition={expected_condition!r} in {src_desc}."
+                )
+            out[rec.sample_id] = rec
+        return out
+
+    found = _collect(live_ledger.records, "live CostLedger")
+    if found or source_ledger_path is None or not source_ledger_path.is_file():
+        return found
+
+    parsed_records: List[CostRecord] = []
+    for raw_line in source_ledger_path.read_text(encoding="utf-8").splitlines():
+        if not raw_line.strip():
+            continue
+        row = json.loads(raw_line)
+        if row.get("condition") != expected_condition:
+            continue
+        parsed_records.append(
+            CostRecord(
+                call_id=str(row["call_id"]),
+                device_bucket=str(row["device_bucket"]),
+                phase=str(row["phase"]),
+                condition=str(row["condition"]),
+                sample_id=row.get("sample_id"),
+                shared_source_condition=row.get("shared_source_condition"),
+                cache_hit=bool(row.get("cache_hit", False)),
+                input_tokens=int(row.get("input_tokens") or 0),
+                output_tokens=int(row.get("output_tokens") or 0),
+                wall_ms=float(row.get("wall_ms") or 0.0),
+                model_calls=int(row.get("model_calls") or 0),
+                executor_calls_online=int(row.get("executor_calls_online") or 0),
+                executor_calls_offline=int(row.get("executor_calls_offline") or 0),
+                peak_vram_allocated_mb=row.get("peak_vram_allocated_mb"),
+                peak_vram_reserved_mb=row.get("peak_vram_reserved_mb"),
+                metadata=dict(row.get("metadata") or {}),
+            )
+        )
+    return _collect(parsed_records, str(source_ledger_path))
+
+
+def _compute_arm_k1_to_k2_transitions(
+    preds: Sequence[Mapping[str, Any]],
+    *,
+    arm_name: str,
+    is_s_branch: bool,
+) -> Dict[str, Any]:
+    """Compute K=1->K=2 transitions with canonical E+ condition naming and hard zero-regression guard."""
+    canonical_cond = arm_name if is_s_branch else f"E+__{arm_name}"
+    trans = compute_k1_to_k2_transitions(
+        {p["sample_id"]: bool(p["round1_valid"]) for p in preds},
+        {
+            p["sample_id"]: bool(p["final_execution"]["valid"])
+            if p.get("final_execution")
+            else False
+            for p in preds
+        },
+        condition=canonical_cond,
+        enforce_e_zero_regression=(not is_s_branch),
+    )
+    if (not is_s_branch) and trans["n_regressed"] != 0:
+        raise ContractError(
+            f"Hard E+ zero-regression guard violated for {arm_name!r} ({canonical_cond!r}): "
+            f"n_regressed={trans['n_regressed']} ({trans.get('regressed_ids', [])[:5]})"
+        )
+    return trans
 
 
 def run_cpat_study_on_split(
@@ -676,6 +998,8 @@ def run_cpat_study_on_split(
     bootstrap_resamples: int,
     cpat_repair_fn: Callable[..., Tuple[ModelCallResult, Dict[str, Any]]],
     preloaded_g_path: Optional[Path] = None,
+    preloaded_g_ledger_path: Optional[Path] = None,
+    preloaded_g_condition: Optional[str] = None,
     run_ctrl_cpat: bool = True,
 ) -> Dict[str, Any]:
     """Run matched 4-arm E+ CPAT + S+ soft-CPAT panel sharing identical initial G routes."""
@@ -686,38 +1010,93 @@ def run_cpat_study_on_split(
     task_lookup = bundle.tasks_by_hash
     targets_by_id = bundle.targets_by_id
     run_id = f"stage62-{label}-{bundle.split}"
+    manifest_id_set = {str(rec["sample_id"]) for rec in gen_manifest}
 
-    # 1. Obtain shared initial G predictions (read-only from sealed Stage 5 if available, else generate once)
+    # 1. Obtain shared initial G predictions (read-only from sealed Stage 5 / grid_only if available, else generate once)
     g_preds: List[Dict[str, Any]] = []
     g_cond = f"{bundle.split}:{label}:G"
+    source_g_costs: Dict[str, CostRecord] = {}
+    g_source_condition: Optional[str] = None
+    g_missing_count = 0
+
     if preloaded_g_path is not None and preloaded_g_path.is_file():
-        loaded = [
-            json.loads(line)
-            for line in preloaded_g_path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
-        by_id = {r["sample_id"]: r for r in loaded}
+        by_id = _load_validated_g_predictions(preloaded_g_path, gen_manifest, split=bundle.split)
+        inferred_cond = preloaded_g_condition
+        if not inferred_cond:
+            for row in by_id.values():
+                cand_c = row.get("initial_source_condition") or row.get("condition")
+                if isinstance(cand_c, str) and cand_c.strip():
+                    inferred_cond = cand_c.strip()
+                    break
+        g_source_condition = inferred_cond
+        source_g_costs = _load_source_g_costs_by_id(
+            ledger,
+            source_ledger_path=preloaded_g_ledger_path,
+            expected_condition=g_source_condition,
+            valid_sample_ids=set(by_id.keys()),
+        )
         for rec in gen_manifest:
             sid = rec["sample_id"]
             if sid not in by_id:
-                raise ContractError(f"Preloaded G file {preloaded_g_path} missing sample_id {sid}")
-            g_preds.append(by_id[sid])
+                g_missing_count += 1
+                g_preds.append(
+                    {
+                        "run_id": run_id,
+                        "sample_id": sid,
+                        "condition": g_cond,
+                        "status": "error",
+                        "error_code": "missing_initial_gen",
+                        "final_actions": None,
+                        "final_execution": None,
+                        "round1_valid": False,
+                    }
+                )
+            else:
+                if sid not in source_g_costs:
+                    raise ContractError(
+                        f"Missing source G CostRecord for imported sample_id={sid!r} "
+                        f"(expected condition={g_source_condition!r}, source_ledger={preloaded_g_ledger_path})."
+                    )
+                g_preds.append(by_id[sid])
         g_source = str(preloaded_g_path)
+        g_spend = {
+            "actual_model_calls": 0,
+            "actual_input_tokens": 0,
+            "actual_output_tokens": 0,
+            "actual_wall_seconds": 0.0,
+            "standalone_model_calls": sum(r.model_calls for r in source_g_costs.values()),
+            "standalone_input_tokens": sum(r.input_tokens for r in source_g_costs.values()),
+            "standalone_output_tokens": sum(r.output_tokens for r in source_g_costs.values()),
+            "standalone_wall_seconds": round(sum(r.wall_ms for r in source_g_costs.values()) / 1000.0, 3),
+            "cache_hits": len(source_g_costs),
+            "executor_calls_online": 0,
+            "executor_calls_offline": 0,
+        }
     else:
+        g_source_condition = g_cond
         for rec in gen_manifest:
             sid = rec["sample_id"]
             tv = task_lookup[rec["task_hash"]]
             g_prompt = pb.render_generate(tv)
             g_req = f"{run_id}:{g_cond}:{sid}:gen"
             g_call = runner.generate_plan(tv, g_prompt, sample_id=sid, request_id=g_req)
-            _log_model_call(
-                ledger,
+            g_cost_rec = CostRecord(
                 call_id=g_req,
                 device_bucket=device_bucket,
+                phase="infer",
                 condition=g_cond,
                 sample_id=sid,
-                call=g_call,
+                shared_source_condition=None,
+                cache_hit=False,
+                input_tokens=g_call.input_tokens or 0,
+                output_tokens=g_call.output_tokens or 0,
+                wall_ms=g_call.latency_ms,
+                model_calls=1,
+                executor_calls_online=0,
+                executor_calls_offline=0,
             )
+            ledger.add(g_cost_rec)
+            source_g_costs[sid] = g_cost_rec
             if g_call.status != "ok" or g_call.raw_text is None:
                 g_preds.append(
                     {
@@ -749,6 +1128,7 @@ def run_cpat_study_on_split(
                     }
                 )
         g_source = "generated_fresh_shared"
+        g_spend = _condition_ledger_spend(ledger, g_cond, device_bucket)
 
     _write_jsonl(out_dir / "pred_e2e_G_shared.jsonl", g_preds)
     g_score = score_end_to_end(
@@ -782,6 +1162,26 @@ def run_cpat_study_on_split(
             sid = rec["sample_id"]
             tv = task_lookup[rec["task_hash"]]
             gp = g_by_id[sid]
+            src_cost = source_g_costs.get(sid)
+            if src_cost is not None:
+                ledger.add(
+                    CostRecord(
+                        call_id=f"{run_id}:{cond}:{sid}:gen_shared",
+                        device_bucket=src_cost.device_bucket,
+                        phase="infer",
+                        condition=cond,
+                        sample_id=sid,
+                        shared_source_condition=src_cost.condition,
+                        cache_hit=True,
+                        input_tokens=src_cost.input_tokens,
+                        output_tokens=src_cost.output_tokens,
+                        wall_ms=src_cost.wall_ms,
+                        model_calls=src_cost.model_calls,
+                        executor_calls_online=0,
+                        executor_calls_offline=0,
+                        metadata={"shared_g_source": g_source},
+                    )
+                )
             if gp.get("status") != "ok" or gp.get("final_actions") is None:
                 preds.append(
                     {
@@ -863,11 +1263,10 @@ def run_cpat_study_on_split(
         arm_scores_k1[arm_name] = sc_k1
         arm_scores_k2[arm_name] = sc_k2
 
-        trans = compute_k1_to_k2_transitions(
-            {p["sample_id"]: bool(p["round1_valid"]) for p in preds},
-            {p["sample_id"]: bool(p["final_execution"]["valid"]) if p.get("final_execution") else False for p in preds},
-            condition=arm_name,
-            enforce_e_zero_regression=(not is_s),
+        trans = _compute_arm_k1_to_k2_transitions(
+            preds,
+            arm_name=arm_name,
+            is_s_branch=is_s,
         )
         rec_by_id = {r["sample_id"]: r for r in gen_manifest}
         k1_exec_preds = [
@@ -982,6 +1381,8 @@ def run_cpat_study_on_split(
                     if chain["round1_actions"] == chain["final_actions"]
                     else execute(tv, chain["round1_actions"])
                 )
+                if r1_exec is not fexec:
+                    _log_executor_call(ledger, call_id=f"{run_id}:{cond}:{sid}:eval_r1", condition=cond, sample_id=sid, online=False)
                 cpreds.append(
                     {
                         "run_id": run_id,
@@ -1010,11 +1411,10 @@ def run_cpat_study_on_split(
             )
             ctrl_scores_k1[cname] = ck1
             ctrl_scores_k2[cname] = ck2
-            ctrans = compute_k1_to_k2_transitions(
-                {p["sample_id"]: bool(p["round1_valid"]) for p in cpreds},
-                {p["sample_id"]: bool(p["final_execution"]["valid"]) for p in cpreds},
-                condition=cname,
-                enforce_e_zero_regression=True,
+            ctrans = _compute_arm_k1_to_k2_transitions(
+                cpreds,
+                arm_name=cname,
+                is_s_branch=False,
             )
             ctrl_results[cname] = {
                 "k1": ck1,
@@ -1041,8 +1441,11 @@ def run_cpat_study_on_split(
         "split": bundle.split,
         "label": label,
         "g_source": g_source,
+        "g_source_condition": g_source_condition,
+        "g_missing_initial_gen_count": g_missing_count,
         "soft_lambda": soft_lambda,
         "G_shared": g_score,
+        "G_spend": g_spend,
         "G_detour_stats": g_detour,
         "e2e_arms": arm_results,
         "e2e_paired_contrasts": paired_contrasts,
@@ -1066,22 +1469,24 @@ def run_cross_verifier_fixed_candidate_audit(
 ) -> Dict[str, Any]:
     """Run Grid-Only verifier on the EXACT Stage 5 Coords-M3 G failed routes (controls candidate difficulty)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    sealed_g_rows = [
-        json.loads(line)
-        for line in sealed_g_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    g_by_id = {r["sample_id"]: r for r in sealed_g_rows}
+    g_by_id = _load_validated_g_predictions(
+        sealed_g_path, bundle.samples_by_task["generate"], split=bundle.split
+    )
     cond = f"{bundle.split}:grid_only:cross_verifier_on_stage5_G_fails"
     run_id = f"stage62-crossver-{bundle.split}"
 
     n_failed = 0
     n_col_failed = 0
     n_detected = 0
+    n_false_accepted = 0
+    n_parse_err = 0
+    n_infer_err = 0
     n_col_detected = 0
+    n_col_false_accepted = 0
+    n_col_parse_err = 0
+    n_col_infer_err = 0
     n_col_localized = 0
     n_col_joint = 0
-    n_parse_err = 0
     rows_out: List[Dict[str, Any]] = []
 
     with forbid_online_executor("Cross-verifier fixed-candidate audit must never call online executor"):
@@ -1115,6 +1520,8 @@ def run_cross_verifier_fixed_candidate_audit(
 
             parsed_dict = None
             detected = False
+            false_accepted = False
+            parse_error = False
             step_hit = False
             joint_hit = False
             if v_call.status == "ok" and v_call.raw_text is not None:
@@ -1132,8 +1539,16 @@ def run_cross_verifier_fixed_candidate_audit(
                     "reason": parsed.reason,
                     "strict_parse_ok": parsed.strict_parse_ok,
                 }
-                if not parsed.parse_ok:
+                if (not parsed.parse_ok) or (parsed.valid is None):
+                    parse_error = True
                     n_parse_err += 1
+                    if is_col:
+                        n_col_parse_err += 1
+                elif parsed.valid is True:
+                    false_accepted = True
+                    n_false_accepted += 1
+                    if is_col:
+                        n_col_false_accepted += 1
                 elif parsed.valid is False:
                     detected = True
                     n_detected += 1
@@ -1145,6 +1560,13 @@ def run_cross_verifier_fixed_candidate_audit(
                             n_col_localized += 1
                         if joint_hit:
                             n_col_joint += 1
+            else:
+                parse_error = True
+                n_parse_err += 1
+                n_infer_err += 1
+                if is_col:
+                    n_col_parse_err += 1
+                    n_col_infer_err += 1
 
             rows_out.append(
                 {
@@ -1155,10 +1577,23 @@ def run_cross_verifier_fixed_candidate_audit(
                     "raw_text": v_call.raw_text,
                     "parsed": parsed_dict,
                     "detected_invalid": detected,
+                    "false_accepted": false_accepted,
+                    "parse_error": parse_error,
                     "step_hit": step_hit,
                     "joint_hit": joint_hit,
                 }
             )
+
+    if n_detected + n_false_accepted + n_parse_err != n_failed:
+        raise ContractError(
+            f"Cross-verifier overall outcome partition broken: "
+            f"{n_detected}+{n_false_accepted}+{n_parse_err} != {n_failed}"
+        )
+    if n_col_detected + n_col_false_accepted + n_col_parse_err != n_col_failed:
+        raise ContractError(
+            f"Cross-verifier collision outcome partition broken: "
+            f"{n_col_detected}+{n_col_false_accepted}+{n_col_parse_err} != {n_col_failed}"
+        )
 
     _write_jsonl(out_dir / "cross_verifier_predictions.jsonl", rows_out)
     summary = {
@@ -1166,15 +1601,19 @@ def run_cross_verifier_fixed_candidate_audit(
         "sealed_g_source": str(sealed_g_path),
         "n_stage5_g_failed": n_failed,
         "n_detected_invalid": n_detected,
+        "n_false_accepted": n_false_accepted,
+        "n_parse_error": n_parse_err,
+        "n_inference_error": n_infer_err,
         "detection_rate_all_g_fails": round(n_detected / n_failed, 6) if n_failed else 0.0,
         "n_collision_g_failed": n_col_failed,
         "n_collision_detected": n_col_detected,
         "collision_detection_rate": round(n_col_detected / n_col_failed, 6) if n_col_failed else 0.0,
-        "n_collision_false_accepted": n_col_failed - n_col_detected,
+        "n_collision_false_accepted": n_col_false_accepted,
+        "n_collision_parse_error": n_col_parse_err,
+        "n_collision_inference_error": n_col_infer_err,
         "n_collision_localized": n_col_localized,
         "collision_localization_rate": round(n_col_localized / n_col_failed, 6) if n_col_failed else 0.0,
         "n_collision_joint_hit": n_col_joint,
-        "n_parse_error": n_parse_err,
     }
     _write_json(out_dir / "cross_verifier_summary.json", summary)
     return summary
@@ -1186,7 +1625,7 @@ def build_length_valid_shuffled_feedback_map(
     format_name: str = "state",
     seed: int = 405106,
 ) -> Tuple[Dict[str, Feedback], Dict[str, Any]]:
-    """Build a deterministic derangement where EVERY donor feedback step <= receptor L+1 (0 OOR)."""
+    """Build a step-upper-bound-constrained derangement (step <= L+1; reason/action compatibility NOT guaranteed)."""
     samples = bundle.samples_by_task["repair"]
     sids: List[str] = []
     lens: List[int] = []
@@ -1203,7 +1642,7 @@ def build_length_valid_shuffled_feedback_map(
 
     n = len(sids)
     # Sort indices by candidate length ascending (longest steps get matched to long receptors);
-    # construct a length-compatible derangement via randomized feasible matching.
+    # construct a step-upper-bound-constrained derangement via randomized feasible matching.
     rng = random.Random(derive_seed(seed, "length_valid_shuffled_probe", format_name))
     order = sorted(range(n), key=lambda i: (-steps[i], rng.random()))
     used: Set[int] = set()
@@ -1235,15 +1674,21 @@ def build_length_valid_shuffled_feedback_map(
         if ok and len(assign) == n:
             break
     else:
-        raise ContractError("Failed to construct a length-valid derangement for feedback attribution probe.")
+        raise ContractError("Failed to construct a step-upper-bound-constrained derangement for feedback attribution probe.")
 
     oor_count = sum(1 for r, d in assign.items() if steps[d] > lens[r] + 1)
     fixed_points = sum(1 for r, d in assign.items() if r == d)
     if oor_count != 0 or fixed_points != 0:
-        raise ContractError(f"Invalid length-valid derangement: oor={oor_count}, fixed={fixed_points}")
+        raise ContractError(f"Invalid step-bound derangement: oor={oor_count}, fixed={fixed_points}")
 
     fb_map = {sids[r]: fbs[d] for r, d in assign.items()}
-    meta = {"n_samples": n, "out_of_range_steps": oor_count, "fixed_points": fixed_points}
+    meta = {
+        "n_samples": n,
+        "out_of_range_steps": oor_count,
+        "fixed_points": fixed_points,
+        "constraint_scope": "step_upper_bound_only (step <= L+1; does not guarantee reason/action compatibility)",
+        "display_label": "步号上界受限置换（step <= L+1，不保证原因/动作相容）",
+    }
     return fb_map, meta
 
 
@@ -1260,7 +1705,7 @@ def run_dev_feedback_attribution_probe(
     seed: int,
     bootstrap_resamples: int,
 ) -> Dict[str, Any]:
-    """10-second dev causal probe: Real vs Uninformative (equal-format null) vs Length-Valid Shuffled."""
+    """10-second dev causal probe: Real vs Uninformative (equal-format null) vs Step-Upper-Bound-Constrained Shuffled."""
     assert bundle.targets_by_id is not None
     out_dir.mkdir(parents=True, exist_ok=True)
     rep_manifest = bundle.samples_by_task["repair"]
@@ -1320,14 +1765,18 @@ def run_dev_feedback_attribution_probe(
         }
 
     arms_cfg = [
-        ("real_state", None),
-        ("uninformative_state", uninf_map),
-        ("length_valid_shuffled_state", lv_shuf_map),
+        ("real_state", None, "真实执行器状态反馈（real_state）"),
+        ("uninformative_state", uninf_map, "等格式空信息反馈（uninformative_state）"),
+        (
+            "length_valid_shuffled_state",
+            lv_shuf_map,
+            "步号上界受限置换（step <= L+1，不保证原因/动作相容）",
+        ),
     ]
     scores: Dict[str, Dict[str, Any]] = {}
     details: Dict[str, Any] = {}
 
-    for arm_name, override_map in arms_cfg:
+    for arm_name, override_map, arm_desc in arms_cfg:
         cond = f"dev:fb_probe:{arm_name}"
         cfg = PipelineConfig(
             condition=cond,
@@ -1356,6 +1805,7 @@ def run_dev_feedback_attribution_probe(
         )
         scores[arm_name] = sc
         details[arm_name] = {
+            "description": arm_desc,
             "score": sc,
             "behavior": _behavior_stats(preds),
             "spend": _condition_ledger_spend(ledger, cond, device_bucket),
@@ -1363,6 +1813,10 @@ def run_dev_feedback_attribution_probe(
 
     result = {
         "split": "dev",
+        "arm_naming_note": (
+            "`length_valid_shuffled_state` is strictly a step-upper-bound-constrained permutation "
+            "(步号上界受限置换: step <= L+1，不保证原因/动作相容); it does NOT enforce reason or action compatibility."
+        ),
         "length_valid_shuffle_meta": lv_meta,
         "arms": details,
         "paired_contrasts": {
@@ -1382,7 +1836,7 @@ def run_dev_feedback_attribution_probe(
 
 
 def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
-    """Render publication-ready Post-Diagnostic Exploration Markdown tables (with MiB & Feasibility)."""
+    """Render publication-ready Post-Diagnostic Exploration Markdown tables (with MiB, Feasibility & Dual Cost)."""
     meta = summary["metadata"]
     hw = meta.get("hardware_profile") or {}
     lines: List[str] = [
@@ -1390,13 +1844,14 @@ def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
         "",
         "> **Experimental Hygiene Disclosure**: Stage 5 main results (`artifacts/formal/run_formal_v22/`) were sealed after one-shot test evaluation. The extensions below were designed post-diagnostically from failure traces, developed/gated on `train`/`dev`, and any evaluation reusing existing test splits is explicitly labeled **Post-Diagnostic Exploration**.",
         "",
-        f"- **Track**: `{meta['track']}` | **Splits Evaluated**: `{meta['splits_evaluated']}` | **Components**: `{meta['components_requested']}`",
+        f"- **Track**: `{meta['track']}` | **Git Commit**: `{meta.get('git_commit')}` | **Splits Evaluated**: `{meta['splits_evaluated']}` | **Components**: `{meta['components_requested']}` | **Zero-Retrain Gate**: `{meta.get('require_existing_grid_ckpt', False)}`",
         f"- **Primary Model**: `{meta['primary_model_id']}` | **Uniform Budget**: `epochs={meta['epochs']}`, `BS={meta['batch_size']}`, `GA={meta['grad_accum']}`, `seed={meta['seed']}`, `coord_null_seed={meta['coord_null_seed']}`, `soft_lambda={meta['soft_lambda']}`",
+        f"- **Verified Checkpoints**: `Coords-M3={meta.get('coords_m3_checkpoint_hash')}` | `Grid-Only M3={meta.get('grid_only_checkpoint_hash')}` | `210-Mask={meta.get('expected_coord_null_ids_hash')}`",
         f"- **Hardware**: GPU=`{hw.get('gpu_name')}` ({hw.get('gpu_total_vram_mb')} MiB VRAM, CC `{hw.get('gpu_compute_capability')}`, `bf16={hw.get('bf16_supported')}`) | PyTorch `{hw.get('torch_version')}` / Transformers `{hw.get('transformers_version')}`",
         "",
     ]
 
-    # ---- Table A: CPAT 4-Arm Matched Control on Frozen Coords M3 ----
+    # ---- Table A & C: CPAT 4-Arm Matched Control on Frozen Coords M3 / Grid-Only M3 ----
     for section_key, title in (
         ("innovation_a_cpat_coords_m3", "## Table 6.2A. Innovation A — Matched 4-Arm CPAT on Frozen Stage 5 `Coords-M3` (0 Retraining)"),
         ("innovation_ab_grid_cpat", "## Table 6.2C. Synergy — `Grid-Only M3 + CPAT` (0 Extra Retraining)"),
@@ -1407,14 +1862,25 @@ def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
         lines.extend([
             title,
             "",
-            "| Split | Arm | E2E `K=1` (`Succ / Feas`, N=60) | E2E `K=2` (`Succ / Feas`, N=60) | `Δ vs G` (`K=1`, 95% CI) | `RF-Fail Detours` (`K1→K2`) | `R1` Exact / Err-Prefix Repeat | Hard-Ban Fired / Infeas | Wall (s) / Out Toks |",
-            "| :--- | :--- | :---: | :---: | ---: | :---: | :---: | :---: | :---: |",
+            "| Split | Arm | E2E `K=1` (`Succ / Feas`) | E2E `K=2` (`Succ / Feas`) | `Δ vs G` (`K=1`, 95% CI) | `RF-Fail Detours` (`K1→K2`) | `R1` Exact / Err-Prefix Repeat | Hard-Ban Fired / Infeas | Actual Incr. Wall / Out Toks | Standalone Equiv. Wall / Out Toks |",
+            "| :--- | :--- | :---: | :---: | ---: | :---: | :---: | :---: | :---: | :---: |",
         ])
         for sp, sp_data in sec.items():
             g_sc = sp_data["G_shared"]
             g_det = sp_data["G_detour_stats"]
+            g_sp = sp_data.get("G_spend") or {}
+            g_act_s = (
+                f"{g_sp['actual_wall_seconds']:.2f}s / {g_sp['actual_output_tokens']}"
+                if "actual_wall_seconds" in g_sp
+                else "—"
+            )
+            g_std_s = (
+                f"{g_sp['standalone_wall_seconds']:.2f}s / {g_sp['standalone_output_tokens']}"
+                if "standalone_wall_seconds" in g_sp
+                else "—"
+            )
             lines.append(
-                f"| `{sp}` | `G` (shared baseline) | {g_sc['n_success']}/{g_sc['n_feasible']} ({_fmt_pct(g_sc['success_rate'])}) | — | `0.00pp` | `{g_det['detour_solved_when_rf_fails']}` / {g_det['rf_fail_maps']} | — | — | — |"
+                f"| `{sp}` | `G` (shared baseline, N={g_sc['n_total']}) | {g_sc['n_success']}/{g_sc['n_feasible']} ({_fmt_pct(g_sc['success_rate'])}) | — | `0.00pp` | `{g_det['detour_solved_when_rf_fails']}` / {g_det['rf_fail_maps']} | — | — | {g_act_s} | {g_std_s} |"
             )
             for arm_name, adata in sp_data["e2e_arms"].items():
                 k1, k2 = adata["k1"], adata["k2"]
@@ -1429,7 +1895,8 @@ def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
                     f"{_fmt_ci_pp(adata['vs_G_k1_ci'])} | `{d1}→{d2}` | "
                     f"{rd['r1_exact_repeat_count']}/{rd['n_g_failed']} ({_fmt_pct(rd['r1_exact_repeat_rate'])}) / {rd['r1_err_prefix_repeat_count']}/{rd['n_g_failed']} | "
                     f"{tel['hard_ban_triggered_steps_total']} / {tel['cpat_infeasible_calls']} | "
-                    f"{spnd['actual_wall_seconds']:.2f}s / {spnd['actual_output_tokens']} |"
+                    f"{spnd['actual_wall_seconds']:.2f}s / {spnd['actual_output_tokens']} | "
+                    f"{spnd['standalone_wall_seconds']:.2f}s / {spnd['standalone_output_tokens']} |"
                 )
             pc = sp_data["e2e_paired_contrasts"]
             lines.append(
@@ -1445,7 +1912,7 @@ def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
                 c3 = ctrl["ctrl_arm3_cpat_E+"]
                 cpc = ctrl["paired_contrasts"]
                 lines.append(
-                    f"- **`{sp}` Controlled Repair CPAT (N=70, Succ/Feas)**: "
+                    f"- **`{sp}` Controlled Repair CPAT (N={c0['k1']['n_total']}, Succ/Feas)**: "
                     f"`Greedy` K1={c0['k1']['n_success']}/{c0['k1']['n_feasible']}→K2={c0['k2']['n_success']}/{c0['k2']['n_feasible']}; "
                     f"`WholePath` K1={c2['k1']['n_success']}/{c2['k1']['n_feasible']}→K2={c2['k2']['n_success']}/{c2['k2']['n_feasible']}; "
                     f"`CPAT` K1={c3['k1']['n_success']}/{c3['k1']['n_feasible']}→K2={c3['k2']['n_success']}/{c3['k2']['n_feasible']} "
@@ -1458,14 +1925,20 @@ def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
     if gsec:
         tm = gsec["train_manifest"]["training_metrics"]
         tok_tr = _extract_manifest_train_token_stats(gsec["train_manifest"])
+        reuse_tag = (
+            "Reused read-only from Gate 1 (`cache_hit=True`; standalone-equivalent only, excluded from actual spend)"
+            if gsec.get("reused")
+            else "Trained in this run (`cache_hit=False`)"
+        )
         lines.extend([
             "## Table 6.2B. Innovation B — `Grid-Only` 2D Spatial-Grid Serialization (`Flan-T5-small`, 77M, Same 4k/3ep/210-Mask)",
             "",
-            f"- **Training Cost**: Wall=`{tm['wall_seconds']:.1f}s` | Peak VRAM=`{tm.get('peak_vram_allocated_mb')} / {tm.get('peak_vram_reserved_mb')} MiB` | Non-Pad Train In Toks: mean=`{tok_tr.get('mean_input_tokens')}`, P95=`{tok_tr.get('p95_input_tokens')}`, max=`{tok_tr.get('max_input_tokens_seen')}` (`0 <unk>`)",
+            f"- **Training Cost** ({reuse_tag}): Wall=`{tm['wall_seconds']:.1f}s` | Peak VRAM=`{tm.get('peak_vram_allocated_mb')} / {tm.get('peak_vram_reserved_mb')} MiB` | Non-Pad Train In Toks: mean=`{tok_tr.get('mean_input_tokens')}`, P95=`{tok_tr.get('p95_input_tokens')}`, max=`{tok_tr.get('max_input_tokens_seen')}` (`0 <unk>`)",
             "",
-            "| Split | System | `G` (`Succ / Feas`, N=60) | `RF-Fail Detours` | `Verify F1` / `Loc` | `Col Loc` (`n/9`) / `Col Det` | `Valid False-Rej` | `Ctrl E+` (`K1→K2`, Succ/Feas) | `Ctrl S+` (`K1`, Succ/Feas) | `E2E S+ / E+` (`K1`) |",
+            "| Split | System | `G` (`Succ / Feas`) | `RF-Fail Detours` | `Verify F1` / `Loc` | `Col Loc` / `Col Det` | `Valid False-Rej` | `Ctrl E+` (`K1→K2`, Succ/Feas) | `Ctrl S+` (`K1`, Succ/Feas) | `E2E S+ / E+` (`K1`) |",
             "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
         ])
+        cross_ver_rows: List[Tuple[str, Mapping[str, Any]]] = []
         for sp, sp_data in gsec["splits"].items():
             for tag, m_obj, det_obj in (
                 ("Coords-M3 (Stage 5)", sp_data.get("stage5_coords_m3_ref"), sp_data.get("stage5_coords_detour")),
@@ -1476,6 +1949,8 @@ def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
                 g = m_obj["end_to_end"]["G"]
                 v = m_obj["verify"]
                 col = v["by_gold_reason"]["collision"]
+                n_inv = int(v.get("n_gold_invalid", 35))
+                n_col = int(col.get("n_gold_invalid", col.get("n_total", 9)))
                 fa_valid = v["confusion_2x3"]["valid"]["invalid"]
                 n_gv = v["n_gold_valid"]
                 ce1 = m_obj["controlled_repair"]["E+_k1"]
@@ -1486,75 +1961,113 @@ def render_stage62_tables_md(summary: Mapping[str, Any]) -> str:
                 det_s = f"`{det_obj['detour_solved_when_rf_fails']}`/{det_obj['rf_fail_maps']}" if det_obj else "—"
                 lines.append(
                     f"| `{sp}` | `{tag}` | {g['n_success']}/{g['n_feasible']} ({_fmt_pct(g['success_rate'])}) | {det_s} | "
-                    f"{v['macro_f1']:.4f} / {v['n_correct_step']}/35 | "
-                    f"**{col['n_correct_step']}/9** / {round(col['invalid_detection_rate']*9)}/9 | "
-                    f"{fa_valid}/{n_gv} ({_fmt_pct(fa_valid/n_gv if n_gv else 0.0)}) | "
+                    f"{v['macro_f1']:.4f} / {v['n_correct_step']}/{n_inv} | "
+                    f"**{col['n_correct_step']}/{n_col}** / {round(col['invalid_detection_rate'] * n_col)}/{n_col} | "
+                    f"{fa_valid}/{n_gv} ({_fmt_pct(fa_valid / n_gv if n_gv else 0.0)}) | "
                     f"{ce1['n_success']}/{ce1['n_feasible']}→{ce2['n_success']}/{ce2['n_feasible']} | "
                     f"{cs1['n_success']}/{cs1['n_feasible']} | "
-                    f"{es1['n_success']}/60 / {ee1['n_success']}/60 |"
+                    f"{es1['n_success']}/{es1['n_total']} / {ee1['n_success']}/{ee1['n_total']} |"
                 )
             cv = sp_data.get("cross_verifier_on_stage5_g_fails")
             if cv:
-                lines.append(
-                    f"- **`{sp}` Cross-Verifier on Fixed Stage 5 `Coords-M3 G` Failures ({cv['n_stage5_g_failed']} routes, {cv['n_collision_g_failed']} collisions)**: "
-                    f"Grid-Only detected `{cv['n_detected_invalid']}/{cv['n_stage5_g_failed']}` (`{_fmt_pct(cv['detection_rate_all_g_fails'])}`), "
-                    f"collision detected **`{cv['n_collision_detected']}/{cv['n_collision_g_failed']}`** (`{_fmt_pct(cv['collision_detection_rate'])}`, false-accept `{cv['n_collision_false_accepted']}`), "
-                    f"collision localized **`{cv['n_collision_localized']}/{cv['n_collision_g_failed']}`** (`{_fmt_pct(cv['collision_localization_rate'])}`)"
-                )
+                cross_ver_rows.append((sp, cv))
         lines.append("")
+
+        if cross_ver_rows:
+            lines.extend([
+                "### Table 6.2B-2. Cross-Verifier Fixed-Candidate Audit (`Grid-Only` Verifier on Stage 5 `Coords-M3 G` Failures)",
+                "",
+                "| Split | Stage 5 `G` Fails | Detected Invalid | Collision Fails | Col Detected | Col False-Accept (`valid=True`) | Col Parse-Error / Abstain | Col Localized | All Parse-Error / Abstain |",
+                "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+            ])
+            for sp, cv in cross_ver_rows:
+                lines.append(
+                    f"| `{sp}` | {cv['n_stage5_g_failed']} | "
+                    f"{cv['n_detected_invalid']}/{cv['n_stage5_g_failed']} ({_fmt_pct(cv['detection_rate_all_g_fails'])}) | "
+                    f"{cv['n_collision_g_failed']} | "
+                    f"**{cv['n_collision_detected']}/{cv['n_collision_g_failed']}** ({_fmt_pct(cv['collision_detection_rate'])}) | "
+                    f"{cv['n_collision_false_accepted']} | "
+                    f"{cv['n_collision_parse_error']} | "
+                    f"**{cv['n_collision_localized']}/{cv['n_collision_g_failed']}** ({_fmt_pct(cv['collision_localization_rate'])}) | "
+                    f"{cv['n_parse_error']} |"
+                )
+            lines.append("")
 
     # ---- Table D: dev Feedback Attribution Micro-Probe ----
     fbp = summary.get("dev_feedback_attribution_probe")
     if fbp:
+        arm_md_labels = {
+            "real_state": "`real_state` (真实执行器反馈)",
+            "uninformative_state": "`uninformative_state` (等格式空反馈)",
+            "length_valid_shuffled_state": "`length_valid_shuffled_state` (步号上界受限置换：`step <= L+1`，不保证原因/动作相容)",
+        }
         lines.extend([
-            "## Table 6.2D. `dev` Controlled Repair Feedback Attribution Micro-Probe (`Flan-T5-small M3`, N=70, K=1)",
+            "## Table 6.2D. `dev` Controlled Repair Feedback Attribution Micro-Probe (`Flan-T5-small M3`, K=1)",
             "",
-            f"- Length-Valid Shuffle Integrity: `out_of_range_steps={fbp['length_valid_shuffle_meta']['out_of_range_steps']}`, `fixed_points={fbp['length_valid_shuffle_meta']['fixed_points']}`",
+            f"- **步号上界受限置换（`step <= L+1`，不保证原因/动作相容）核查**: `out_of_range_steps={fbp['length_valid_shuffle_meta']['out_of_range_steps']}`, `fixed_points={fbp['length_valid_shuffle_meta']['fixed_points']}`",
             "",
-            "| Feedback Condition | `Succ / Feas` (N=70) | Exact Input Repeat | Orig Err-Prefix Preserved | Still Invalid / Shifted Later | Wall (s) |",
+            "| Feedback Condition | `Succ / Feas` | Exact Input Repeat | Orig Err-Prefix Preserved | Still Invalid / Shifted Later | Wall (s) |",
             "| :--- | :---: | ---: | ---: | :---: | ---: |",
         ])
         for aname, adata in fbp["arms"].items():
             sc = adata["score"]
             bh = adata["behavior"]
             spnd = adata["spend"]
+            lbl = arm_md_labels.get(aname, f"`{aname}`")
             lines.append(
-                f"| `{aname}` | {sc['n_success']}/{sc['n_feasible']} ({_fmt_pct(sc['success_rate'])}) | "
-                f"{bh['exact_input_repeat_count']}/70 | {bh['orig_err_prefix_preserved_count']}/70 | "
+                f"| {lbl} | {sc['n_success']}/{sc['n_feasible']} ({_fmt_pct(sc['success_rate'])}) | "
+                f"{bh['exact_input_repeat_count']}/{bh['n_total']} | {bh['orig_err_prefix_preserved_count']}/{bh['n_total']} | "
                 f"{bh['still_invalid_count']} / {bh['first_err_shifted_later_count']} | {spnd['actual_wall_seconds']:.2f} |"
             )
         pc = fbp["paired_contrasts"]
         lines.append(
             f"- **Paired Contrasts**: `Real − Uninformative` = {_fmt_ci_pp(pc['real_vs_uninformative_sr'])}; "
-            f"`Real − Length-Valid Shuffled` = {_fmt_ci_pp(pc['real_vs_lv_shuffled_sr'])}; "
-            f"`Uninformative − Length-Valid Shuffled` = {_fmt_ci_pp(pc['uninformative_vs_lv_shuffled_sr'])}"
+            f"`Real − 步号上界受限置换 (step <= L+1)` = {_fmt_ci_pp(pc['real_vs_lv_shuffled_sr'])}; "
+            f"`Uninformative − 步号上界受限置换 (step <= L+1)` = {_fmt_ci_pp(pc['uninformative_vs_lv_shuffled_sr'])}"
         )
         lines.append("")
 
-    # ---- Table E: CostLedger Summary ----
+    # ---- Table E: CostLedger Summary (Dual Actual vs Standalone-Equivalent) ----
     csum = summary.get("cost_ledger_summary", {})
     by_b = csum.get("by_device_bucket", {})
     lines.extend([
-        "## Table 6.2E. Stage 6.2 `CostLedger` Accounting (Isolated from Stage 5 & Stage 6.1)",
+        "## Table 6.2E. Stage 6.2 `CostLedger` Dual Accounting (Isolated from Stage 5 & Stage 6.1)",
         "",
-        "| Device Bucket | Actual Calls | Actual In/Out Toks | Exec Online / Offline | Actual Wall (s) | GPU-Hours | Peak VRAM Alloc/Res (MiB) |",
-        "| :--- | ---: | :---: | :---: | ---: | ---: | :---: |",
+        "| Device Bucket | Actual / Standalone Calls | Actual In / Out Toks | Standalone In / Out Toks | Exec Online / Offline | Actual Wall (s) / GPU-h | Standalone Wall (s) / GPU-h | Peak VRAM Act / Std (MiB) |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ])
     for bname, binfo in sorted(by_b.items()):
         act = binfo["actual_spend"]
-        if act["n_records"] == 0:
+        std = binfo["standalone_equivalent_spend"]
+        if act["n_records"] == 0 and std["n_records"] == 0:
             continue
-        vram_s = (
-            f"{act['peak_vram_allocated_mb']:.0f} / {act['peak_vram_reserved_mb']:.0f}"
+        act_vram = (
+            f"{act['peak_vram_allocated_mb']:.0f}/{act['peak_vram_reserved_mb']:.0f}"
             if act.get("peak_vram_allocated_mb") is not None
             else "—"
         )
-        lines.append(
-            f"| `{bname}` | {act['model_calls']} | {act['input_tokens']:,} / {act['output_tokens']:,} | "
-            f"{act['executor_calls_online']} / {act['executor_calls_offline']} | {act['wall_seconds']:.2f} | "
-            f"{act['gpu_hours_if_gpu']:.4f} | {vram_s} |"
+        std_vram = (
+            f"{std['peak_vram_allocated_mb']:.0f}/{std['peak_vram_reserved_mb']:.0f}"
+            if std.get("peak_vram_allocated_mb") is not None
+            else "—"
         )
-    lines.append("")
+        lines.append(
+            f"| `{bname}` | {act['model_calls']} / {std['model_calls']} | "
+            f"{act['input_tokens']:,} / {act['output_tokens']:,} | "
+            f"{std['input_tokens']:,} / {std['output_tokens']:,} | "
+            f"{act['executor_calls_online']} / {act['executor_calls_offline']} | "
+            f"{act['wall_seconds']:.2f}s / {act['gpu_hours_if_gpu']:.4f} | "
+            f"{std['wall_seconds']:.2f}s / {std['gpu_hours_if_gpu']:.4f} | "
+            f"{act_vram} / {std_vram} |"
+        )
+    lines.extend([
+        "",
+        "> **记账口径说明 (Dual-Cost & Offline `execute()` Accounting Notes)**:",
+        "> 1. **Actual Spend (`cache_hit=False`)**: 仅统计本次运行实际执行的 GPU 推理/训练支出；复用的历史 `Grid-Only` 训练权重与各 CPAT 臂共享的初始 `G` 调用均以 `cache_hit=True` 入账，不重复计入本次实际支出。",
+        "> 2. **Standalone-Equivalent Spend (`cache_hit=False + True`)**: 完整包含历史 `Grid-Only` 训练回放与每个评估臂按 `sample_id` 从源账本导入的共享 `G` 调用成本，用于各臂独立运行的公平横向对比。",
+        "> 3. **离线 `execute()` 复算口径**: `Exec Online` 严格统计在线 `E`/`E+` 修复环路内执行器调用（`G`/`verify`/`S+`/跨验证器均在 `forbid_online_executor()` 守卫下恒为 `0`）；`Exec Offline` 统计显式写入 `CostLedger`（`phase=\"eval_offline\"`）的终局/Round-1 评估调用；评分函数（`score_end_to_end`/`score_controlled_repair`）、曼哈顿绕障分析（`compute_manhattan_detour_stats`）与自助法区间内的纯 CPU 确定性 `execute()` 复算属于离线后处理，不单独计入 `CostLedger`（CPU `execute()` 耗时记 `wall_ms=0.0`）。",
+        "",
+    ])
     return "\n".join(lines)
 
 
@@ -1564,6 +2077,8 @@ def run_stage6_innovations(
     dataset_dir: Path | str,
     primary_run_dir: Path | str,
     output_dir: Path | str,
+    grid_ckpt_dir: Optional[Path | str] = None,
+    require_existing_grid_ckpt: bool = False,
     splits: Sequence[str] = ("dev",),
     components: Sequence[str] = ALL_COMPONENTS,
     epochs: float = 3.0,
@@ -1584,7 +2099,7 @@ def run_stage6_innovations(
     runner_factory: Optional[Callable[[str | Mapping[str, str], str, int], ModelRunner]] = None,
     cpat_repair_fn: Optional[Callable[..., Tuple[ModelCallResult, Dict[str, Any]]]] = None,
 ) -> Dict[str, Any]:
-    """Orchestrate Stage 6.2 post-diagnostic innovations with strict split & isolation guards."""
+    """Orchestrate Stage 6.2 post-diagnostic innovations with strict split, zero-retrain & hash guards."""
     if track not in ("practice", "formal"):
         raise ContractError(f"Invalid --track {track!r}; expected 'practice' or 'formal'.")
     if epochs <= 0 or epochs > 3.0:
@@ -1626,7 +2141,6 @@ def run_stage6_innovations(
     out_root = Path(output_dir)
     if out_root.resolve() == prim_root.resolve():
         raise ContractError("--output-dir must be strictly isolated from --primary-run-dir.")
-    out_root.mkdir(parents=True, exist_ok=True)
 
     primary_key = str(prim_bundle["primary_selection"]["selected_model_key"])
     primary_model_id = str(prim_bundle["primary_selection"]["selected_model_id"])
@@ -1641,17 +2155,91 @@ def run_stage6_innovations(
     else:
         eff_lr = float(learning_rate)
 
-    # Extract sealed Stage 5 M3 checkpoint & coord_null_ids_hash (strictly read-only!)
+    pb_coords = PromptBuilder(grid_representation="coords")
+    pb_grid = PromptBuilder(grid_representation="grid_only")
+
+    # =========================================================================
+    # PRE-LOAD DUAL CHECKPOINT FINGERPRINT GATE (strictly BEFORE opening test splits!)
+    # =========================================================================
     sealed_m3_rel = f"{primary_key}/M3_multitask_stcot_{cot_style}"
     sealed_m3_root = prim_root / "checkpoints" / sealed_m3_rel
-    sealed_m3_final = sealed_m3_root / "final_model"
-    if not sealed_m3_final.is_dir():
-        raise ContractError(f"Missing sealed Stage 5 M3 checkpoint: {sealed_m3_final}")
-    sealed_m3_manifest_file = sealed_m3_root / "train_manifest.json"
-    expected_mask_hash: Optional[str] = None
-    if sealed_m3_manifest_file.is_file():
-        sm = json.loads(sealed_m3_manifest_file.read_text(encoding="utf-8"))
-        expected_mask_hash = _extract_manifest_mask_hash(sm)
+    validated_coords = validate_stage62_checkpoint(
+        ckpt_root=sealed_m3_root,
+        expected_track=track,
+        expected_data_manifest_sha256=data_manifest_sha,
+        expected_template_bundle_hash=pb_coords.template_bundle_hash,
+        expected_model_id=primary_model_id,
+        expected_training_regime="multitask",
+        expected_task_subset="all",
+        expected_verify_cot_style=cot_style,
+        expected_repair_use_state=True,
+        expected_numbered_actions=numbered_actions,
+        expected_grid_representation="coords",
+        expected_coord_null_ratio=0.15,
+        expected_coord_null_seed=coord_null_seed,
+        expected_coord_null_ids_hash=None,
+        expected_learning_rate=eff_lr,
+        expected_batch_size=batch_size,
+        expected_grad_accum=grad_accum,
+        expected_epochs=epochs,
+        expected_seed=seed,
+        strict=True,
+    )
+    assert validated_coords is not None
+    sealed_m3_final, sealed_m3_manifest = validated_coords
+    coords_ckpt_hash = str(sealed_m3_manifest["checkpoint_hash"])
+    expected_mask_hash = _extract_manifest_mask_hash(sealed_m3_manifest)
+    if not expected_mask_hash:
+        raise ContractError(f"Sealed Stage 5 Coords-M3 manifest missing coord_null_ids_hash: {sealed_m3_root}")
+
+    need_grid_ckpt = ("grid_only" in comps_norm) or ("grid_cpat" in comps_norm) or require_existing_grid_ckpt
+    grid_ckpt_root: Optional[Path] = None
+    is_external_grid_ckpt = False
+    prevalidated_grid: Optional[Tuple[Path, Dict[str, Any]]] = None
+    if need_grid_ckpt:
+        if grid_ckpt_dir is not None:
+            cand = Path(grid_ckpt_dir)
+            if (
+                cand.name == "final_model"
+                and not (cand / "train_manifest.json").is_file()
+                and (cand.parent / "train_manifest.json").is_file()
+            ):
+                cand = cand.parent
+            grid_ckpt_root = cand
+        else:
+            grid_ckpt_root = out_root / "checkpoints" / "grid_only" / primary_key / f"M3_grid_only_stcot_{cot_style}"
+
+        if _is_subpath(out_root, grid_ckpt_root):
+            raise ContractError(
+                f"--output-dir ({out_root}) must not overlap or reside inside --grid-ckpt-dir ({grid_ckpt_root})."
+            )
+        is_external_grid_ckpt = (grid_ckpt_dir is not None) and (not _is_subpath(grid_ckpt_root, out_root))
+        strict_grid_check = bool(require_existing_grid_ckpt or is_external_grid_ckpt)
+
+        prevalidated_grid = validate_stage62_checkpoint(
+            ckpt_root=grid_ckpt_root,
+            expected_track=track,
+            expected_data_manifest_sha256=data_manifest_sha,
+            expected_template_bundle_hash=pb_grid.template_bundle_hash,
+            expected_model_id=primary_model_id,
+            expected_training_regime="multitask",
+            expected_task_subset="all",
+            expected_verify_cot_style=cot_style,
+            expected_repair_use_state=True,
+            expected_numbered_actions=numbered_actions,
+            expected_grid_representation="grid_only",
+            expected_coord_null_ratio=0.15,
+            expected_coord_null_seed=coord_null_seed,
+            expected_coord_null_ids_hash=expected_mask_hash,
+            expected_learning_rate=eff_lr,
+            expected_batch_size=batch_size,
+            expected_grad_accum=grad_accum,
+            expected_epochs=epochs,
+            expected_seed=seed,
+            strict=strict_grid_check,
+        )
+
+    out_root.mkdir(parents=True, exist_ok=True)
 
     # HARD SPLIT GATE: Load ONLY requested splits (never open test_id/test_ood under --splits dev!)
     bundles: Dict[str, SplitBundle] = {
@@ -1659,8 +2247,6 @@ def run_stage6_innovations(
         for sp in splits_norm
     }
 
-    pb_coords = PromptBuilder(grid_representation="coords")
-    pb_grid = PromptBuilder(grid_representation="grid_only")
     ledger = CostLedger()
     hw_profile = _collect_hardware_profile_safe()
     if device_bucket is None:
@@ -1700,11 +2286,23 @@ def run_stage6_innovations(
             "seed": seed,
             "coord_null_seed": coord_null_seed,
             "expected_coord_null_ids_hash": expected_mask_hash,
+            "coords_m3_checkpoint_dir": str(sealed_m3_final),
+            "coords_m3_checkpoint_hash": coords_ckpt_hash,
+            "grid_ckpt_dir": str(grid_ckpt_root) if grid_ckpt_root is not None else None,
+            "grid_only_checkpoint_hash": (
+                str(prevalidated_grid[1]["checkpoint_hash"]) if prevalidated_grid is not None else None
+            ),
+            "require_existing_grid_ckpt": bool(require_existing_grid_ckpt),
             "soft_lambda": soft_lambda,
             "k_rounds": k_rounds,
             "device_bucket": device_bucket,
             "coords_template_bundle_hash": pb_coords.template_bundle_hash,
             "grid_only_template_bundle_hash": pb_grid.template_bundle_hash,
+            "cost_accounting_notes": {
+                "shared_g_accounting": "Per-sample_id initial G tokens/latency imported from source ledger and logged with cache_hit=True for all 6 CPAT arms.",
+                "reused_grid_train_accounting": "Historical Grid-Only training replay logged with cache_hit=True (included in standalone_equivalent_spend only, excluded from Gate 2 actual_spend).",
+                "offline_execute_accounting": "executor_calls_online counts E/E+ loop calls (0 for S+/G/verify/cross-verifier); executor_calls_offline counts logged eval_offline calls; post-hoc CPU scoring/detour/bootstrap execute() recomputations are unbilled offline post-processing.",
+            },
             "hardware_profile": hw_profile,
         },
     }
@@ -1718,6 +2316,7 @@ def run_stage6_innovations(
             if "cpat" in comps_norm:
                 print(f"=== [Stage 6.2A] Matched 4-Arm CPAT on Frozen Coords-M3 ({list(splits_norm)}) ===", flush=True)
                 cpat_by_split: Dict[str, Any] = {}
+                stage5_ledger_path = prim_root / "cost_ledger.jsonl"
                 for sp in splits_norm:
                     sealed_g = prim_root / "eval" / primary_key / "M3" / sp / "pred_e2e_G.jsonl"
                     cpat_by_split[sp] = run_cpat_study_on_split(
@@ -1736,6 +2335,8 @@ def run_stage6_innovations(
                         bootstrap_resamples=bootstrap_resamples,
                         cpat_repair_fn=do_cpat_repair,
                         preloaded_g_path=sealed_g if sealed_g.is_file() else None,
+                        preloaded_g_ledger_path=stage5_ledger_path if stage5_ledger_path.is_file() else None,
+                        preloaded_g_condition=f"{sp}:{primary_key}:M3:G",
                         run_ctrl_cpat=True,
                     )
                 summary["innovation_a_cpat_coords_m3"] = cpat_by_split
@@ -1763,40 +2364,24 @@ def run_stage6_innovations(
     if "grid_only" in comps_norm or "grid_cpat" in comps_norm:
         from p6_models.trainer import TrainConfig
 
+        assert grid_ckpt_root is not None
         print("=== [Stage 6.2B] Grid-Only 2D Spatial-Grid Serialization (77M M3) ===", flush=True)
-        grid_ckpt_root = out_root / "checkpoints" / "grid_only" / primary_key / f"M3_grid_only_stcot_{cot_style}"
-        found = validate_stage62_checkpoint(
-            ckpt_root=grid_ckpt_root,
-            expected_track=track,
-            expected_data_manifest_sha256=data_manifest_sha,
-            expected_template_bundle_hash=pb_grid.template_bundle_hash,
-            expected_model_id=primary_model_id,
-            expected_training_regime="multitask",
-            expected_task_subset="all",
-            expected_verify_cot_style=cot_style,
-            expected_repair_use_state=True,
-            expected_numbered_actions=numbered_actions,
-            expected_grid_representation="grid_only",
-            expected_coord_null_ratio=0.15,
-            expected_coord_null_seed=coord_null_seed,
-            expected_coord_null_ids_hash=expected_mask_hash,
-            expected_learning_rate=eff_lr,
-            expected_batch_size=batch_size,
-            expected_grad_accum=grad_accum,
-            expected_epochs=epochs,
-            expected_seed=seed,
-        )
-        if found is not None:
-            grid_final_dir, grid_manifest = found
-            _replay_reused_train_cost(
+        if prevalidated_grid is not None:
+            grid_final_dir, grid_manifest = prevalidated_grid
+            _replay_reused_grid_train_cost(
                 ledger,
                 manifest=grid_manifest,
                 device_bucket=device_bucket,
                 condition_label=f"stage62_grid_only:{primary_key}:M3",
+                source_ckpt_dir=grid_ckpt_root,
             )
             grid_reused = True
-            print(f"  [Stage 6.2B Reuse] {grid_final_dir}", flush=True)
+            print(f"  [Stage 6.2B Reuse] {grid_final_dir} (hash={grid_manifest['checkpoint_hash'][:12]}...)", flush=True)
         else:
+            if require_existing_grid_ckpt or is_external_grid_ckpt:
+                raise ContractError(
+                    f"Zero-retrain gate active: refusing to train Grid-Only checkpoint at {grid_ckpt_root}."
+                )
             cfg_grid = TrainConfig(
                 model_id=primary_model_id,
                 training_regime="multitask",
@@ -1821,13 +2406,14 @@ def run_stage6_innovations(
             grid_manifest = do_train(cfg_grid, ds_root, grid_ckpt_root, pb_grid, ledger)
             grid_final_dir = Path(grid_manifest["checkpoint_dir"])
             grid_reused = False
-            # Verify exact same 210 coord_null IDs as Stage 5 M3 when available
-            if expected_mask_hash is not None:
-                got_mask_hash = _extract_manifest_mask_hash(grid_manifest)
-                if got_mask_hash is not None and got_mask_hash != expected_mask_hash:
-                    raise ContractError(
-                        f"Grid-Only coord_null_ids_hash mismatch vs Stage 5 M3: {got_mask_hash} != {expected_mask_hash}"
-                    )
+            # Verify newly trained checkpoint disk hash & exact same 210 coord_null IDs as Stage 5 M3
+            _verify_checkpoint_disk_hash(grid_final_dir, grid_manifest)
+            got_mask_hash = _extract_manifest_mask_hash(grid_manifest)
+            if got_mask_hash is not None and got_mask_hash != expected_mask_hash:
+                raise ContractError(
+                    f"Grid-Only coord_null_ids_hash mismatch vs Stage 5 M3: {got_mask_hash} != {expected_mask_hash}"
+                )
+            summary["metadata"]["grid_only_checkpoint_hash"] = str(grid_manifest["checkpoint_hash"])
 
         r_grid = make_runner(str(grid_final_dir), primary_model_id, max_input_tokens)
         try:
@@ -1905,6 +2491,7 @@ def run_stage6_innovations(
             if "grid_cpat" in comps_norm:
                 print(f"=== [Stage 6.2C] Synergy: Grid-Only M3 + CPAT ({list(splits_norm)}) ===", flush=True)
                 grid_cpat_by_split: Dict[str, Any] = {}
+                existing_s62_ledger = out_root / "cost_ledger_stage62.jsonl"
                 for sp in splits_norm:
                     grid_g_path = out_root / "eval" / "grid_only" / primary_key / "M3" / sp / "pred_e2e_G.jsonl"
                     grid_cpat_by_split[sp] = run_cpat_study_on_split(
@@ -1923,6 +2510,8 @@ def run_stage6_innovations(
                         bootstrap_resamples=bootstrap_resamples,
                         cpat_repair_fn=do_cpat_repair,
                         preloaded_g_path=grid_g_path if grid_g_path.is_file() else None,
+                        preloaded_g_ledger_path=existing_s62_ledger if existing_s62_ledger.is_file() else None,
+                        preloaded_g_condition=f"{sp}:{primary_key}:M3_grid_only:G",
                         run_ctrl_cpat=True,
                     )
                 summary["innovation_ab_grid_cpat"] = grid_cpat_by_split
@@ -1947,6 +2536,18 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--dataset-dir", type=Path, default=None)
     parser.add_argument("--primary-run-dir", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument(
+        "--grid-ckpt-dir",
+        type=Path,
+        default=None,
+        help="Read-only path to an existing Grid-Only M3 checkpoint directory (e.g. Gate 1 checkpoint).",
+    )
+    parser.add_argument(
+        "--require-existing-grid-ckpt",
+        action="store_true",
+        default=False,
+        help="Hard zero-retrain gate: abort with ContractError before loading test splits if Grid-Only checkpoint is missing or fails hash/config checks.",
+    )
     parser.add_argument(
         "--splits",
         nargs="+",
@@ -2003,6 +2604,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         dataset_dir=dataset_dir,
         primary_run_dir=primary_run_dir,
         output_dir=output_dir,
+        grid_ckpt_dir=args.grid_ckpt_dir,
+        require_existing_grid_ckpt=args.require_existing_grid_ckpt,
         splits=args.splits,
         components=args.components,
         epochs=args.epochs,
