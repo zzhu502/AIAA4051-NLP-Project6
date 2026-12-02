@@ -1,0 +1,2633 @@
+[
+  {
+    "split": "test_id",
+    "task_type": "generate",
+    "sample_id": "p6v22_test_id_generate_00001",
+    "env_hash": "07a3474b5e88b5228f5d9905919ba17ffbf94d3e41b648da084d6c769e2fbf07",
+    "task_hash": "b1bcbd7cbd15151e988ae7f69d02da305a76f943b605c66c8e551b1b5ba366fc",
+    "candidate_kind": "e2e_generate",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      1,
+      4
+    ],
+    "goal": [
+      2,
+      1
+    ],
+    "obstacles": [
+      [
+        2,
+        4
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        5,
+        1
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . . . . .\nr=1 . . . . S .\nr=2 . G . . # #\nr=3 # . # . . .\nr=4 . . . . . .\nr=5 . # . . . .",
+    "shortest_length": 4,
+    "reference_shortest_path": [
+      "left",
+      "down",
+      "left",
+      "left"
+    ],
+    "edit_log": [],
+    "edit_log_str": "none (original E2E generate task)",
+    "case_id": "Case 1",
+    "archetype": "Official Archetype 1 — Verifier False-Accept on Collision (Coords-M3 & Grid-Only M3)",
+    "stage_provenance": "Stage 5 sealed (`run_formal_v22`) + Stage 6.2 Gate 2 Cross-Verifier (`tier2_stage6_innovations_gate2`)",
+    "selection_rule": "Lexicographically first `test_id` Stage 5 `G` collision failure falsely accepted (`valid=True`) by BOTH Coords-M3 `S+` R1 and Grid-Only M3 cross-verifier.",
+    "input_route": [
+      "down",
+      "left",
+      "left",
+      "left"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "collision",
+      "completed_steps": 0,
+      "last_safe_position": [
+        1,
+        4
+      ],
+      "failed_action": "down",
+      "attempted_position": [
+        2,
+        4
+      ],
+      "trace": [
+        [
+          1,
+          4
+        ]
+      ]
+    },
+    "coords_m3_verifier_raw": "0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid",
+    "grid_only_verifier_raw": "0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid",
+    "grid_only_verifier_parsed": {
+      "parse_ok": true,
+      "valid": true,
+      "step": null,
+      "reason": null,
+      "strict_parse_ok": true
+    },
+    "s_plus_final_route": [
+      "down",
+      "left",
+      "left",
+      "left"
+    ],
+    "s_plus_final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "collision",
+      "completed_steps": 0,
+      "last_safe_position": [
+        1,
+        4
+      ],
+      "failed_action": "down",
+      "attempted_position": [
+        2,
+        4
+      ],
+      "trace": [
+        [
+          1,
+          4
+        ]
+      ]
+    },
+    "takeaway": "Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and confidently output `valid` (0 parse errors), proving collision blindness is a spatial-tracking capacity bottleneck rather than obstacle-list formatting."
+  },
+  {
+    "split": "test_ood",
+    "task_type": "repair",
+    "sample_id": "p6v22_test_ood_repair_00001",
+    "env_hash": "b4973c1bf836d5327dc1f5d262c75582548c0d482e36fa4833bc4f65969166ec",
+    "task_hash": "de5026a06b14243f72517e134485d4487742883b115a72e41a36b2137752c803",
+    "candidate_kind": "double_error",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      3,
+      3
+    ],
+    "goal": [
+      0,
+      4
+    ],
+    "obstacles": [
+      [
+        0,
+        3
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        4,
+        2
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . . # G .\nr=1 . . . . . .\nr=2 . . . # . .\nr=3 . . . S . #\nr=4 . . # . . .\nr=5 . . . . . .",
+    "shortest_length": 4,
+    "reference_shortest_path": [
+      "right",
+      "up",
+      "up",
+      "up"
+    ],
+    "edit_log": [
+      {
+        "candidate_id": "70c41038f59b90c0e490f55c23974c0f75c327c137a7a43815ae1e0d7d7fa256",
+        "base_route_id": "7077da20db17eb5882208a5b11fe8661d234c7a8d1cc14f12b62ae44d63e50b2",
+        "edit_id": "test_ood:repair:collision:0:a",
+        "edit_order": 1,
+        "edit_type": "substitute",
+        "anchor_original": 4,
+        "old_tokens": [
+          "up"
+        ],
+        "new_tokens": [
+          "left"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 3113098381735490966,
+        "solo_execution": {
+          "valid": false,
+          "feasible": true,
+          "step": 5,
+          "reason": "goal_not_reached",
+          "completed_steps": 4,
+          "last_safe_position": [
+            1,
+            3
+          ],
+          "failed_action": "END",
+          "attempted_position": null,
+          "trace": [
+            [
+              3,
+              3
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              2,
+              4
+            ],
+            [
+              1,
+              4
+            ],
+            [
+              1,
+              3
+            ]
+          ]
+        },
+        "requested_reason": "collision"
+      },
+      {
+        "candidate_id": "70c41038f59b90c0e490f55c23974c0f75c327c137a7a43815ae1e0d7d7fa256",
+        "base_route_id": "7077da20db17eb5882208a5b11fe8661d234c7a8d1cc14f12b62ae44d63e50b2",
+        "edit_id": "test_ood:repair:collision:0:b",
+        "edit_order": 2,
+        "edit_type": "substitute",
+        "anchor_original": 1,
+        "old_tokens": [
+          "right"
+        ],
+        "new_tokens": [
+          "down"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 3113098381735490966,
+        "solo_execution": {
+          "valid": false,
+          "feasible": false,
+          "step": 3,
+          "reason": "collision",
+          "completed_steps": 2,
+          "last_safe_position": [
+            3,
+            3
+          ],
+          "failed_action": "up",
+          "attempted_position": [
+            2,
+            3
+          ],
+          "trace": [
+            [
+              3,
+              3
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              3,
+              3
+            ]
+          ]
+        },
+        "requested_reason": "collision"
+      }
+    ],
+    "edit_log_str": "substitute@4(['up']->['left'], req=collision); substitute@1(['right']->['down'], req=collision)",
+    "case_id": "Case 2",
+    "archetype": "Official Archetype 2 — Wrong Failure Step & Reason Localization (ST-CoT Misdiagnosis)",
+    "stage_provenance": "Stage 5 sealed (`run_formal_v22/eval/flan_t5_small/M3/test_ood/pred_ctrl_S+_k2.jsonl`)",
+    "selection_rule": "Lexicographically first `test_ood` Controlled Repair `M3 S+` sample where ST-CoT detects `invalid` with wrong step and fails repair.",
+    "input_route": [
+      "down",
+      "up",
+      "up",
+      "left"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 3,
+      "reason": "collision",
+      "completed_steps": 2,
+      "last_safe_position": [
+        3,
+        3
+      ],
+      "failed_action": "up",
+      "attempted_position": [
+        2,
+        3
+      ],
+      "trace": [
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          3,
+          3
+        ]
+      ]
+    },
+    "round1_verifier_raw": "0:3,3 1:4,3 2:3,3 3:2,3 4:2,2 5:END! || invalid | step=5 | reason=goal_not_reached",
+    "round1_feedback": {
+      "origin": "self",
+      "format": "state",
+      "text": "invalid | step=5 | reason=goal_not_reached | failed_action=END | last_safe_position=[2,2] | attempted_position=null",
+      "verdict": {
+        "valid": false,
+        "step": 5,
+        "reason": "goal_not_reached"
+      },
+      "failed_action": "END",
+      "last_safe_position": [
+        2,
+        2
+      ],
+      "attempted_position": null,
+      "coords_usable": true
+    },
+    "round1_output": [
+      "up",
+      "up",
+      "up",
+      "up",
+      "right"
+    ],
+    "round1_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "collision",
+      "completed_steps": 0,
+      "last_safe_position": [
+        3,
+        3
+      ],
+      "failed_action": "up",
+      "attempted_position": [
+        2,
+        3
+      ],
+      "trace": [
+        [
+          3,
+          3
+        ]
+      ]
+    },
+    "final_route": [
+      "up",
+      "up",
+      "up",
+      "right"
+    ],
+    "final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "collision",
+      "completed_steps": 0,
+      "last_safe_position": [
+        3,
+        3
+      ],
+      "failed_action": "up",
+      "attempted_position": [
+        2,
+        3
+      ],
+      "trace": [
+        [
+          3,
+          3
+        ]
+      ]
+    },
+    "takeaway": "Gold first failure is step=3 (collision), but ST-CoT misses the obstacle at step 3 and instead blames step=5 (goal_not_reached), misguiding repair."
+  },
+  {
+    "split": "test_ood",
+    "task_type": "repair",
+    "sample_id": "p6v22_test_ood_repair_00034",
+    "env_hash": "b321da88589068a0518fbba20391beeaa1991e78bc9714f3eb06c631e0c34c23",
+    "task_hash": "e9aaad7f76ab3b72bd038a8d44af57ed3acf3644e0391c0ffe385b4bc1d2ac78",
+    "candidate_kind": "double_error",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      5,
+      5
+    ],
+    "goal": [
+      5,
+      0
+    ],
+    "obstacles": [
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        3
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . . . . .\nr=1 . . # . . .\nr=2 . . . . . .\nr=3 . # . . # .\nr=4 . # . # . .\nr=5 G . . . . S",
+    "shortest_length": 5,
+    "reference_shortest_path": [
+      "left",
+      "left",
+      "left",
+      "left",
+      "left"
+    ],
+    "edit_log": [
+      {
+        "candidate_id": "bb5e13e42c7925f6c8733224b766166dcd0c3fa4bc2d73454ce1e186d07d5109",
+        "base_route_id": "a7e17884c3509c2c746c3f3cdec653d327ad5d0d97bb8d71e2917e00c8530e2f",
+        "edit_id": "test_ood:repair:out_of_bounds:15:b",
+        "edit_order": 1,
+        "edit_type": "truncate",
+        "anchor_original": 4,
+        "old_tokens": [
+          "left",
+          "left"
+        ],
+        "new_tokens": [],
+        "removed_suffix": [
+          "left",
+          "left"
+        ],
+        "proposal_seed": 1534133456188867990,
+        "solo_execution": {
+          "valid": false,
+          "feasible": true,
+          "step": 4,
+          "reason": "goal_not_reached",
+          "completed_steps": 3,
+          "last_safe_position": [
+            5,
+            2
+          ],
+          "failed_action": "END",
+          "attempted_position": null,
+          "trace": [
+            [
+              5,
+              5
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              5,
+              3
+            ],
+            [
+              5,
+              2
+            ]
+          ]
+        },
+        "requested_reason": "out_of_bounds"
+      },
+      {
+        "candidate_id": "bb5e13e42c7925f6c8733224b766166dcd0c3fa4bc2d73454ce1e186d07d5109",
+        "base_route_id": "a7e17884c3509c2c746c3f3cdec653d327ad5d0d97bb8d71e2917e00c8530e2f",
+        "edit_id": "test_ood:repair:out_of_bounds:15:a",
+        "edit_order": 2,
+        "edit_type": "insert",
+        "anchor_original": 1,
+        "old_tokens": [],
+        "new_tokens": [
+          "right"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 1534133456188867990,
+        "solo_execution": {
+          "valid": false,
+          "feasible": false,
+          "step": 1,
+          "reason": "out_of_bounds",
+          "completed_steps": 0,
+          "last_safe_position": [
+            5,
+            5
+          ],
+          "failed_action": "right",
+          "attempted_position": [
+            5,
+            6
+          ],
+          "trace": [
+            [
+              5,
+              5
+            ]
+          ]
+        },
+        "requested_reason": "out_of_bounds"
+      }
+    ],
+    "edit_log_str": "truncate@4(['left', 'left']->[], req=out_of_bounds); insert@1([]->['right'], req=out_of_bounds)",
+    "case_id": "Case 3",
+    "archetype": "Official Archetype 3 — Partial Repair of Double Error at K=1, Completed at K=2",
+    "stage_provenance": "Stage 5 sealed (`run_formal_v22/eval/flan_t5_small/M3/test_ood/pred_ctrl_E+_k2.jsonl`)",
+    "selection_rule": "Lexicographically first `test_ood` double-error Controlled Repair `M3 E+` sample where K=1 shifts the error step (partial repair) and K=2 rescues to `valid=True`.",
+    "input_route": [
+      "right",
+      "left",
+      "left",
+      "left"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "out_of_bounds",
+      "completed_steps": 0,
+      "last_safe_position": [
+        5,
+        5
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        5,
+        6
+      ],
+      "trace": [
+        [
+          5,
+          5
+        ]
+      ]
+    },
+    "round1_feedback": {
+      "origin": "executor",
+      "format": "state",
+      "text": "invalid | step=1 | reason=out_of_bounds | failed_action=right | last_safe_position=[5,5] | attempted_position=[5,6]",
+      "verdict": {
+        "valid": false,
+        "step": 1,
+        "reason": "out_of_bounds"
+      },
+      "failed_action": "right",
+      "last_safe_position": [
+        5,
+        5
+      ],
+      "attempted_position": [
+        5,
+        6
+      ],
+      "coords_usable": true
+    },
+    "round1_output": [
+      "left",
+      "left",
+      "left",
+      "left"
+    ],
+    "round1_execution": {
+      "valid": false,
+      "feasible": true,
+      "step": 5,
+      "reason": "goal_not_reached",
+      "completed_steps": 4,
+      "last_safe_position": [
+        5,
+        1
+      ],
+      "failed_action": "END",
+      "attempted_position": null,
+      "trace": [
+        [
+          5,
+          5
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          1
+        ]
+      ]
+    },
+    "round2_feedback": {
+      "origin": "executor",
+      "format": "state",
+      "text": "invalid | step=5 | reason=goal_not_reached | failed_action=END | last_safe_position=[5,1] | attempted_position=null",
+      "verdict": {
+        "valid": false,
+        "step": 5,
+        "reason": "goal_not_reached"
+      },
+      "failed_action": "END",
+      "last_safe_position": [
+        5,
+        1
+      ],
+      "attempted_position": null,
+      "coords_usable": true
+    },
+    "final_route": [
+      "left",
+      "left",
+      "left",
+      "left",
+      "left"
+    ],
+    "final_execution": {
+      "valid": true,
+      "feasible": true,
+      "step": null,
+      "reason": null,
+      "completed_steps": 5,
+      "last_safe_position": [
+        5,
+        0
+      ],
+      "failed_action": null,
+      "attempted_position": null,
+      "trace": [
+        [
+          5,
+          5
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          0
+        ]
+      ]
+    },
+    "optimal": true,
+    "takeaway": "Double-error input fails first at step=1 (out_of_bounds); K=1 eliminates that failure and shifts first error to step=5 (goal_not_reached); K=2 executor feedback resolves the second error into a valid optimal plan (len=5, L*=5)."
+  },
+  {
+    "split": "test_ood",
+    "task_type": "generate",
+    "sample_id": "p6v22_test_ood_generate_00009",
+    "env_hash": "12042d876b3f969a9b62efd78574061f4f9f079a82b7987a79099d2ad1b2cf86",
+    "task_hash": "517eeed0bb893919b4c52fe27d5f3aefd1c5589e9aae784c404bf3e5d23c0e31",
+    "candidate_kind": "e2e_generate",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      1,
+      0
+    ],
+    "goal": [
+      5,
+      2
+    ],
+    "obstacles": [
+      [
+        3,
+        5
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . . . . .\nr=1 S . . . . .\nr=2 . . . . . .\nr=3 . . . . . #\nr=4 . . . . . .\nr=5 . . G . . .",
+    "shortest_length": 6,
+    "reference_shortest_path": [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right"
+    ],
+    "edit_log": [],
+    "edit_log_str": "none (original E2E generate task)",
+    "case_id": "Case 4",
+    "archetype": "Official Archetype 4a — Repair Introduces New Failure (`test_ood` CPAT K1→K2 Feasible Drop 54→49)",
+    "stage_provenance": "Stage 6.2 Gate 2 Post-Diagnostic (`tier2_stage6_innovations_gate2/cpat_coords_m3/test_ood/pred_e2e_arm3_cpat_E+.jsonl`)",
+    "selection_rule": "Lexicographically first `test_ood` `Coords-M3 CPAT E+` sample that is `feasible=True, valid=False` at K=1 and becomes `feasible=False` at K=2.",
+    "input_route": [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": true,
+      "step": 8,
+      "reason": "goal_not_reached",
+      "completed_steps": 7,
+      "last_safe_position": [
+        5,
+        3
+      ],
+      "failed_action": "END",
+      "attempted_position": null,
+      "trace": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          3
+        ]
+      ]
+    },
+    "round1_feedback": {
+      "origin": "executor",
+      "format": "state",
+      "text": "invalid | step=8 | reason=goal_not_reached | failed_action=END | last_safe_position=[5,3] | attempted_position=null",
+      "verdict": {
+        "valid": false,
+        "step": 8,
+        "reason": "goal_not_reached"
+      },
+      "failed_action": "END",
+      "last_safe_position": [
+        5,
+        3
+      ],
+      "attempted_position": null,
+      "coords_usable": true
+    },
+    "round1_added_hard_edge": {
+      "prefix": [
+        "down",
+        "down",
+        "down",
+        "down",
+        "right",
+        "right",
+        "right"
+      ],
+      "banned_action": "EOS"
+    },
+    "round1_output": [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right",
+      "right"
+    ],
+    "round1_execution": {
+      "valid": false,
+      "feasible": true,
+      "step": 9,
+      "reason": "goal_not_reached",
+      "completed_steps": 8,
+      "last_safe_position": [
+        5,
+        4
+      ],
+      "failed_action": "END",
+      "attempted_position": null,
+      "trace": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          4
+        ]
+      ]
+    },
+    "round2_feedback": {
+      "origin": "executor",
+      "format": "state",
+      "text": "invalid | step=9 | reason=goal_not_reached | failed_action=END | last_safe_position=[5,4] | attempted_position=null",
+      "verdict": {
+        "valid": false,
+        "step": 9,
+        "reason": "goal_not_reached"
+      },
+      "failed_action": "END",
+      "last_safe_position": [
+        5,
+        4
+      ],
+      "attempted_position": null,
+      "coords_usable": true
+    },
+    "round2_added_hard_edge": {
+      "prefix": [
+        "down",
+        "down",
+        "down",
+        "down",
+        "right",
+        "right",
+        "right",
+        "right"
+      ],
+      "banned_action": "EOS"
+    },
+    "final_route": [
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "right",
+      "right",
+      "down"
+    ],
+    "final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 9,
+      "reason": "out_of_bounds",
+      "completed_steps": 8,
+      "last_safe_position": [
+        5,
+        4
+      ],
+      "failed_action": "down",
+      "attempted_position": [
+        6,
+        4
+      ],
+      "trace": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          4
+        ]
+      ]
+    },
+    "takeaway": "Early-stop protects `valid=True` routes (0 valid regressions), NOT `feasible=True, valid=False` (`goal_not_reached`). Banning EOS at the K=1 prefix forces extension in K=2, causing an `out_of_bounds` at step=9 — concretely explaining why `test_ood` Feasible moves 54→49 (-7 lost, +2 gained) while Valid strictly rises 35→37."
+  },
+  {
+    "split": "test_ood",
+    "task_type": "repair",
+    "sample_id": "p6v22_test_ood_repair_00020",
+    "env_hash": "b122728f94392056bbbc68f37ec1df6e779e1222b5cbe9b030baa2564fd7d8c4",
+    "task_hash": "55d84df2f41345cf24719c1e73866a5749fa504f80669142b9c0fc9a7c6ef5cd",
+    "candidate_kind": "double_error",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      1,
+      0
+    ],
+    "goal": [
+      3,
+      4
+    ],
+    "obstacles": [
+      [
+        2,
+        0
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        5,
+        5
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . . . . .\nr=1 S . . . . .\nr=2 # # . . . .\nr=3 . . . . G #\nr=4 . . . . . .\nr=5 . . . . . #",
+    "shortest_length": 6,
+    "reference_shortest_path": [
+      "right",
+      "right",
+      "down",
+      "down",
+      "right",
+      "right"
+    ],
+    "edit_log": [
+      {
+        "candidate_id": "4c9bb15ba341568570a3830adb6a493d2dd8c8d613e902c29744bae7b0dc94cc",
+        "base_route_id": "0a994e40d71da59714eb93079376e1339d5786bc10f29eccdb38f269ff781cbc",
+        "edit_id": "test_ood:repair:out_of_bounds:1:a",
+        "edit_order": 1,
+        "edit_type": "insert",
+        "anchor_original": 4,
+        "old_tokens": [],
+        "new_tokens": [
+          "left"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 18384811678156238648,
+        "solo_execution": {
+          "valid": false,
+          "feasible": false,
+          "step": 4,
+          "reason": "collision",
+          "completed_steps": 3,
+          "last_safe_position": [
+            2,
+            2
+          ],
+          "failed_action": "left",
+          "attempted_position": [
+            2,
+            1
+          ],
+          "trace": [
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        "requested_reason": "out_of_bounds"
+      },
+      {
+        "candidate_id": "4c9bb15ba341568570a3830adb6a493d2dd8c8d613e902c29744bae7b0dc94cc",
+        "base_route_id": "0a994e40d71da59714eb93079376e1339d5786bc10f29eccdb38f269ff781cbc",
+        "edit_id": "test_ood:repair:out_of_bounds:1:b",
+        "edit_order": 2,
+        "edit_type": "substitute",
+        "anchor_original": 1,
+        "old_tokens": [
+          "right"
+        ],
+        "new_tokens": [
+          "left"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 18384811678156238648,
+        "solo_execution": {
+          "valid": false,
+          "feasible": false,
+          "step": 1,
+          "reason": "out_of_bounds",
+          "completed_steps": 0,
+          "last_safe_position": [
+            1,
+            0
+          ],
+          "failed_action": "left",
+          "attempted_position": [
+            1,
+            -1
+          ],
+          "trace": [
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        "requested_reason": "out_of_bounds"
+      }
+    ],
+    "edit_log_str": "insert@4([]->['left'], req=out_of_bounds); substitute@1(['right']->['left'], req=out_of_bounds)",
+    "case_id": "Case 5",
+    "archetype": "Official Archetype 4b — Repair Introduces a New Obstacle Collision (Stage 5 Ctrl E+)",
+    "stage_provenance": "Stage 5 sealed (`run_formal_v22/eval/flan_t5_small/M3/test_ood/pred_ctrl_E+_k2.jsonl`)",
+    "selection_rule": "Lexicographically first `test_ood` Stage 5 `M3 E+` Controlled Repair sample whose input failed with a non-collision reason but whose K=1 repair introduces a new `collision`.",
+    "input_route": [
+      "left",
+      "right",
+      "down",
+      "left",
+      "down",
+      "right",
+      "right"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "out_of_bounds",
+      "completed_steps": 0,
+      "last_safe_position": [
+        1,
+        0
+      ],
+      "failed_action": "left",
+      "attempted_position": [
+        1,
+        -1
+      ],
+      "trace": [
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "round1_feedback": {
+      "origin": "executor",
+      "format": "state",
+      "text": "invalid | step=1 | reason=out_of_bounds | failed_action=left | last_safe_position=[1,0] | attempted_position=[1,-1]",
+      "verdict": {
+        "valid": false,
+        "step": 1,
+        "reason": "out_of_bounds"
+      },
+      "failed_action": "left",
+      "last_safe_position": [
+        1,
+        0
+      ],
+      "attempted_position": [
+        1,
+        -1
+      ],
+      "coords_usable": true
+    },
+    "round1_output": [
+      "right",
+      "right",
+      "down",
+      "right",
+      "down",
+      "right",
+      "right"
+    ],
+    "round1_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 7,
+      "reason": "collision",
+      "completed_steps": 6,
+      "last_safe_position": [
+        3,
+        4
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        3,
+        5
+      ],
+      "trace": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ]
+    },
+    "final_route": [
+      "right",
+      "right",
+      "down",
+      "right",
+      "down",
+      "right",
+      "right"
+    ],
+    "final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 7,
+      "reason": "collision",
+      "completed_steps": 6,
+      "last_safe_position": [
+        3,
+        4
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        3,
+        5
+      ],
+      "trace": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ]
+    },
+    "takeaway": "Fixing the initial `out_of_bounds` at step=1 leads the 77M repairer to step directly into an obstacle at step=7 (`attempted=[3, 5]`)."
+  },
+  {
+    "split": "dev",
+    "task_type": "repair",
+    "sample_id": "p6v22_dev_repair_00060",
+    "env_hash": "5407fe8c858fcbfb6900ff8f90a401ace1cfbcfd7ba39879eae4d2ad60b9e757",
+    "task_hash": "db6e767af87b265b59dfd0222848852a674b550010372dcf920fea995fef5dd7",
+    "candidate_kind": "single_error",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      1,
+      4
+    ],
+    "goal": [
+      5,
+      4
+    ],
+    "obstacles": [
+      [
+        3,
+        5
+      ],
+      [
+        5,
+        2
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . . . . .\nr=1 . . . . S .\nr=2 . . . . . .\nr=3 . . . . . #\nr=4 . . . . . .\nr=5 . . # . G .",
+    "shortest_length": 4,
+    "reference_shortest_path": [
+      "down",
+      "down",
+      "down",
+      "down"
+    ],
+    "edit_log": [
+      {
+        "candidate_id": "b61e49a00a6fc7b8fd260e77ec19cd216d1f564465a6a934f0b522501d789f91",
+        "base_route_id": "04bd1684fb0cc87b6f0aa11b23040674acba3a14aa7e18d87774f007f9f3e502",
+        "edit_id": "dev:repair:goal_not_reached:6:1",
+        "edit_order": 1,
+        "edit_type": "insert",
+        "anchor_original": 1,
+        "old_tokens": [],
+        "new_tokens": [
+          "left"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 1166811965740537393,
+        "solo_execution": {
+          "valid": false,
+          "feasible": true,
+          "step": 6,
+          "reason": "goal_not_reached",
+          "completed_steps": 5,
+          "last_safe_position": [
+            5,
+            3
+          ],
+          "failed_action": "END",
+          "attempted_position": null,
+          "trace": [
+            [
+              1,
+              4
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              3,
+              3
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              5,
+              3
+            ]
+          ]
+        },
+        "requested_reason": "goal_not_reached"
+      }
+    ],
+    "edit_log_str": "insert@1([]->['left'], req=goal_not_reached)",
+    "case_id": "Case 6",
+    "archetype": "Official Archetype 5 — Valid & Feasible but Unnecessarily Long (Non-Optimal) Path",
+    "stage_provenance": "Stage 6.2 Gate 2 Post-Diagnostic (`tier2_stage6_innovations_gate2/cpat_coords_m3/dev/pred_ctrl_arm3_cpat_E+.jsonl`)",
+    "selection_rule": "Lexicographically first `valid=True, len > L*` path across all formal Stage 5 / 6.1 / 6.2 runs (all Stage 5 M0/M3 valid outputs had 100% Opt-Succ; CPAT tabu decoding produces the first genuine valid non-optimal detour).",
+    "input_route": [
+      "left",
+      "down",
+      "down",
+      "down",
+      "down"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": true,
+      "step": 6,
+      "reason": "goal_not_reached",
+      "completed_steps": 5,
+      "last_safe_position": [
+        5,
+        3
+      ],
+      "failed_action": "END",
+      "attempted_position": null,
+      "trace": [
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          3
+        ]
+      ]
+    },
+    "greedy_e_final_route": [
+      "left",
+      "down",
+      "down",
+      "down",
+      "down"
+    ],
+    "greedy_e_final_execution": {
+      "valid": false,
+      "feasible": true,
+      "step": 6,
+      "reason": "goal_not_reached",
+      "completed_steps": 5,
+      "last_safe_position": [
+        5,
+        3
+      ],
+      "failed_action": "END",
+      "attempted_position": null,
+      "trace": [
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          3
+        ]
+      ]
+    },
+    "cpat_rounds": [
+      {
+        "round": 1,
+        "input_actions": [
+          "left",
+          "down",
+          "down",
+          "down",
+          "down"
+        ],
+        "triggered_repair": true,
+        "stop_reason": null,
+        "feedback": {
+          "origin": "executor",
+          "format": "state",
+          "text": "invalid | step=6 | reason=goal_not_reached | failed_action=END | last_safe_position=[5,3] | attempted_position=null",
+          "verdict": {
+            "valid": false,
+            "step": 6,
+            "reason": "goal_not_reached"
+          },
+          "failed_action": "END",
+          "last_safe_position": [
+            5,
+            3
+          ],
+          "attempted_position": null,
+          "coords_usable": true
+        },
+        "added_hard_edge": {
+          "prefix": [
+            "left",
+            "down",
+            "down",
+            "down",
+            "down"
+          ],
+          "banned_action": "EOS"
+        },
+        "added_soft_edge": null,
+        "repair_status": "ok",
+        "repair_raw_text": "left down down down down down",
+        "telemetry": {
+          "hard_ban_count": 1,
+          "soft_penalty_count": 0,
+          "hard_ban_triggered_steps": 1,
+          "soft_penalty_changed_steps": 0,
+          "cpat_infeasible": false,
+          "infeasible_reason": null
+        },
+        "output_actions": [
+          "left",
+          "down",
+          "down",
+          "down",
+          "down",
+          "down"
+        ],
+        "online_exec_valid": false,
+        "repair_error_code": null
+      },
+      {
+        "round": 2,
+        "input_actions": [
+          "left",
+          "down",
+          "down",
+          "down",
+          "down",
+          "down"
+        ],
+        "triggered_repair": true,
+        "stop_reason": null,
+        "feedback": {
+          "origin": "executor",
+          "format": "state",
+          "text": "invalid | step=6 | reason=out_of_bounds | failed_action=down | last_safe_position=[5,3] | attempted_position=[6,3]",
+          "verdict": {
+            "valid": false,
+            "step": 6,
+            "reason": "out_of_bounds"
+          },
+          "failed_action": "down",
+          "last_safe_position": [
+            5,
+            3
+          ],
+          "attempted_position": [
+            6,
+            3
+          ],
+          "coords_usable": true
+        },
+        "added_hard_edge": {
+          "prefix": [
+            "left",
+            "down",
+            "down",
+            "down",
+            "down"
+          ],
+          "banned_action": "down"
+        },
+        "added_soft_edge": null,
+        "repair_status": "ok",
+        "repair_raw_text": "left down down down down right",
+        "telemetry": {
+          "hard_ban_count": 2,
+          "soft_penalty_count": 0,
+          "hard_ban_triggered_steps": 1,
+          "soft_penalty_changed_steps": 0,
+          "cpat_infeasible": false,
+          "infeasible_reason": null
+        },
+        "output_actions": [
+          "left",
+          "down",
+          "down",
+          "down",
+          "down",
+          "right"
+        ],
+        "online_exec_valid": false,
+        "repair_error_code": null
+      }
+    ],
+    "final_route": [
+      "left",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right"
+    ],
+    "final_execution": {
+      "valid": true,
+      "feasible": true,
+      "step": null,
+      "reason": null,
+      "completed_steps": 6,
+      "last_safe_position": [
+        5,
+        4
+      ],
+      "failed_action": null,
+      "attempted_position": null,
+      "trace": [
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          4
+        ]
+      ]
+    },
+    "optimal": false,
+    "length_overhead": 2,
+    "takeaway": "Whereas Greedy E+ repeats the premature `goal_not_reached` input verbatim, CPAT bans premature EOS in R1 and the resulting `out_of_bounds` step `down` in R2, escaping via a valid 6-step path (len=6, L*=4, overhead=+2) — trading strict optimality for validity."
+  },
+  {
+    "split": "test_ood",
+    "task_type": "generate",
+    "sample_id": "p6v22_test_ood_generate_00006",
+    "env_hash": "08b51d3d5072e87a3f7aebdcce84187322b95f954c81be90bc506dd573bfd1a4",
+    "task_hash": "96caabad91924dcccf592b251713063c57713c460080bb7c419a6f3d35bc3792",
+    "candidate_kind": "e2e_generate",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      4,
+      0
+    ],
+    "goal": [
+      5,
+      2
+    ],
+    "obstacles": [
+      [
+        0,
+        0
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        5,
+        0
+      ],
+      [
+        5,
+        1
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 # . . . . .\nr=1 . . . . . .\nr=2 . . . . . .\nr=3 . . . . . .\nr=4 S . . # . .\nr=5 # # G . . .",
+    "shortest_length": 3,
+    "reference_shortest_path": [
+      "right",
+      "right",
+      "down"
+    ],
+    "edit_log": [],
+    "edit_log_str": "none (original E2E generate task)",
+    "case_id": "Case 7",
+    "archetype": "Flagship CPAT E2E Rescue — Prefix-Edge Tabu Beats Both Greedy E+ and WholePath-Ban E+ (`test_ood`)",
+    "stage_provenance": "Stage 6.2 Gate 2 Post-Diagnostic (`tier2_stage6_innovations_gate2/cpat_coords_m3/test_ood/pred_e2e_arm{0,2,3}_*.jsonl`)",
+    "selection_rule": "Lexicographically first `test_ood` E2E sample where Row-First Manhattan fails (`RF-fail` obstacle map), `G` / `Greedy E+` / `WholePath-Ban E+` all fail through K=2, and `CPAT E+` rescues.",
+    "g_shared_route": [
+      "right",
+      "right",
+      "right"
+    ],
+    "g_shared_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 3,
+      "reason": "collision",
+      "completed_steps": 2,
+      "last_safe_position": [
+        4,
+        2
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        4,
+        3
+      ],
+      "trace": [
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          2
+        ]
+      ]
+    },
+    "greedy_e_final_route": [
+      "right",
+      "right",
+      "right"
+    ],
+    "greedy_e_final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 3,
+      "reason": "collision",
+      "completed_steps": 2,
+      "last_safe_position": [
+        4,
+        2
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        4,
+        3
+      ],
+      "trace": [
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          2
+        ]
+      ]
+    },
+    "wholepath_r1_output": [
+      "right",
+      "right",
+      "right",
+      "down"
+    ],
+    "wholepath_r1_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 3,
+      "reason": "collision",
+      "completed_steps": 2,
+      "last_safe_position": [
+        4,
+        2
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        4,
+        3
+      ],
+      "trace": [
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          2
+        ]
+      ]
+    },
+    "wholepath_final_route": [
+      "right",
+      "right",
+      "right",
+      "down",
+      "down"
+    ],
+    "wholepath_final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 3,
+      "reason": "collision",
+      "completed_steps": 2,
+      "last_safe_position": [
+        4,
+        2
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        4,
+        3
+      ],
+      "trace": [
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          2
+        ]
+      ]
+    },
+    "cpat_rounds": [
+      {
+        "round": 1,
+        "input_actions": [
+          "right",
+          "right",
+          "right"
+        ],
+        "triggered_repair": true,
+        "stop_reason": null,
+        "feedback": {
+          "origin": "executor",
+          "format": "state",
+          "text": "invalid | step=3 | reason=collision | failed_action=right | last_safe_position=[4,2] | attempted_position=[4,3]",
+          "verdict": {
+            "valid": false,
+            "step": 3,
+            "reason": "collision"
+          },
+          "failed_action": "right",
+          "last_safe_position": [
+            4,
+            2
+          ],
+          "attempted_position": [
+            4,
+            3
+          ],
+          "coords_usable": true
+        },
+        "added_hard_edge": {
+          "prefix": [
+            "right",
+            "right"
+          ],
+          "banned_action": "right"
+        },
+        "added_soft_edge": null,
+        "repair_status": "ok",
+        "repair_raw_text": "right right down",
+        "telemetry": {
+          "hard_ban_count": 1,
+          "soft_penalty_count": 0,
+          "hard_ban_triggered_steps": 1,
+          "soft_penalty_changed_steps": 0,
+          "cpat_infeasible": false,
+          "infeasible_reason": null
+        },
+        "output_actions": [
+          "right",
+          "right",
+          "down"
+        ],
+        "online_exec_valid": false,
+        "repair_error_code": null
+      },
+      {
+        "round": 2,
+        "input_actions": [
+          "right",
+          "right",
+          "down"
+        ],
+        "triggered_repair": false,
+        "stop_reason": "executor_valid_early_stop",
+        "feedback": null,
+        "added_hard_edge": null,
+        "added_soft_edge": null,
+        "repair_status": null,
+        "repair_raw_text": null,
+        "telemetry": null,
+        "output_actions": [
+          "right",
+          "right",
+          "down"
+        ],
+        "online_exec_valid": true
+      }
+    ],
+    "cpat_final_route": [
+      "right",
+      "right",
+      "down"
+    ],
+    "cpat_final_execution": {
+      "valid": true,
+      "feasible": true,
+      "step": null,
+      "reason": null,
+      "completed_steps": 3,
+      "last_safe_position": [
+        5,
+        2
+      ],
+      "failed_action": null,
+      "attempted_position": null,
+      "trace": [
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          5,
+          2
+        ]
+      ]
+    },
+    "takeaway": "Greedy E+ suffers fixed-point collapse (repeats exact failed G route); WholePath-Ban only forbids terminating identically so it still preserves the colliding prefix and crashes at the same obstacle; CPAT forbids the exact diagnostic prefix-action edge and diverts around the obstacle to the goal."
+  },
+  {
+    "split": "test_ood",
+    "task_type": "repair",
+    "sample_id": "p6v22_test_ood_repair_00002",
+    "env_hash": "b662033ba79ab8d00f610e3b14959bf1589f6ac7379db52d7a2657b319d6deec",
+    "task_hash": "d13575e4559b413d31c937b99b68a61fafd3a524a3cbeddae1f889eab27bc253",
+    "candidate_kind": "double_error",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      3,
+      2
+    ],
+    "goal": [
+      4,
+      5
+    ],
+    "obstacles": [
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . # . . .\nr=1 . . . . . #\nr=2 . . . . . .\nr=3 . # S # # .\nr=4 . . . . . G\nr=5 . . . . . .",
+    "shortest_length": 4,
+    "reference_shortest_path": [
+      "down",
+      "right",
+      "right",
+      "right"
+    ],
+    "edit_log": [
+      {
+        "candidate_id": "42aa04803044e68fde1f9d0b63855097ba85d73b43db4c2ee0fdd959464465e6",
+        "base_route_id": "11499cc83ac23b01a8035006193820f5eb280d6c8b5a7bdc04a744cf692c7ee1",
+        "edit_id": "test_ood:repair:collision:1:a",
+        "edit_order": 1,
+        "edit_type": "truncate",
+        "anchor_original": 4,
+        "old_tokens": [
+          "right"
+        ],
+        "new_tokens": [],
+        "removed_suffix": [
+          "right"
+        ],
+        "proposal_seed": 16836627701196155399,
+        "solo_execution": {
+          "valid": false,
+          "feasible": true,
+          "step": 4,
+          "reason": "goal_not_reached",
+          "completed_steps": 3,
+          "last_safe_position": [
+            4,
+            4
+          ],
+          "failed_action": "END",
+          "attempted_position": null,
+          "trace": [
+            [
+              3,
+              2
+            ],
+            [
+              4,
+              2
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        "requested_reason": "collision"
+      },
+      {
+        "candidate_id": "42aa04803044e68fde1f9d0b63855097ba85d73b43db4c2ee0fdd959464465e6",
+        "base_route_id": "11499cc83ac23b01a8035006193820f5eb280d6c8b5a7bdc04a744cf692c7ee1",
+        "edit_id": "test_ood:repair:collision:1:b",
+        "edit_order": 2,
+        "edit_type": "substitute",
+        "anchor_original": 1,
+        "old_tokens": [
+          "down"
+        ],
+        "new_tokens": [
+          "left"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 16836627701196155399,
+        "solo_execution": {
+          "valid": false,
+          "feasible": false,
+          "step": 1,
+          "reason": "collision",
+          "completed_steps": 0,
+          "last_safe_position": [
+            3,
+            2
+          ],
+          "failed_action": "left",
+          "attempted_position": [
+            3,
+            1
+          ],
+          "trace": [
+            [
+              3,
+              2
+            ]
+          ]
+        },
+        "requested_reason": "collision"
+      }
+    ],
+    "edit_log_str": "truncate@4(['right']->[], req=collision); substitute@1(['down']->['left'], req=collision)",
+    "case_id": "Case 8",
+    "archetype": "Flagship CPAT Controlled Repair — 2-Round Cumulative Tabu Rescues Double Error (`test_ood`)",
+    "stage_provenance": "Stage 6.2 Gate 2 Post-Diagnostic (`tier2_stage6_innovations_gate2/cpat_coords_m3/test_ood/pred_ctrl_arm{0,2,3}_*.jsonl`)",
+    "selection_rule": "Lexicographically first `test_ood` double-error Controlled Repair sample where both `Greedy E+` and `WholePath-Ban E+` fail through K=2, while `CPAT E+` accumulates two diagnostic hard-ban edges across K=1→K=2 and rescues.",
+    "input_route": [
+      "left",
+      "right",
+      "right"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "collision",
+      "completed_steps": 0,
+      "last_safe_position": [
+        3,
+        2
+      ],
+      "failed_action": "left",
+      "attempted_position": [
+        3,
+        1
+      ],
+      "trace": [
+        [
+          3,
+          2
+        ]
+      ]
+    },
+    "greedy_e_final_route": [
+      "right",
+      "right",
+      "right"
+    ],
+    "greedy_e_final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "collision",
+      "completed_steps": 0,
+      "last_safe_position": [
+        3,
+        2
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        3,
+        3
+      ],
+      "trace": [
+        [
+          3,
+          2
+        ]
+      ]
+    },
+    "wholepath_final_route": [
+      "right",
+      "right",
+      "right",
+      "right"
+    ],
+    "wholepath_final_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "collision",
+      "completed_steps": 0,
+      "last_safe_position": [
+        3,
+        2
+      ],
+      "failed_action": "right",
+      "attempted_position": [
+        3,
+        3
+      ],
+      "trace": [
+        [
+          3,
+          2
+        ]
+      ]
+    },
+    "cpat_rounds": [
+      {
+        "round": 1,
+        "input_actions": [
+          "left",
+          "right",
+          "right"
+        ],
+        "triggered_repair": true,
+        "stop_reason": null,
+        "feedback": {
+          "origin": "executor",
+          "format": "state",
+          "text": "invalid | step=1 | reason=collision | failed_action=left | last_safe_position=[3,2] | attempted_position=[3,1]",
+          "verdict": {
+            "valid": false,
+            "step": 1,
+            "reason": "collision"
+          },
+          "failed_action": "left",
+          "last_safe_position": [
+            3,
+            2
+          ],
+          "attempted_position": [
+            3,
+            1
+          ],
+          "coords_usable": true
+        },
+        "added_hard_edge": {
+          "prefix": [],
+          "banned_action": "left"
+        },
+        "added_soft_edge": null,
+        "repair_status": "ok",
+        "repair_raw_text": "right right right",
+        "telemetry": {
+          "hard_ban_count": 1,
+          "soft_penalty_count": 0,
+          "hard_ban_triggered_steps": 0,
+          "soft_penalty_changed_steps": 0,
+          "cpat_infeasible": false,
+          "infeasible_reason": null
+        },
+        "output_actions": [
+          "right",
+          "right",
+          "right"
+        ],
+        "online_exec_valid": false,
+        "repair_error_code": null
+      },
+      {
+        "round": 2,
+        "input_actions": [
+          "right",
+          "right",
+          "right"
+        ],
+        "triggered_repair": true,
+        "stop_reason": null,
+        "feedback": {
+          "origin": "executor",
+          "format": "state",
+          "text": "invalid | step=1 | reason=collision | failed_action=right | last_safe_position=[3,2] | attempted_position=[3,3]",
+          "verdict": {
+            "valid": false,
+            "step": 1,
+            "reason": "collision"
+          },
+          "failed_action": "right",
+          "last_safe_position": [
+            3,
+            2
+          ],
+          "attempted_position": [
+            3,
+            3
+          ],
+          "coords_usable": true
+        },
+        "added_hard_edge": {
+          "prefix": [],
+          "banned_action": "right"
+        },
+        "added_soft_edge": null,
+        "repair_status": "ok",
+        "repair_raw_text": "down right right right",
+        "telemetry": {
+          "hard_ban_count": 2,
+          "soft_penalty_count": 0,
+          "hard_ban_triggered_steps": 1,
+          "soft_penalty_changed_steps": 0,
+          "cpat_infeasible": false,
+          "infeasible_reason": null
+        },
+        "output_actions": [
+          "down",
+          "right",
+          "right",
+          "right"
+        ],
+        "online_exec_valid": false,
+        "repair_error_code": null
+      }
+    ],
+    "cpat_final_route": [
+      "down",
+      "right",
+      "right",
+      "right"
+    ],
+    "cpat_final_execution": {
+      "valid": true,
+      "feasible": true,
+      "step": null,
+      "reason": null,
+      "completed_steps": 4,
+      "last_safe_position": [
+        4,
+        5
+      ],
+      "failed_action": null,
+      "attempted_position": null,
+      "trace": [
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ]
+    },
+    "takeaway": "Illustrates CPAT's strongest empirical regime (+20.00pp over WholePath-Ban, +21.43pp over Greedy at K=2 on `test_ood` double-error repair): cumulative prefix-action bans prune both failure branches cleanly in 2 rounds."
+  },
+  {
+    "split": "test_id",
+    "task_type": "repair",
+    "sample_id": "p6v22_test_id_repair_00019",
+    "env_hash": "97dd9c2497cf23d121a5115b65789cbfe90e050eb2651f1c352c99e393396be0",
+    "task_hash": "7adaec5b887c3bebecf2f8059765013c4ef35a756f6eaf6cbc20f68e0a1b4eac",
+    "candidate_kind": "single_error",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      0,
+      2
+    ],
+    "goal": [
+      1,
+      0
+    ],
+    "obstacles": [
+      [
+        2,
+        4
+      ],
+      [
+        4,
+        5
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . . S . . .\nr=1 G . . . . .\nr=2 . . . . # .\nr=3 . . . . . .\nr=4 . . . . . #\nr=5 . . . . . .",
+    "shortest_length": 3,
+    "reference_shortest_path": [
+      "down",
+      "left",
+      "left"
+    ],
+    "edit_log": [
+      {
+        "candidate_id": "01b44e448bcecc7657e53088886e4b24993fbadfbf3c307f36e1c22a8113a567",
+        "base_route_id": "5a34d440ad6817e39c3f2c13941e357195936272f915c6a4bbdf6613f5b895a5",
+        "edit_id": "test_id:repair:out_of_bounds:0:1",
+        "edit_order": 1,
+        "edit_type": "substitute",
+        "anchor_original": 1,
+        "old_tokens": [
+          "down"
+        ],
+        "new_tokens": [
+          "up"
+        ],
+        "removed_suffix": [],
+        "proposal_seed": 4341169800818222469,
+        "solo_execution": {
+          "valid": false,
+          "feasible": false,
+          "step": 1,
+          "reason": "out_of_bounds",
+          "completed_steps": 0,
+          "last_safe_position": [
+            0,
+            2
+          ],
+          "failed_action": "up",
+          "attempted_position": [
+            -1,
+            2
+          ],
+          "trace": [
+            [
+              0,
+              2
+            ]
+          ]
+        },
+        "requested_reason": "out_of_bounds"
+      }
+    ],
+    "edit_log_str": "substitute@1(['down']->['up'], req=out_of_bounds)",
+    "case_id": "Case 9",
+    "archetype": "Flagship Executor-Free `S+` Rescue — Exact ST-CoT Boundary Localization & K=1 Repair (`test_id`)",
+    "stage_provenance": "Stage 5 sealed (`run_formal_v22/eval/flan_t5_small/M3/test_id/pred_ctrl_S+_k2.jsonl`)",
+    "selection_rule": "Lexicographically first `test_id` Controlled Repair `M3 S+` sample where ST-CoT passes all 5 self-consistency gates (`coords_usable=True`), localizes `out_of_bounds` exactly, and rescues at K=1 with 0 online executor calls.",
+    "input_route": [
+      "up",
+      "left",
+      "left"
+    ],
+    "input_execution": {
+      "valid": false,
+      "feasible": false,
+      "step": 1,
+      "reason": "out_of_bounds",
+      "completed_steps": 0,
+      "last_safe_position": [
+        0,
+        2
+      ],
+      "failed_action": "up",
+      "attempted_position": [
+        -1,
+        2
+      ],
+      "trace": [
+        [
+          0,
+          2
+        ]
+      ]
+    },
+    "round1_verifier_raw": "0:0,2 1:-1,2! || invalid | step=1 | reason=out_of_bounds",
+    "round1_feedback": {
+      "origin": "self",
+      "format": "state",
+      "text": "invalid | step=1 | reason=out_of_bounds | failed_action=up | last_safe_position=[0,2] | attempted_position=[-1,2]",
+      "verdict": {
+        "valid": false,
+        "step": 1,
+        "reason": "out_of_bounds"
+      },
+      "failed_action": "up",
+      "last_safe_position": [
+        0,
+        2
+      ],
+      "attempted_position": [
+        -1,
+        2
+      ],
+      "coords_usable": true
+    },
+    "final_route": [
+      "down",
+      "left",
+      "left"
+    ],
+    "final_execution": {
+      "valid": true,
+      "feasible": true,
+      "step": null,
+      "reason": null,
+      "completed_steps": 3,
+      "last_safe_position": [
+        1,
+        0
+      ],
+      "failed_action": null,
+      "attempted_position": null,
+      "trace": [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ]
+    },
+    "takeaway": "Contrasts sharply with Case 1: for boundary arithmetic (`out_of_bounds`, 100% localization on `test_ood`) and `illegal_action` (100%), ST-CoT's state trace passes all 5 gates and drives zero-executor self-repair to an optimal solution."
+  },
+  {
+    "split": "test_id",
+    "task_type": "generate",
+    "sample_id": "p6v22_test_id_generate_00003",
+    "env_hash": "1305d200bc3eebe6fd3ec2ea00af24d96730195800566d35aaaa1699d561455b",
+    "task_hash": "8f9a7f66ee012909ff94adea05c4e8d138085fddf090f15f0404ef069558cc58",
+    "candidate_kind": "e2e_generate",
+    "grid_shape": [
+      6,
+      6
+    ],
+    "start": [
+      5,
+      5
+    ],
+    "goal": [
+      4,
+      1
+    ],
+    "obstacles": [
+      [
+        0,
+        1
+      ],
+      [
+        4,
+        0
+      ]
+    ],
+    "ascii_grid": "    0 1 2 3 4 5\nr=0 . # . . . .\nr=1 . . . . . .\nr=2 . . . . . .\nr=3 . . . . . .\nr=4 # G . . . .\nr=5 . . . . . S",
+    "shortest_length": 5,
+    "reference_shortest_path": [
+      "up",
+      "left",
+      "left",
+      "left",
+      "left"
+    ],
+    "edit_log": [],
+    "edit_log_str": "none (original E2E generate task)",
+    "case_id": "Case 10",
+    "archetype": "Innovation B Contrast — `Coords-M3 G` Succeeds While `Grid-Only M3 G` Fails (`test_id`)",
+    "stage_provenance": "Stage 5 sealed (`run_formal_v22`) vs Stage 6.2 Gate 2 (`tier2_stage6_innovations_gate2/eval/grid_only/.../test_id/pred_e2e_G.jsonl`)",
+    "selection_rule": "Lexicographically first `test_id` E2E sample solved directly by `Coords-M3 G` (35/60) where `Grid-Only M3 G` (29/60) fails.",
+    "coords_g_route": [
+      "up",
+      "left",
+      "left",
+      "left",
+      "left"
+    ],
+    "coords_g_execution": {
+      "valid": true,
+      "feasible": true,
+      "step": null,
+      "reason": null,
+      "completed_steps": 5,
+      "last_safe_position": [
+        4,
+        1
+      ],
+      "failed_action": null,
+      "attempted_position": null,
+      "trace": [
+        [
+          5,
+          5
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          3
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          4,
+          1
+        ]
+      ]
+    },
+    "grid_only_g_route": [
+      "left",
+      "left",
+      "left",
+      "left"
+    ],
+    "grid_only_g_execution": {
+      "valid": false,
+      "feasible": true,
+      "step": 5,
+      "reason": "goal_not_reached",
+      "completed_steps": 4,
+      "last_safe_position": [
+        5,
+        1
+      ],
+      "failed_action": "END",
+      "attempted_position": null,
+      "trace": [
+        [
+          5,
+          5
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          1
+        ]
+      ]
+    },
+    "takeaway": "Illustrates Innovation B's negative result on `test_id` (Coords G 58.3% vs Grid-Only G 48.3%, -10.00pp): expanding input prompts from ~165 to ~261 tokens via 2D ASCII rows increases sequence burden on the 77M encoder without granting obstacle-avoidance capability."
+  }
+]
