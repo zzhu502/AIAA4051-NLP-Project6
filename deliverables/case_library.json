@@ -966,7 +966,7 @@
         ]
       ]
     },
-    "takeaway": "Early-stop protects `valid=True` routes (0 valid regressions), NOT `feasible=True, valid=False` (`goal_not_reached`). Banning EOS at the K=1 prefix forces extension in K=2, causing an `out_of_bounds` at step=9 — concretely explaining why `test_ood` Feasible moves 54→49 (-7 lost, +2 gained) while Valid strictly rises 35→37."
+    "takeaway": "Early-stop protects `valid=True` routes (0 valid regressions), NOT `feasible=True, valid=False` (`goal_not_reached`). Banning EOS at the K=1 prefix forbids terminating at that prefix in K=2; the model chooses a step-9 extension (`down`) that fails with `out_of_bounds` — concretely explaining why `test_ood` Feasible moves 54→49 (-7 lost, +2 gained) while Valid strictly rises 35→37."
   },
   {
     "split": "test_ood",

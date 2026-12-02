@@ -1,5 +1,5 @@
 {
-  "schema_version": "final-deliverables-v1.1",
+  "schema_version": "final-deliverables-v1.2",
   "provenance": {
     "dataset_dir": "artifacts/formal/data_formal_v22",
     "pilots_dir": "artifacts/formal/pilots",
@@ -7,7 +7,15 @@
     "stage61_dir": "artifacts/formal/tier2_stage6",
     "stage62_gate1_dir": "artifacts/formal/tier2_stage6_innovations",
     "stage62_gate2_dir": "artifacts/formal/tier2_stage6_innovations_gate2",
+    "stage5_git_commit": "6a5d99527ecf127de4beb90db6dcaab4d8094d3b",
+    "stage61_git_commit": "d18cdbb5ac2738e6d1ae9a68bbd1b2fc7db20973",
+    "stage62_gate1_git_commit": "d18cdbb5ac2738e6d1ae9a68bbd1b2fc7db20973",
     "stage62_gate2_git_commit": "8315579e98358714acb333bb7d8f43a4372d8594",
+    "primary_seed": 405106,
+    "sensitivity_seeds": [
+      405107,
+      405108
+    ],
     "coords_m3_checkpoint_hash": "30ad583e4c71b7e48b3fbaa2322e075e55b66b9a94faf9357e4236b4d3631add",
     "grid_only_checkpoint_hash": "ae2ce8391045a4f22d4019ebb4a1280c2ec8e8c58d307da1ec4b49dd8e153997",
     "coord_null_ids_hash": "1949fd58a3d042a6368bf021be655cb985f93cd4780e8bb12430b93b011b985a"
@@ -20,6 +28,11 @@
     "canonical_mismatches": 0,
     "non_canonical_checked": 607,
     "non_canonical_divergence_count": 370,
+    "non_canonical_strict_first_error_reasons": {
+      "collision": 1,
+      "illegal_action": 603,
+      "out_of_bounds": 3
+    },
     "route_coverage": {
       "total_route_occurrences": 7820,
       "unique_task_route_pairs": 6912,
@@ -19831,7 +19844,17 @@
       },
       "offline_executor_breakdown": {
         "cpu": 6912
-      }
+      },
+      "eval_in_breakdown": {},
+      "replay_breakdown": {
+        "train_steps": 0,
+        "infer_calls": 0,
+        "infer_cpat_arm_calls": 0,
+        "n_cpat_arm_conditions": 0,
+        "infer_non_cpat_calls": 0,
+        "n_non_cpat_conditions": 0
+      },
+      "gpu_by_condition_wall_ms": {}
     },
     "stage5_main": {
       "source_path": "artifacts/formal/run_formal_v22/cost_ledger.jsonl",
@@ -19909,6 +19932,388 @@
         "eval_g": 780,
         "eval_in": 2810,
         "eval_r1": 71
+      },
+      "eval_in_breakdown": {
+        "ctrl": 1610,
+        "e2e": 1200
+      },
+      "replay_breakdown": {
+        "train_steps": 0,
+        "infer_calls": 1200,
+        "infer_cpat_arm_calls": 0,
+        "n_cpat_arm_conditions": 0,
+        "infer_non_cpat_calls": 1200,
+        "n_non_cpat_conditions": 20
+      },
+      "gpu_by_condition_wall_ms": {
+        "bart_base:pt_generate": {
+          "actual_wall_ms": 52053.0,
+          "standalone_wall_ms": 52053.0
+        },
+        "bart_base:pt_repair_basic": {
+          "actual_wall_ms": 58008.0,
+          "standalone_wall_ms": 58008.0
+        },
+        "bart_base:pt_verify_direct": {
+          "actual_wall_ms": 59069.0,
+          "standalone_wall_ms": 59069.0
+        },
+        "dev:bart_base:M0:E_k2": {
+          "actual_wall_ms": 3497.4418539204635,
+          "standalone_wall_ms": 5275.784131867113
+        },
+        "dev:bart_base:M0:G": {
+          "actual_wall_ms": 1778.3422779466491,
+          "standalone_wall_ms": 1778.3422779466491
+        },
+        "dev:bart_base:M0:S_k2": {
+          "actual_wall_ms": 729.4926432368811,
+          "standalone_wall_ms": 2507.8349211835302
+        },
+        "dev:bart_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 2779.2917070910335,
+          "standalone_wall_ms": 2779.2917070910335
+        },
+        "dev:bart_base:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 1658.9121458819136,
+          "standalone_wall_ms": 1658.9121458819136
+        },
+        "dev:bart_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 2065.1506191061344,
+          "standalone_wall_ms": 2065.1506191061344
+        },
+        "dev:bart_base:M0:regen_reference": {
+          "actual_wall_ms": 2089.4200617913157,
+          "standalone_wall_ms": 2089.4200617913157
+        },
+        "dev:bart_base:M0:verify": {
+          "actual_wall_ms": 1474.721723003313,
+          "standalone_wall_ms": 1474.721723003313
+        },
+        "dev:flan_t5_base:M0:E_k2": {
+          "actual_wall_ms": 10555.262441950617,
+          "standalone_wall_ms": 15901.009472931037
+        },
+        "dev:flan_t5_base:M0:G": {
+          "actual_wall_ms": 5345.747030980419,
+          "standalone_wall_ms": 5345.747030980419
+        },
+        "dev:flan_t5_base:M0:S_k2": {
+          "actual_wall_ms": 1816.0839139018208,
+          "standalone_wall_ms": 7161.83094488224
+        },
+        "dev:flan_t5_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 8386.001600098098,
+          "standalone_wall_ms": 8386.001600098098
+        },
+        "dev:flan_t5_base:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 4817.6523319853,
+          "standalone_wall_ms": 4817.6523319853
+        },
+        "dev:flan_t5_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 5614.3014621629845,
+          "standalone_wall_ms": 5614.3014621629845
+        },
+        "dev:flan_t5_base:M0:regen_reference": {
+          "actual_wall_ms": 6271.696376905311,
+          "standalone_wall_ms": 6271.696376905311
+        },
+        "dev:flan_t5_base:M0:verify": {
+          "actual_wall_ms": 3123.3000198262744,
+          "standalone_wall_ms": 3123.3000198262744
+        },
+        "dev:flan_t5_small:M0:E_k2": {
+          "actual_wall_ms": 6235.573521844344,
+          "standalone_wall_ms": 9688.648051931523
+        },
+        "dev:flan_t5_small:M0:G": {
+          "actual_wall_ms": 3453.0745300871786,
+          "standalone_wall_ms": 3453.0745300871786
+        },
+        "dev:flan_t5_small:M0:S_k2": {
+          "actual_wall_ms": 1291.8485938862432,
+          "standalone_wall_ms": 4744.923123973422
+        },
+        "dev:flan_t5_small:M0:ctrl_E_k2": {
+          "actual_wall_ms": 5607.858007220784,
+          "standalone_wall_ms": 5607.858007220784
+        },
+        "dev:flan_t5_small:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 3293.9324820472393,
+          "standalone_wall_ms": 3293.9324820472393
+        },
+        "dev:flan_t5_small:M0:ctrl_S_k2": {
+          "actual_wall_ms": 4562.786549940938,
+          "standalone_wall_ms": 4562.786549940938
+        },
+        "dev:flan_t5_small:M0:regen_reference": {
+          "actual_wall_ms": 4249.207925982773,
+          "standalone_wall_ms": 4249.207925982773
+        },
+        "dev:flan_t5_small:M0:verify": {
+          "actual_wall_ms": 3340.013272885699,
+          "standalone_wall_ms": 3340.013272885699
+        },
+        "dev:flan_t5_small:M3:E+_k2": {
+          "actual_wall_ms": 3306.985477946,
+          "standalone_wall_ms": 6194.9639810191
+        },
+        "dev:flan_t5_small:M3:G": {
+          "actual_wall_ms": 2887.9785030731,
+          "standalone_wall_ms": 2887.9785030731
+        },
+        "dev:flan_t5_small:M3:S+_k2": {
+          "actual_wall_ms": 15272.037084912881,
+          "standalone_wall_ms": 18160.01558798598
+        },
+        "dev:flan_t5_small:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 5093.773752101697,
+          "standalone_wall_ms": 5093.773752101697
+        },
+        "dev:flan_t5_small:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3343.393241899321,
+          "standalone_wall_ms": 3343.393241899321
+        },
+        "dev:flan_t5_small:M3:ctrl_E+_shuffled_k1": {
+          "actual_wall_ms": 3422.144744807156,
+          "standalone_wall_ms": 3422.144744807156
+        },
+        "dev:flan_t5_small:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 30568.470162746962,
+          "standalone_wall_ms": 30568.470162746962
+        },
+        "dev:flan_t5_small:M3:regen_reference": {
+          "actual_wall_ms": 3456.283252045978,
+          "standalone_wall_ms": 3456.283252045978
+        },
+        "dev:flan_t5_small:M3:verify": {
+          "actual_wall_ms": 16888.403648976237,
+          "standalone_wall_ms": 16888.403648976237
+        },
+        "dev:flan_t5_small:tier1_3_verify_numbered": {
+          "actual_wall_ms": 17099.982119805645,
+          "standalone_wall_ms": 17099.982119805645
+        },
+        "dev:flan_t5_small:tier1_3_verify_plain": {
+          "actual_wall_ms": 16212.344453961123,
+          "standalone_wall_ms": 16212.344453961123
+        },
+        "dev:flan_t5_small:zero_shot_G": {
+          "actual_wall_ms": 6334.25559301395,
+          "standalone_wall_ms": 6334.25559301395
+        },
+        "flan_t5_base:pt_generate": {
+          "actual_wall_ms": 107905.0,
+          "standalone_wall_ms": 107905.0
+        },
+        "flan_t5_base:pt_repair_basic": {
+          "actual_wall_ms": 121130.0,
+          "standalone_wall_ms": 121130.0
+        },
+        "flan_t5_base:pt_verify_direct": {
+          "actual_wall_ms": 122972.0,
+          "standalone_wall_ms": 122972.0
+        },
+        "flan_t5_small:M3": {
+          "actual_wall_ms": 181416.0,
+          "standalone_wall_ms": 181416.0
+        },
+        "flan_t5_small:pt_generate": {
+          "actual_wall_ms": 57731.0,
+          "standalone_wall_ms": 57731.0
+        },
+        "flan_t5_small:pt_repair_basic": {
+          "actual_wall_ms": 65575.0,
+          "standalone_wall_ms": 65575.0
+        },
+        "flan_t5_small:pt_verify_direct": {
+          "actual_wall_ms": 63099.0,
+          "standalone_wall_ms": 63099.0
+        },
+        "flan_t5_small:pt_verify_stcot_indexed": {
+          "actual_wall_ms": 63569.0,
+          "standalone_wall_ms": 63569.0
+        },
+        "flan_t5_small:pt_verify_stcot_indexed_plain": {
+          "actual_wall_ms": 63752.0,
+          "standalone_wall_ms": 63752.0
+        },
+        "test_id:bart_base:M0:E_k1": {
+          "actual_wall_ms": 1762.9564930684865,
+          "standalone_wall_ms": 3571.933390951017
+        },
+        "test_id:bart_base:M0:G": {
+          "actual_wall_ms": 1808.9768978825305,
+          "standalone_wall_ms": 1808.9768978825305
+        },
+        "test_id:bart_base:M0:S_k1": {
+          "actual_wall_ms": 729.6401158964727,
+          "standalone_wall_ms": 2538.617013779003
+        },
+        "test_id:bart_base:M0:ctrl_E_k1": {
+          "actual_wall_ms": 1712.2252148983534,
+          "standalone_wall_ms": 1712.2252148983534
+        },
+        "test_id:bart_base:M0:ctrl_S_k1": {
+          "actual_wall_ms": 1908.1261660030577,
+          "standalone_wall_ms": 1908.1261660030577
+        },
+        "test_id:bart_base:M0:verify": {
+          "actual_wall_ms": 1180.8626801066566,
+          "standalone_wall_ms": 1180.8626801066566
+        },
+        "test_id:flan_t5_base:M0:E_k1": {
+          "actual_wall_ms": 5424.867787951371,
+          "standalone_wall_ms": 10838.839259173255
+        },
+        "test_id:flan_t5_base:M0:G": {
+          "actual_wall_ms": 5413.971471221885,
+          "standalone_wall_ms": 5413.971471221885
+        },
+        "test_id:flan_t5_base:M0:S_k1": {
+          "actual_wall_ms": 1803.4867429814767,
+          "standalone_wall_ms": 7217.458214203361
+        },
+        "test_id:flan_t5_base:M0:ctrl_E_k1": {
+          "actual_wall_ms": 5085.873749223538,
+          "standalone_wall_ms": 5085.873749223538
+        },
+        "test_id:flan_t5_base:M0:ctrl_S_k1": {
+          "actual_wall_ms": 5479.742264084052,
+          "standalone_wall_ms": 5479.742264084052
+        },
+        "test_id:flan_t5_base:M0:verify": {
+          "actual_wall_ms": 3200.9158930159174,
+          "standalone_wall_ms": 3200.9158930159174
+        },
+        "test_id:flan_t5_small:M0:E_k2": {
+          "actual_wall_ms": 6400.961963983718,
+          "standalone_wall_ms": 9913.38408793672
+        },
+        "test_id:flan_t5_small:M0:G": {
+          "actual_wall_ms": 3512.4221239530016,
+          "standalone_wall_ms": 3512.4221239530016
+        },
+        "test_id:flan_t5_small:M0:S_k2": {
+          "actual_wall_ms": 1330.205939913867,
+          "standalone_wall_ms": 4842.628063866869
+        },
+        "test_id:flan_t5_small:M0:ctrl_E_k2": {
+          "actual_wall_ms": 5974.406760040438,
+          "standalone_wall_ms": 5974.406760040438
+        },
+        "test_id:flan_t5_small:M0:ctrl_S_k2": {
+          "actual_wall_ms": 4446.735247038305,
+          "standalone_wall_ms": 4446.735247038305
+        },
+        "test_id:flan_t5_small:M0:regen_reference": {
+          "actual_wall_ms": 4111.799689097097,
+          "standalone_wall_ms": 4111.799689097097
+        },
+        "test_id:flan_t5_small:M0:verify": {
+          "actual_wall_ms": 2662.754896999104,
+          "standalone_wall_ms": 2662.754896999104
+        },
+        "test_id:flan_t5_small:M3:E+_k2": {
+          "actual_wall_ms": 2386.843411019072,
+          "standalone_wall_ms": 5152.0428390358575
+        },
+        "test_id:flan_t5_small:M3:G": {
+          "actual_wall_ms": 2765.1994280167855,
+          "standalone_wall_ms": 2765.1994280167855
+        },
+        "test_id:flan_t5_small:M3:S+_k2": {
+          "actual_wall_ms": 12734.34262291994,
+          "standalone_wall_ms": 15499.542050936725
+        },
+        "test_id:flan_t5_small:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 5471.180295164231,
+          "standalone_wall_ms": 5471.180295164231
+        },
+        "test_id:flan_t5_small:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3482.290091807954,
+          "standalone_wall_ms": 3482.290091807954
+        },
+        "test_id:flan_t5_small:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 30758.558048692066,
+          "standalone_wall_ms": 30758.558048692066
+        },
+        "test_id:flan_t5_small:M3:regen_reference": {
+          "actual_wall_ms": 3375.0567600654904,
+          "standalone_wall_ms": 3375.0567600654904
+        },
+        "test_id:flan_t5_small:M3:verify": {
+          "actual_wall_ms": 15979.743637959473,
+          "standalone_wall_ms": 15979.743637959473
+        },
+        "test_id:flan_t5_small:zero_shot_G": {
+          "actual_wall_ms": 7021.399579214631,
+          "standalone_wall_ms": 7021.399579214631
+        },
+        "test_ood:flan_t5_small:M0:E_k2": {
+          "actual_wall_ms": 6769.545285933418,
+          "standalone_wall_ms": 10488.98785392521
+        },
+        "test_ood:flan_t5_small:M0:G": {
+          "actual_wall_ms": 3719.4425679917913,
+          "standalone_wall_ms": 3719.4425679917913
+        },
+        "test_ood:flan_t5_small:M0:S_k2": {
+          "actual_wall_ms": 1627.784569049254,
+          "standalone_wall_ms": 5347.227137041045
+        },
+        "test_ood:flan_t5_small:M0:ctrl_E_k2": {
+          "actual_wall_ms": 6212.800191860879,
+          "standalone_wall_ms": 6212.800191860879
+        },
+        "test_ood:flan_t5_small:M0:ctrl_S_k2": {
+          "actual_wall_ms": 5563.2065012759995,
+          "standalone_wall_ms": 5563.2065012759995
+        },
+        "test_ood:flan_t5_small:M0:regen_reference": {
+          "actual_wall_ms": 4127.780604176223,
+          "standalone_wall_ms": 4127.780604176223
+        },
+        "test_ood:flan_t5_small:M0:verify": {
+          "actual_wall_ms": 2714.829478034517,
+          "standalone_wall_ms": 2714.829478034517
+        },
+        "test_ood:flan_t5_small:M3:E+_k2": {
+          "actual_wall_ms": 3258.4062330715824,
+          "standalone_wall_ms": 6257.360878080362
+        },
+        "test_ood:flan_t5_small:M3:G": {
+          "actual_wall_ms": 2998.95464500878,
+          "standalone_wall_ms": 2998.95464500878
+        },
+        "test_ood:flan_t5_small:M3:S+_k2": {
+          "actual_wall_ms": 14675.592704996234,
+          "standalone_wall_ms": 17674.547350005014
+        },
+        "test_ood:flan_t5_small:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 5991.316544037545,
+          "standalone_wall_ms": 5991.316544037545
+        },
+        "test_ood:flan_t5_small:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3400.5210049508605,
+          "standalone_wall_ms": 3400.5210049508605
+        },
+        "test_ood:flan_t5_small:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 31240.80575403059,
+          "standalone_wall_ms": 31240.80575403059
+        },
+        "test_ood:flan_t5_small:M3:regen_reference": {
+          "actual_wall_ms": 3487.804772070376,
+          "standalone_wall_ms": 3487.804772070376
+        },
+        "test_ood:flan_t5_small:M3:verify": {
+          "actual_wall_ms": 16232.793117815163,
+          "standalone_wall_ms": 16232.793117815163
+        },
+        "test_ood:flan_t5_small:zero_shot_G": {
+          "actual_wall_ms": 8252.002426830586,
+          "standalone_wall_ms": 8252.002426830586
+        }
       }
     },
     "stage61_appendix": {
@@ -19987,6 +20392,668 @@
         "eval_g": 1200,
         "eval_in": 6250,
         "eval_r1": 253
+      },
+      "eval_in_breakdown": {
+        "ctrl": 3850,
+        "e2e": 2400
+      },
+      "replay_breakdown": {
+        "train_steps": 0,
+        "infer_calls": 2400,
+        "infer_cpat_arm_calls": 0,
+        "n_cpat_arm_conditions": 0,
+        "infer_non_cpat_calls": 2400,
+        "n_non_cpat_conditions": 40
+      },
+      "gpu_by_condition_wall_ms": {
+        "dev:bart_base:M3:E+_k2": {
+          "actual_wall_ms": 1496.7774497636128,
+          "standalone_wall_ms": 2882.106868783012
+        },
+        "dev:bart_base:M3:G": {
+          "actual_wall_ms": 1385.3294190193992,
+          "standalone_wall_ms": 1385.3294190193992
+        },
+        "dev:bart_base:M3:S+_k2": {
+          "actual_wall_ms": 9787.783284846228,
+          "standalone_wall_ms": 11173.112703865627
+        },
+        "dev:bart_base:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 2289.7611289517954,
+          "standalone_wall_ms": 2289.7611289517954
+        },
+        "dev:bart_base:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 1645.2886719198432,
+          "standalone_wall_ms": 1645.2886719198432
+        },
+        "dev:bart_base:M3:ctrl_E+_shuffled_k1": {
+          "actual_wall_ms": 1637.6429069787264,
+          "standalone_wall_ms": 1637.6429069787264
+        },
+        "dev:bart_base:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 18674.57871400984,
+          "standalone_wall_ms": 18674.57871400984
+        },
+        "dev:bart_base:M3:regen_reference": {
+          "actual_wall_ms": 1622.8931729274336,
+          "standalone_wall_ms": 1622.8931729274336
+        },
+        "dev:bart_base:M3:verify": {
+          "actual_wall_ms": 8389.666362782009,
+          "standalone_wall_ms": 8389.666362782009
+        },
+        "dev:flan_t5_base:M3:E+_k2": {
+          "actual_wall_ms": 3847.101925028255,
+          "standalone_wall_ms": 7880.352151114494
+        },
+        "dev:flan_t5_base:M3:G": {
+          "actual_wall_ms": 4033.2502260862384,
+          "standalone_wall_ms": 4033.2502260862384
+        },
+        "dev:flan_t5_base:M3:S+_k2": {
+          "actual_wall_ms": 18508.32463509869,
+          "standalone_wall_ms": 22541.574861184927
+        },
+        "dev:flan_t5_base:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 6646.66183909867,
+          "standalone_wall_ms": 6646.66183909867
+        },
+        "dev:flan_t5_base:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 4925.992011005292,
+          "standalone_wall_ms": 4925.992011005292
+        },
+        "dev:flan_t5_base:M3:ctrl_E+_shuffled_k1": {
+          "actual_wall_ms": 4984.608713013586,
+          "standalone_wall_ms": 4984.608713013586
+        },
+        "dev:flan_t5_base:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 46533.96483705728,
+          "standalone_wall_ms": 46533.96483705728
+        },
+        "dev:flan_t5_base:M3:regen_reference": {
+          "actual_wall_ms": 4937.825056142174,
+          "standalone_wall_ms": 4937.825056142174
+        },
+        "dev:flan_t5_base:M3:verify": {
+          "actual_wall_ms": 24723.12772180885,
+          "standalone_wall_ms": 24723.12772180885
+        },
+        "dev:flan_t5_small:M1:E+_k2": {
+          "actual_wall_ms": 6808.524263120489,
+          "standalone_wall_ms": 10434.608705079881
+        },
+        "dev:flan_t5_small:M1:G": {
+          "actual_wall_ms": 3626.0844419593923,
+          "standalone_wall_ms": 3626.0844419593923
+        },
+        "dev:flan_t5_small:M1:S+_k2": {
+          "actual_wall_ms": 32178.367058717413,
+          "standalone_wall_ms": 35804.451500676805
+        },
+        "dev:flan_t5_small:M1:ctrl_E+_k2": {
+          "actual_wall_ms": 6097.355096804677,
+          "standalone_wall_ms": 6097.355096804677
+        },
+        "dev:flan_t5_small:M1:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3483.3968060847837,
+          "standalone_wall_ms": 3483.3968060847837
+        },
+        "dev:flan_t5_small:M1:ctrl_E+_shuffled_k1": {
+          "actual_wall_ms": 3475.66781390924,
+          "standalone_wall_ms": 3475.66781390924
+        },
+        "dev:flan_t5_small:M1:ctrl_S+_k2": {
+          "actual_wall_ms": 32529.50584582868,
+          "standalone_wall_ms": 32529.50584582868
+        },
+        "dev:flan_t5_small:M1:verify": {
+          "actual_wall_ms": 18241.702973056817,
+          "standalone_wall_ms": 18241.702973056817
+        },
+        "dev:flan_t5_small:M2:E_k2": {
+          "actual_wall_ms": 7522.002655256074,
+          "standalone_wall_ms": 11478.896763321245
+        },
+        "dev:flan_t5_small:M2:G": {
+          "actual_wall_ms": 3956.894108065171,
+          "standalone_wall_ms": 3956.894108065171
+        },
+        "dev:flan_t5_small:M2:S_k2": {
+          "actual_wall_ms": 1386.0765307908878,
+          "standalone_wall_ms": 5342.970638856059
+        },
+        "dev:flan_t5_small:M2:ctrl_E_k2": {
+          "actual_wall_ms": 6102.58965488174,
+          "standalone_wall_ms": 6102.58965488174
+        },
+        "dev:flan_t5_small:M2:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 3450.931907980703,
+          "standalone_wall_ms": 3450.931907980703
+        },
+        "dev:flan_t5_small:M2:ctrl_S_k2": {
+          "actual_wall_ms": 7363.759327941807,
+          "standalone_wall_ms": 7363.759327941807
+        },
+        "dev:flan_t5_small:M2:regen_reference": {
+          "actual_wall_ms": 4607.13763081003,
+          "standalone_wall_ms": 4607.13763081003
+        },
+        "dev:flan_t5_small:M2:verify": {
+          "actual_wall_ms": 3118.351813056506,
+          "standalone_wall_ms": 3118.351813056506
+        },
+        "dev:flan_t5_small:M3_seed405107:E+_k2": {
+          "actual_wall_ms": 3183.410301076947,
+          "standalone_wall_ms": 6139.486028987449
+        },
+        "dev:flan_t5_small:M3_seed405107:G": {
+          "actual_wall_ms": 2956.075727910502,
+          "standalone_wall_ms": 2956.075727910502
+        },
+        "dev:flan_t5_small:M3_seed405107:S+_k2": {
+          "actual_wall_ms": 16370.242146978853,
+          "standalone_wall_ms": 19326.317874889355
+        },
+        "dev:flan_t5_small:M3_seed405107:ctrl_E+_k2": {
+          "actual_wall_ms": 5005.5962931364775,
+          "standalone_wall_ms": 5005.5962931364775
+        },
+        "dev:flan_t5_small:M3_seed405107:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3404.792490095133,
+          "standalone_wall_ms": 3404.792490095133
+        },
+        "dev:flan_t5_small:M3_seed405107:ctrl_S+_k2": {
+          "actual_wall_ms": 32973.00527780317,
+          "standalone_wall_ms": 32973.00527780317
+        },
+        "dev:flan_t5_small:M3_seed405107:regen_reference": {
+          "actual_wall_ms": 3396.4901040308177,
+          "standalone_wall_ms": 3396.4901040308177
+        },
+        "dev:flan_t5_small:M3_seed405107:verify": {
+          "actual_wall_ms": 17610.687745152973,
+          "standalone_wall_ms": 17610.687745152973
+        },
+        "dev:flan_t5_small:M3_seed405108:E+_k2": {
+          "actual_wall_ms": 3444.858003844274,
+          "standalone_wall_ms": 6406.75422194181
+        },
+        "dev:flan_t5_small:M3_seed405108:G": {
+          "actual_wall_ms": 2961.896218097536,
+          "standalone_wall_ms": 2961.896218097536
+        },
+        "dev:flan_t5_small:M3_seed405108:S+_k2": {
+          "actual_wall_ms": 14739.7348479426,
+          "standalone_wall_ms": 17701.631066040136
+        },
+        "dev:flan_t5_small:M3_seed405108:ctrl_E+_k2": {
+          "actual_wall_ms": 5442.336769017857,
+          "standalone_wall_ms": 5442.336769017857
+        },
+        "dev:flan_t5_small:M3_seed405108:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3555.3723889170215,
+          "standalone_wall_ms": 3555.3723889170215
+        },
+        "dev:flan_t5_small:M3_seed405108:ctrl_S+_k2": {
+          "actual_wall_ms": 33993.56049182825,
+          "standalone_wall_ms": 33993.56049182825
+        },
+        "dev:flan_t5_small:M3_seed405108:regen_reference": {
+          "actual_wall_ms": 3511.9182670023292,
+          "standalone_wall_ms": 3511.9182670023292
+        },
+        "dev:flan_t5_small:M3_seed405108:verify": {
+          "actual_wall_ms": 17907.521325163543,
+          "standalone_wall_ms": 17907.521325163543
+        },
+        "test_id:bart_base:M3:E+_k2": {
+          "actual_wall_ms": 1139.563506032573,
+          "standalone_wall_ms": 2440.4988298774697
+        },
+        "test_id:bart_base:M3:G": {
+          "actual_wall_ms": 1300.9353238448966,
+          "standalone_wall_ms": 1300.9353238448966
+        },
+        "test_id:bart_base:M3:S+_k2": {
+          "actual_wall_ms": 7642.542682093335,
+          "standalone_wall_ms": 8943.478005938232
+        },
+        "test_id:bart_base:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 2520.617094967747,
+          "standalone_wall_ms": 2520.617094967747
+        },
+        "test_id:bart_base:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 1655.9416638629045,
+          "standalone_wall_ms": 1655.9416638629045
+        },
+        "test_id:bart_base:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 19247.79206814128,
+          "standalone_wall_ms": 19247.79206814128
+        },
+        "test_id:bart_base:M3:regen_reference": {
+          "actual_wall_ms": 1579.7757487744093,
+          "standalone_wall_ms": 1579.7757487744093
+        },
+        "test_id:bart_base:M3:verify": {
+          "actual_wall_ms": 7998.962534999009,
+          "standalone_wall_ms": 7998.962534999009
+        },
+        "test_id:flan_t5_base:M3:E+_k2": {
+          "actual_wall_ms": 3203.9882840472274,
+          "standalone_wall_ms": 7078.348016919335
+        },
+        "test_id:flan_t5_base:M3:G": {
+          "actual_wall_ms": 3874.359732872108,
+          "standalone_wall_ms": 3874.359732872108
+        },
+        "test_id:flan_t5_base:M3:S+_k2": {
+          "actual_wall_ms": 17278.7783688982,
+          "standalone_wall_ms": 21153.13810177031
+        },
+        "test_id:flan_t5_base:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 7288.81075794925,
+          "standalone_wall_ms": 7288.81075794925
+        },
+        "test_id:flan_t5_base:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 5147.149542783154,
+          "standalone_wall_ms": 5147.149542783154
+        },
+        "test_id:flan_t5_base:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 48528.13782679732,
+          "standalone_wall_ms": 48528.13782679732
+        },
+        "test_id:flan_t5_base:M3:regen_reference": {
+          "actual_wall_ms": 4851.806963968556,
+          "standalone_wall_ms": 4851.806963968556
+        },
+        "test_id:flan_t5_base:M3:verify": {
+          "actual_wall_ms": 23339.350197988097,
+          "standalone_wall_ms": 23339.350197988097
+        },
+        "test_id:flan_t5_small:M1:E+_k2": {
+          "actual_wall_ms": 6777.307135052979,
+          "standalone_wall_ms": 10373.37761730305
+        },
+        "test_id:flan_t5_small:M1:G": {
+          "actual_wall_ms": 3596.07048225007,
+          "standalone_wall_ms": 3596.07048225007
+        },
+        "test_id:flan_t5_small:M1:S+_k2": {
+          "actual_wall_ms": 29334.77291103918,
+          "standalone_wall_ms": 32930.84339328925
+        },
+        "test_id:flan_t5_small:M1:ctrl_E+_k2": {
+          "actual_wall_ms": 5863.680563837988,
+          "standalone_wall_ms": 5863.680563837988
+        },
+        "test_id:flan_t5_small:M1:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3540.986324980622,
+          "standalone_wall_ms": 3540.986324980622
+        },
+        "test_id:flan_t5_small:M1:ctrl_S+_k2": {
+          "actual_wall_ms": 32948.95361902309,
+          "standalone_wall_ms": 32948.95361902309
+        },
+        "test_id:flan_t5_small:M1:verify": {
+          "actual_wall_ms": 16890.778369939653,
+          "standalone_wall_ms": 16890.778369939653
+        },
+        "test_id:flan_t5_small:M2:E_k2": {
+          "actual_wall_ms": 7634.947160957381,
+          "standalone_wall_ms": 11575.10757399723
+        },
+        "test_id:flan_t5_small:M2:G": {
+          "actual_wall_ms": 3940.160413039848,
+          "standalone_wall_ms": 3940.160413039848
+        },
+        "test_id:flan_t5_small:M2:S_k2": {
+          "actual_wall_ms": 1337.1117399074137,
+          "standalone_wall_ms": 5277.272152947262
+        },
+        "test_id:flan_t5_small:M2:ctrl_E_k2": {
+          "actual_wall_ms": 6260.972853022395,
+          "standalone_wall_ms": 6260.972853022395
+        },
+        "test_id:flan_t5_small:M2:ctrl_S_k2": {
+          "actual_wall_ms": 6846.734386926983,
+          "standalone_wall_ms": 6846.734386926983
+        },
+        "test_id:flan_t5_small:M2:regen_reference": {
+          "actual_wall_ms": 4527.19758998137,
+          "standalone_wall_ms": 4527.19758998137
+        },
+        "test_id:flan_t5_small:M2:verify": {
+          "actual_wall_ms": 3085.4760900256224,
+          "standalone_wall_ms": 3085.4760900256224
+        },
+        "test_id:flan_t5_small:M3_seed405107:E+_k2": {
+          "actual_wall_ms": 2079.3898739211727,
+          "standalone_wall_ms": 4890.684449026594
+        },
+        "test_id:flan_t5_small:M3_seed405107:G": {
+          "actual_wall_ms": 2811.2945751054212,
+          "standalone_wall_ms": 2811.2945751054212
+        },
+        "test_id:flan_t5_small:M3_seed405107:S+_k2": {
+          "actual_wall_ms": 13398.752304085065,
+          "standalone_wall_ms": 16210.046879190486
+        },
+        "test_id:flan_t5_small:M3_seed405107:ctrl_E+_k2": {
+          "actual_wall_ms": 5501.113843929488,
+          "standalone_wall_ms": 5501.113843929488
+        },
+        "test_id:flan_t5_small:M3_seed405107:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3666.8166461167857,
+          "standalone_wall_ms": 3666.8166461167857
+        },
+        "test_id:flan_t5_small:M3_seed405107:ctrl_S+_k2": {
+          "actual_wall_ms": 32138.32895408268,
+          "standalone_wall_ms": 32138.32895408268
+        },
+        "test_id:flan_t5_small:M3_seed405107:regen_reference": {
+          "actual_wall_ms": 3579.559764039004,
+          "standalone_wall_ms": 3579.559764039004
+        },
+        "test_id:flan_t5_small:M3_seed405107:verify": {
+          "actual_wall_ms": 16861.336170957657,
+          "standalone_wall_ms": 16861.336170957657
+        },
+        "test_id:flan_t5_small:M3_seed405108:E+_k2": {
+          "actual_wall_ms": 3248.9592230995186,
+          "standalone_wall_ms": 6092.3997130885255
+        },
+        "test_id:flan_t5_small:M3_seed405108:G": {
+          "actual_wall_ms": 2843.440489989007,
+          "standalone_wall_ms": 2843.440489989007
+        },
+        "test_id:flan_t5_small:M3_seed405108:S+_k2": {
+          "actual_wall_ms": 16295.192078774562,
+          "standalone_wall_ms": 19138.63256876357
+        },
+        "test_id:flan_t5_small:M3_seed405108:ctrl_E+_k2": {
+          "actual_wall_ms": 5814.1020298644435,
+          "standalone_wall_ms": 5814.1020298644435
+        },
+        "test_id:flan_t5_small:M3_seed405108:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3628.9680100162514,
+          "standalone_wall_ms": 3628.9680100162514
+        },
+        "test_id:flan_t5_small:M3_seed405108:ctrl_S+_k2": {
+          "actual_wall_ms": 34085.76407597866,
+          "standalone_wall_ms": 34085.76407597866
+        },
+        "test_id:flan_t5_small:M3_seed405108:regen_reference": {
+          "actual_wall_ms": 3486.3785070192534,
+          "standalone_wall_ms": 3486.3785070192534
+        },
+        "test_id:flan_t5_small:M3_seed405108:verify": {
+          "actual_wall_ms": 16956.46411908092,
+          "standalone_wall_ms": 16956.46411908092
+        },
+        "test_ood:bart_base:M0:E_k2": {
+          "actual_wall_ms": 3658.277255046414,
+          "standalone_wall_ms": 5425.103080837289
+        },
+        "test_ood:bart_base:M0:G": {
+          "actual_wall_ms": 1766.8258257908747,
+          "standalone_wall_ms": 1766.8258257908747
+        },
+        "test_ood:bart_base:M0:S_k2": {
+          "actual_wall_ms": 752.6142828573938,
+          "standalone_wall_ms": 2519.4401086482685
+        },
+        "test_ood:bart_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 2961.855909146834,
+          "standalone_wall_ms": 2961.855909146834
+        },
+        "test_ood:bart_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 2281.047838041559,
+          "standalone_wall_ms": 2281.047838041559
+        },
+        "test_ood:bart_base:M0:regen_reference": {
+          "actual_wall_ms": 2035.125783906551,
+          "standalone_wall_ms": 2035.125783906551
+        },
+        "test_ood:bart_base:M0:verify": {
+          "actual_wall_ms": 1785.4628858622164,
+          "standalone_wall_ms": 1785.4628858622164
+        },
+        "test_ood:bart_base:M3:E+_k2": {
+          "actual_wall_ms": 1468.17942004418,
+          "standalone_wall_ms": 2870.198138145497
+        },
+        "test_ood:bart_base:M3:G": {
+          "actual_wall_ms": 1402.018718101317,
+          "standalone_wall_ms": 1402.018718101317
+        },
+        "test_ood:bart_base:M3:S+_k2": {
+          "actual_wall_ms": 10544.621345907217,
+          "standalone_wall_ms": 11946.640064008534
+        },
+        "test_ood:bart_base:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 2845.9075078717433,
+          "standalone_wall_ms": 2845.9075078717433
+        },
+        "test_ood:bart_base:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 1612.8429991949815,
+          "standalone_wall_ms": 1612.8429991949815
+        },
+        "test_ood:bart_base:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 18699.396411102498,
+          "standalone_wall_ms": 18699.396411102498
+        },
+        "test_ood:bart_base:M3:regen_reference": {
+          "actual_wall_ms": 1693.5759210027754,
+          "standalone_wall_ms": 1693.5759210027754
+        },
+        "test_ood:bart_base:M3:verify": {
+          "actual_wall_ms": 8213.860845891759,
+          "standalone_wall_ms": 8213.860845891759
+        },
+        "test_ood:flan_t5_base:M0:E_k2": {
+          "actual_wall_ms": 11203.894834878156,
+          "standalone_wall_ms": 16639.556544920197
+        },
+        "test_ood:flan_t5_base:M0:G": {
+          "actual_wall_ms": 5435.661710042041,
+          "standalone_wall_ms": 5435.661710042041
+        },
+        "test_ood:flan_t5_base:M0:S_k2": {
+          "actual_wall_ms": 1896.2354651594069,
+          "standalone_wall_ms": 7331.897175201448
+        },
+        "test_ood:flan_t5_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 9111.948565900093,
+          "standalone_wall_ms": 9111.948565900093
+        },
+        "test_ood:flan_t5_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 6693.801301793428,
+          "standalone_wall_ms": 6693.801301793428
+        },
+        "test_ood:flan_t5_base:M0:regen_reference": {
+          "actual_wall_ms": 6356.924777996028,
+          "standalone_wall_ms": 6356.924777996028
+        },
+        "test_ood:flan_t5_base:M0:verify": {
+          "actual_wall_ms": 3175.825316051487,
+          "standalone_wall_ms": 3175.825316051487
+        },
+        "test_ood:flan_t5_base:M3:E+_k2": {
+          "actual_wall_ms": 3935.7167120615486,
+          "standalone_wall_ms": 8197.121810051613
+        },
+        "test_ood:flan_t5_base:M3:G": {
+          "actual_wall_ms": 4261.405097990064,
+          "standalone_wall_ms": 4261.405097990064
+        },
+        "test_ood:flan_t5_base:M3:S+_k2": {
+          "actual_wall_ms": 20889.69871288282,
+          "standalone_wall_ms": 25151.103810872883
+        },
+        "test_ood:flan_t5_base:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 7883.667220768984,
+          "standalone_wall_ms": 7883.667220768984
+        },
+        "test_ood:flan_t5_base:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 4825.48422695254,
+          "standalone_wall_ms": 4825.48422695254
+        },
+        "test_ood:flan_t5_base:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 49712.9250910657,
+          "standalone_wall_ms": 49712.9250910657
+        },
+        "test_ood:flan_t5_base:M3:regen_reference": {
+          "actual_wall_ms": 4928.913435927825,
+          "standalone_wall_ms": 4928.913435927825
+        },
+        "test_ood:flan_t5_base:M3:verify": {
+          "actual_wall_ms": 24033.79076186684,
+          "standalone_wall_ms": 24033.79076186684
+        },
+        "test_ood:flan_t5_small:M1:E+_k2": {
+          "actual_wall_ms": 7601.208152947947,
+          "standalone_wall_ms": 11514.948421856388
+        },
+        "test_ood:flan_t5_small:M1:G": {
+          "actual_wall_ms": 3913.740268908441,
+          "standalone_wall_ms": 3913.740268908441
+        },
+        "test_ood:flan_t5_small:M1:S+_k2": {
+          "actual_wall_ms": 33625.67486305488,
+          "standalone_wall_ms": 37539.415131963324
+        },
+        "test_ood:flan_t5_small:M1:ctrl_E+_k2": {
+          "actual_wall_ms": 6198.359242029255,
+          "standalone_wall_ms": 6198.359242029255
+        },
+        "test_ood:flan_t5_small:M1:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3247.9674850183073,
+          "standalone_wall_ms": 3247.9674850183073
+        },
+        "test_ood:flan_t5_small:M1:ctrl_S+_k2": {
+          "actual_wall_ms": 33159.87549201236,
+          "standalone_wall_ms": 33159.87549201236
+        },
+        "test_ood:flan_t5_small:M1:verify": {
+          "actual_wall_ms": 17228.947052062722,
+          "standalone_wall_ms": 17228.947052062722
+        },
+        "test_ood:flan_t5_small:M2:E_k2": {
+          "actual_wall_ms": 7732.514870120212,
+          "standalone_wall_ms": 11789.269164175494
+        },
+        "test_ood:flan_t5_small:M2:G": {
+          "actual_wall_ms": 4056.754294055281,
+          "standalone_wall_ms": 4056.754294055281
+        },
+        "test_ood:flan_t5_small:M2:S_k2": {
+          "actual_wall_ms": 1364.5556279516313,
+          "standalone_wall_ms": 5421.3099220069125
+        },
+        "test_ood:flan_t5_small:M2:ctrl_E_k2": {
+          "actual_wall_ms": 6640.003552165581,
+          "standalone_wall_ms": 6640.003552165581
+        },
+        "test_ood:flan_t5_small:M2:ctrl_S_k2": {
+          "actual_wall_ms": 9289.35017294134,
+          "standalone_wall_ms": 9289.35017294134
+        },
+        "test_ood:flan_t5_small:M2:regen_reference": {
+          "actual_wall_ms": 4766.2292959867045,
+          "standalone_wall_ms": 4766.2292959867045
+        },
+        "test_ood:flan_t5_small:M2:verify": {
+          "actual_wall_ms": 3190.080831933301,
+          "standalone_wall_ms": 3190.080831933301
+        },
+        "test_ood:flan_t5_small:M3_seed405107:E+_k2": {
+          "actual_wall_ms": 2685.205533867702,
+          "standalone_wall_ms": 5701.581940898905
+        },
+        "test_ood:flan_t5_small:M3_seed405107:G": {
+          "actual_wall_ms": 3016.3764070312027,
+          "standalone_wall_ms": 3016.3764070312027
+        },
+        "test_ood:flan_t5_small:M3_seed405107:S+_k2": {
+          "actual_wall_ms": 16305.702679906972,
+          "standalone_wall_ms": 19322.079086938174
+        },
+        "test_ood:flan_t5_small:M3_seed405107:ctrl_E+_k2": {
+          "actual_wall_ms": 5593.233986204723,
+          "standalone_wall_ms": 5593.233986204723
+        },
+        "test_ood:flan_t5_small:M3_seed405107:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3345.0284848513547,
+          "standalone_wall_ms": 3345.0284848513547
+        },
+        "test_ood:flan_t5_small:M3_seed405107:ctrl_S+_k2": {
+          "actual_wall_ms": 31246.271645184606,
+          "standalone_wall_ms": 31246.271645184606
+        },
+        "test_ood:flan_t5_small:M3_seed405107:regen_reference": {
+          "actual_wall_ms": 3463.7132668867707,
+          "standalone_wall_ms": 3463.7132668867707
+        },
+        "test_ood:flan_t5_small:M3_seed405107:verify": {
+          "actual_wall_ms": 17230.828175961506,
+          "standalone_wall_ms": 17230.828175961506
+        },
+        "test_ood:flan_t5_small:M3_seed405108:E+_k2": {
+          "actual_wall_ms": 3279.7730888123624,
+          "standalone_wall_ms": 6373.325596912764
+        },
+        "test_ood:flan_t5_small:M3_seed405108:G": {
+          "actual_wall_ms": 3093.5525081004016,
+          "standalone_wall_ms": 3093.5525081004016
+        },
+        "test_ood:flan_t5_small:M3_seed405108:S+_k2": {
+          "actual_wall_ms": 15707.770624838304,
+          "standalone_wall_ms": 18801.323132938705
+        },
+        "test_ood:flan_t5_small:M3_seed405108:ctrl_E+_k2": {
+          "actual_wall_ms": 6411.687763116788,
+          "standalone_wall_ms": 6411.687763116788
+        },
+        "test_ood:flan_t5_small:M3_seed405108:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3479.026480112225,
+          "standalone_wall_ms": 3479.026480112225
+        },
+        "test_ood:flan_t5_small:M3_seed405108:ctrl_S+_k2": {
+          "actual_wall_ms": 34593.74298984767,
+          "standalone_wall_ms": 34593.74298984767
+        },
+        "test_ood:flan_t5_small:M3_seed405108:regen_reference": {
+          "actual_wall_ms": 3582.4897979036905,
+          "standalone_wall_ms": 3582.4897979036905
+        },
+        "test_ood:flan_t5_small:M3_seed405108:verify": {
+          "actual_wall_ms": 16968.300007807557,
+          "standalone_wall_ms": 16968.300007807557
+        },
+        "tier2_6a:bart_base:M3": {
+          "actual_wall_ms": 172837.0,
+          "standalone_wall_ms": 172837.0
+        },
+        "tier2_6a:flan_t5_base:M3": {
+          "actual_wall_ms": 363496.0,
+          "standalone_wall_ms": 363496.0
+        },
+        "tier2_6b:flan_t5_small:M3_seed405107": {
+          "actual_wall_ms": 182572.0,
+          "standalone_wall_ms": 182572.0
+        },
+        "tier2_6b:flan_t5_small:M3_seed405108": {
+          "actual_wall_ms": 181219.86423098133,
+          "standalone_wall_ms": 181219.86423098133
+        },
+        "tier2_6c:flan_t5_small:M2": {
+          "actual_wall_ms": 177691.1214540014,
+          "standalone_wall_ms": 177691.1214540014
+        },
+        "tier2_6c:flan_t5_small:pt_repair_state": {
+          "actual_wall_ms": 64034.97285497724,
+          "standalone_wall_ms": 64034.97285497724
+        }
       }
     },
     "stage62_gate1_dev": {
@@ -20065,6 +21132,148 @@
         "eval_g": 60,
         "eval_in": 330,
         "eval_r1": 135
+      },
+      "eval_in_breakdown": {
+        "ctrl": 210,
+        "e2e": 120
+      },
+      "replay_breakdown": {
+        "train_steps": 0,
+        "infer_calls": 120,
+        "infer_cpat_arm_calls": 0,
+        "n_cpat_arm_conditions": 0,
+        "infer_non_cpat_calls": 120,
+        "n_non_cpat_conditions": 2
+      },
+      "gpu_by_condition_wall_ms": {
+        "dev:coords_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 4252.115678042173,
+          "standalone_wall_ms": 4252.115678042173
+        },
+        "dev:coords_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 3422.076545888558,
+          "standalone_wall_ms": 3422.076545888558
+        },
+        "dev:coords_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 4141.826797858812,
+          "standalone_wall_ms": 4141.826797858812
+        },
+        "dev:coords_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 3634.1074180672877,
+          "standalone_wall_ms": 3634.1074180672877
+        },
+        "dev:coords_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 15453.868053096812,
+          "standalone_wall_ms": 15453.868053096812
+        },
+        "dev:coords_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 14947.769369988237,
+          "standalone_wall_ms": 14947.769369988237
+        },
+        "dev:coords_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 5324.394862080226,
+          "standalone_wall_ms": 5324.394862080226
+        },
+        "dev:coords_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 5915.456176910084,
+          "standalone_wall_ms": 5915.456176910084
+        },
+        "dev:coords_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 5185.0758949585725,
+          "standalone_wall_ms": 5185.0758949585725
+        },
+        "dev:fb_probe:length_valid_shuffled_state": {
+          "actual_wall_ms": 3510.04542800365,
+          "standalone_wall_ms": 3510.04542800365
+        },
+        "dev:fb_probe:real_state": {
+          "actual_wall_ms": 3486.628706101328,
+          "standalone_wall_ms": 3486.628706101328
+        },
+        "dev:fb_probe:uninformative_state": {
+          "actual_wall_ms": 3502.0034599583596,
+          "standalone_wall_ms": 3502.0034599583596
+        },
+        "dev:flan_t5_small:M3_grid_only:E+_k2": {
+          "actual_wall_ms": 3448.066922923317,
+          "standalone_wall_ms": 6453.733988018939
+        },
+        "dev:flan_t5_small:M3_grid_only:G": {
+          "actual_wall_ms": 3005.667065095622,
+          "standalone_wall_ms": 3005.667065095622
+        },
+        "dev:flan_t5_small:M3_grid_only:S+_k2": {
+          "actual_wall_ms": 14777.533736167243,
+          "standalone_wall_ms": 17783.200801262865
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_E+_k2": {
+          "actual_wall_ms": 5607.944037095876,
+          "standalone_wall_ms": 5607.944037095876
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3539.803037099773,
+          "standalone_wall_ms": 3539.803037099773
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_E+_shuffled_k1": {
+          "actual_wall_ms": 3541.7653078620788,
+          "standalone_wall_ms": 3541.7653078620788
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_S+_k2": {
+          "actual_wall_ms": 30925.001563940896,
+          "standalone_wall_ms": 30925.001563940896
+        },
+        "dev:flan_t5_small:M3_grid_only:regen_reference": {
+          "actual_wall_ms": 3520.7529819454066,
+          "standalone_wall_ms": 3520.7529819454066
+        },
+        "dev:flan_t5_small:M3_grid_only:verify": {
+          "actual_wall_ms": 17478.704361099517,
+          "standalone_wall_ms": 17478.704361099517
+        },
+        "dev:grid_only:cross_verifier_on_stage5_G_fails": {
+          "actual_wall_ms": 7962.424385041231,
+          "standalone_wall_ms": 7962.424385041231
+        },
+        "dev:grid_only_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 3458.026996027911,
+          "standalone_wall_ms": 3458.026996027911
+        },
+        "dev:grid_only_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 3495.1481180323754,
+          "standalone_wall_ms": 3495.1481180323754
+        },
+        "dev:grid_only_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 4248.38200211525,
+          "standalone_wall_ms": 4248.38200211525
+        },
+        "dev:grid_only_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 3723.62596495077,
+          "standalone_wall_ms": 3723.62596495077
+        },
+        "dev:grid_only_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 14898.318760911934,
+          "standalone_wall_ms": 14898.318760911934
+        },
+        "dev:grid_only_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 14491.015221952694,
+          "standalone_wall_ms": 14491.015221952694
+        },
+        "dev:grid_only_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 5698.870057996828,
+          "standalone_wall_ms": 5698.870057996828
+        },
+        "dev:grid_only_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 6303.520081943134,
+          "standalone_wall_ms": 6303.520081943134
+        },
+        "dev:grid_only_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 5523.8324141537305,
+          "standalone_wall_ms": 5523.8324141537305
+        },
+        "stage62_grid_only:flan_t5_small:M3": {
+          "actual_wall_ms": 188809.66203301796,
+          "standalone_wall_ms": 188809.66203301796
+        }
       }
     },
     "stage62_gate2_all": {
@@ -20143,6 +21352,352 @@
         "eval_g": 180,
         "eval_in": 990,
         "eval_r1": 900
+      },
+      "eval_in_breakdown": {
+        "ctrl": 630,
+        "e2e": 360
+      },
+      "replay_breakdown": {
+        "train_steps": 3000,
+        "infer_calls": 2520,
+        "infer_cpat_arm_calls": 2160,
+        "n_cpat_arm_conditions": 36,
+        "infer_non_cpat_calls": 360,
+        "n_non_cpat_conditions": 6
+      },
+      "gpu_by_condition_wall_ms": {
+        "dev:coords_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 4270.333601976745,
+          "standalone_wall_ms": 7158.312105049845
+        },
+        "dev:coords_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 3433.0625690345187,
+          "standalone_wall_ms": 6321.041072107619
+        },
+        "dev:coords_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 4251.067871111445,
+          "standalone_wall_ms": 7139.046374184545
+        },
+        "dev:coords_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 3681.550132081611,
+          "standalone_wall_ms": 6569.528635154711
+        },
+        "dev:coords_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 15645.0022108329,
+          "standalone_wall_ms": 18532.980713906
+        },
+        "dev:coords_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 14957.10347685963,
+          "standalone_wall_ms": 17845.08197993273
+        },
+        "dev:coords_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 5310.262589016929,
+          "standalone_wall_ms": 5310.262589016929
+        },
+        "dev:coords_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 5881.943360058358,
+          "standalone_wall_ms": 5881.943360058358
+        },
+        "dev:coords_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 5173.738473909907,
+          "standalone_wall_ms": 5173.738473909907
+        },
+        "dev:flan_t5_small:M3_grid_only:E+_k2": {
+          "actual_wall_ms": 3382.0416900562122,
+          "standalone_wall_ms": 6313.151073118206
+        },
+        "dev:flan_t5_small:M3_grid_only:G": {
+          "actual_wall_ms": 2931.109383061994,
+          "standalone_wall_ms": 2931.109383061994
+        },
+        "dev:flan_t5_small:M3_grid_only:S+_k2": {
+          "actual_wall_ms": 14600.347094994504,
+          "standalone_wall_ms": 17531.456478056498
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_E+_k2": {
+          "actual_wall_ms": 5493.826494028326,
+          "standalone_wall_ms": 5493.826494028326
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3472.374421049608,
+          "standalone_wall_ms": 3472.374421049608
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_E+_shuffled_k1": {
+          "actual_wall_ms": 3493.020510970382,
+          "standalone_wall_ms": 3493.020510970382
+        },
+        "dev:flan_t5_small:M3_grid_only:ctrl_S+_k2": {
+          "actual_wall_ms": 30573.395050916588,
+          "standalone_wall_ms": 30573.395050916588
+        },
+        "dev:flan_t5_small:M3_grid_only:regen_reference": {
+          "actual_wall_ms": 3478.655403741868,
+          "standalone_wall_ms": 3478.655403741868
+        },
+        "dev:flan_t5_small:M3_grid_only:verify": {
+          "actual_wall_ms": 17354.68761791708,
+          "standalone_wall_ms": 17354.68761791708
+        },
+        "dev:grid_only:cross_verifier_on_stage5_G_fails": {
+          "actual_wall_ms": 7784.140482981456,
+          "standalone_wall_ms": 7784.140482981456
+        },
+        "dev:grid_only_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 3363.5303880728316,
+          "standalone_wall_ms": 6294.639771134825
+        },
+        "dev:grid_only_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 3489.7532730246894,
+          "standalone_wall_ms": 6420.862656086683
+        },
+        "dev:grid_only_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 4258.403689949773,
+          "standalone_wall_ms": 7189.513073011767
+        },
+        "dev:grid_only_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 3706.9083688547835,
+          "standalone_wall_ms": 6638.017751916777
+        },
+        "dev:grid_only_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 14713.283814955503,
+          "standalone_wall_ms": 17644.393198017497
+        },
+        "dev:grid_only_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 14378.879240015522,
+          "standalone_wall_ms": 17309.988623077516
+        },
+        "dev:grid_only_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 5519.128275074763,
+          "standalone_wall_ms": 5519.128275074763
+        },
+        "dev:grid_only_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 6219.188289920567,
+          "standalone_wall_ms": 6219.188289920567
+        },
+        "dev:grid_only_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 5449.08555605798,
+          "standalone_wall_ms": 5449.08555605798
+        },
+        "stage62_grid_only:flan_t5_small:M3": {
+          "actual_wall_ms": 0.0,
+          "standalone_wall_ms": 188810.0
+        },
+        "test_id:coords_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 2425.7747380179353,
+          "standalone_wall_ms": 5190.974166034721
+        },
+        "test_id:coords_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 2516.0301030846313,
+          "standalone_wall_ms": 5281.229531101417
+        },
+        "test_id:coords_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 3092.361860006349,
+          "standalone_wall_ms": 5857.561288023135
+        },
+        "test_id:coords_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 2681.8831849377602,
+          "standalone_wall_ms": 5447.082612954546
+        },
+        "test_id:coords_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 12983.73084605555,
+          "standalone_wall_ms": 15748.930274072336
+        },
+        "test_id:coords_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 12810.633918008534,
+          "standalone_wall_ms": 15575.83334602532
+        },
+        "test_id:coords_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 5589.136017137207,
+          "standalone_wall_ms": 5589.136017137207
+        },
+        "test_id:coords_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 6323.691458208486,
+          "standalone_wall_ms": 6323.691458208486
+        },
+        "test_id:coords_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 5617.3174648720305,
+          "standalone_wall_ms": 5617.3174648720305
+        },
+        "test_id:flan_t5_small:M3_grid_only:E+_k2": {
+          "actual_wall_ms": 2899.868324981071,
+          "standalone_wall_ms": 5699.099800956901
+        },
+        "test_id:flan_t5_small:M3_grid_only:G": {
+          "actual_wall_ms": 2799.23147597583,
+          "standalone_wall_ms": 2799.23147597583
+        },
+        "test_id:flan_t5_small:M3_grid_only:S+_k2": {
+          "actual_wall_ms": 13958.57377606444,
+          "standalone_wall_ms": 16757.80525204027
+        },
+        "test_id:flan_t5_small:M3_grid_only:ctrl_E+_k2": {
+          "actual_wall_ms": 5587.966013146797,
+          "standalone_wall_ms": 5587.966013146797
+        },
+        "test_id:flan_t5_small:M3_grid_only:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3616.991371003678,
+          "standalone_wall_ms": 3616.991371003678
+        },
+        "test_id:flan_t5_small:M3_grid_only:ctrl_S+_k2": {
+          "actual_wall_ms": 28395.317064918345,
+          "standalone_wall_ms": 28395.317064918345
+        },
+        "test_id:flan_t5_small:M3_grid_only:regen_reference": {
+          "actual_wall_ms": 3385.1997180317994,
+          "standalone_wall_ms": 3385.1997180317994
+        },
+        "test_id:flan_t5_small:M3_grid_only:verify": {
+          "actual_wall_ms": 16447.617115831235,
+          "standalone_wall_ms": 16447.617115831235
+        },
+        "test_id:grid_only:cross_verifier_on_stage5_G_fails": {
+          "actual_wall_ms": 5557.183621043805,
+          "standalone_wall_ms": 5557.183621043805
+        },
+        "test_id:grid_only_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 2926.228087831987,
+          "standalone_wall_ms": 5725.459563807817
+        },
+        "test_id:grid_only_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 3001.3747210323345,
+          "standalone_wall_ms": 5800.606197008165
+        },
+        "test_id:grid_only_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 3693.2575908722356,
+          "standalone_wall_ms": 6492.489066848066
+        },
+        "test_id:grid_only_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 3127.2788189235143,
+          "standalone_wall_ms": 5926.510294899344
+        },
+        "test_id:grid_only_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 14078.596333798487,
+          "standalone_wall_ms": 16877.827809774317
+        },
+        "test_id:grid_only_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 13715.7796069514,
+          "standalone_wall_ms": 16515.01108292723
+        },
+        "test_id:grid_only_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 5624.965191120282,
+          "standalone_wall_ms": 5624.965191120282
+        },
+        "test_id:grid_only_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 6210.618528915802,
+          "standalone_wall_ms": 6210.618528915802
+        },
+        "test_id:grid_only_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 5306.776853103656,
+          "standalone_wall_ms": 5306.776853103656
+        },
+        "test_ood:coords_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 3324.7001280251425,
+          "standalone_wall_ms": 6323.6547730339225
+        },
+        "test_ood:coords_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 3416.357675945619,
+          "standalone_wall_ms": 6415.312320954399
+        },
+        "test_ood:coords_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 4082.098442915594,
+          "standalone_wall_ms": 7081.053087924374
+        },
+        "test_ood:coords_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 3502.1274799655657,
+          "standalone_wall_ms": 6501.082124974346
+        },
+        "test_ood:coords_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 15017.501005990198,
+          "standalone_wall_ms": 18016.455650998978
+        },
+        "test_ood:coords_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 14550.223451136844,
+          "standalone_wall_ms": 17549.178096145624
+        },
+        "test_ood:coords_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 6019.043880194658,
+          "standalone_wall_ms": 6019.043880194658
+        },
+        "test_ood:coords_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 6508.56454190216,
+          "standalone_wall_ms": 6508.56454190216
+        },
+        "test_ood:coords_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 6025.197281036526,
+          "standalone_wall_ms": 6025.197281036526
+        },
+        "test_ood:flan_t5_small:M3_grid_only:E+_k2": {
+          "actual_wall_ms": 3478.3837870054413,
+          "standalone_wall_ms": 6521.817064029165
+        },
+        "test_ood:flan_t5_small:M3_grid_only:G": {
+          "actual_wall_ms": 3043.4332770237233,
+          "standalone_wall_ms": 3043.4332770237233
+        },
+        "test_ood:flan_t5_small:M3_grid_only:S+_k2": {
+          "actual_wall_ms": 14294.717702025082,
+          "standalone_wall_ms": 17338.150979048805
+        },
+        "test_ood:flan_t5_small:M3_grid_only:ctrl_E+_k2": {
+          "actual_wall_ms": 6211.909465084318,
+          "standalone_wall_ms": 6211.909465084318
+        },
+        "test_ood:flan_t5_small:M3_grid_only:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3507.698571047513,
+          "standalone_wall_ms": 3507.698571047513
+        },
+        "test_ood:flan_t5_small:M3_grid_only:ctrl_S+_k2": {
+          "actual_wall_ms": 26427.661391935544,
+          "standalone_wall_ms": 26427.661391935544
+        },
+        "test_ood:flan_t5_small:M3_grid_only:regen_reference": {
+          "actual_wall_ms": 3484.858293988509,
+          "standalone_wall_ms": 3484.858293988509
+        },
+        "test_ood:flan_t5_small:M3_grid_only:verify": {
+          "actual_wall_ms": 16222.716012969613,
+          "standalone_wall_ms": 16222.716012969613
+        },
+        "test_ood:grid_only:cross_verifier_on_stage5_G_fails": {
+          "actual_wall_ms": 7760.665377049008,
+          "standalone_wall_ms": 7760.665377049008
+        },
+        "test_ood:grid_only_m3:arm0_greedy_E+": {
+          "actual_wall_ms": 3500.9377069654875,
+          "standalone_wall_ms": 6544.370983989211
+        },
+        "test_ood:grid_only_m3:arm1_grammar_E+": {
+          "actual_wall_ms": 3588.5053941747174,
+          "standalone_wall_ms": 6631.938671198441
+        },
+        "test_ood:grid_only_m3:arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 4279.407931957394,
+          "standalone_wall_ms": 7322.841208981117
+        },
+        "test_ood:grid_only_m3:arm3_cpat_E+": {
+          "actual_wall_ms": 3920.7027209631633,
+          "standalone_wall_ms": 6964.135997986887
+        },
+        "test_ood:grid_only_m3:arm4_splus_baseline": {
+          "actual_wall_ms": 14202.030415093759,
+          "standalone_wall_ms": 17245.463692117482
+        },
+        "test_ood:grid_only_m3:arm5_splus_soft_tabu": {
+          "actual_wall_ms": 14243.457188131288,
+          "standalone_wall_ms": 17286.89046515501
+        },
+        "test_ood:grid_only_m3:ctrl_arm0_greedy_E+": {
+          "actual_wall_ms": 6240.070567204384,
+          "standalone_wall_ms": 6240.070567204384
+        },
+        "test_ood:grid_only_m3:ctrl_arm2_wholepath_ban_E+": {
+          "actual_wall_ms": 6862.915355013683,
+          "standalone_wall_ms": 6862.915355013683
+        },
+        "test_ood:grid_only_m3:ctrl_arm3_cpat_E+": {
+          "actual_wall_ms": 6524.877829098841,
+          "standalone_wall_ms": 6524.877829098841
+        }
       }
     },
     "stage5_phase_a_dev_infer": {
@@ -20221,6 +21776,116 @@
         "eval_g": 180,
         "eval_in": 780,
         "eval_r1": 15
+      },
+      "eval_in_breakdown": {
+        "ctrl": 420,
+        "e2e": 360
+      },
+      "replay_breakdown": {
+        "train_steps": 0,
+        "infer_calls": 360,
+        "infer_cpat_arm_calls": 0,
+        "n_cpat_arm_conditions": 0,
+        "infer_non_cpat_calls": 360,
+        "n_non_cpat_conditions": 6
+      },
+      "gpu_by_condition_wall_ms": {
+        "dev:bart_base:M0:E_k2": {
+          "actual_wall_ms": 3586.9301948405337,
+          "standalone_wall_ms": 5419.375471916283
+        },
+        "dev:bart_base:M0:G": {
+          "actual_wall_ms": 1832.445277075749,
+          "standalone_wall_ms": 1832.445277075749
+        },
+        "dev:bart_base:M0:S_k2": {
+          "actual_wall_ms": 758.9926468790509,
+          "standalone_wall_ms": 2591.4379239547998
+        },
+        "dev:bart_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 2891.720985964639,
+          "standalone_wall_ms": 2891.720985964639
+        },
+        "dev:bart_base:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 1679.6857320296112,
+          "standalone_wall_ms": 1679.6857320296112
+        },
+        "dev:bart_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 2123.399456089828,
+          "standalone_wall_ms": 2123.399456089828
+        },
+        "dev:bart_base:M0:regen_reference": {
+          "actual_wall_ms": 2163.1654509401415,
+          "standalone_wall_ms": 2163.1654509401415
+        },
+        "dev:bart_base:M0:verify": {
+          "actual_wall_ms": 1271.2647999287583,
+          "standalone_wall_ms": 1271.2647999287583
+        },
+        "dev:flan_t5_base:M0:E_k2": {
+          "actual_wall_ms": 11216.710685082944,
+          "standalone_wall_ms": 16954.288333217846
+        },
+        "dev:flan_t5_base:M0:G": {
+          "actual_wall_ms": 5737.577648134902,
+          "standalone_wall_ms": 5737.577648134902
+        },
+        "dev:flan_t5_base:M0:S_k2": {
+          "actual_wall_ms": 1928.4052810107823,
+          "standalone_wall_ms": 7665.9829291456845
+        },
+        "dev:flan_t5_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 8582.300007954473,
+          "standalone_wall_ms": 8582.300007954473
+        },
+        "dev:flan_t5_base:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 4871.293681033421,
+          "standalone_wall_ms": 4871.293681033421
+        },
+        "dev:flan_t5_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 5725.666124199051,
+          "standalone_wall_ms": 5725.666124199051
+        },
+        "dev:flan_t5_base:M0:regen_reference": {
+          "actual_wall_ms": 6462.5933439238,
+          "standalone_wall_ms": 6462.5933439238
+        },
+        "dev:flan_t5_base:M0:verify": {
+          "actual_wall_ms": 3300.3198940714356,
+          "standalone_wall_ms": 3300.3198940714356
+        },
+        "dev:flan_t5_small:M0:E_k2": {
+          "actual_wall_ms": 6733.507023047423,
+          "standalone_wall_ms": 10435.879511176609
+        },
+        "dev:flan_t5_small:M0:G": {
+          "actual_wall_ms": 3702.3724881291855,
+          "standalone_wall_ms": 3702.3724881291855
+        },
+        "dev:flan_t5_small:M0:S_k2": {
+          "actual_wall_ms": 1331.7574210232124,
+          "standalone_wall_ms": 5034.129909152398
+        },
+        "dev:flan_t5_small:M0:ctrl_E_k2": {
+          "actual_wall_ms": 5946.366836113157,
+          "standalone_wall_ms": 5946.366836113157
+        },
+        "dev:flan_t5_small:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 3419.5047059620265,
+          "standalone_wall_ms": 3419.5047059620265
+        },
+        "dev:flan_t5_small:M0:ctrl_S_k2": {
+          "actual_wall_ms": 4730.775300296955,
+          "standalone_wall_ms": 4730.775300296955
+        },
+        "dev:flan_t5_small:M0:regen_reference": {
+          "actual_wall_ms": 4579.614075249992,
+          "standalone_wall_ms": 4579.614075249992
+        },
+        "dev:flan_t5_small:M0:verify": {
+          "actual_wall_ms": 2826.7793708946556,
+          "standalone_wall_ms": 2826.7793708946556
+        }
       }
     },
     "stage5_phase_b_dev_infer": {
@@ -20299,6 +21964,164 @@
         "eval_g": 300,
         "eval_in": 1110,
         "eval_r1": 21
+      },
+      "eval_in_breakdown": {
+        "ctrl": 630,
+        "e2e": 480
+      },
+      "replay_breakdown": {
+        "train_steps": 0,
+        "infer_calls": 480,
+        "infer_cpat_arm_calls": 0,
+        "n_cpat_arm_conditions": 0,
+        "infer_non_cpat_calls": 480,
+        "n_non_cpat_conditions": 8
+      },
+      "gpu_by_condition_wall_ms": {
+        "dev:bart_base:M0:E_k2": {
+          "actual_wall_ms": 3555.1771559985355,
+          "standalone_wall_ms": 5350.593592913356
+        },
+        "dev:bart_base:M0:G": {
+          "actual_wall_ms": 1795.4164369148202,
+          "standalone_wall_ms": 1795.4164369148202
+        },
+        "dev:bart_base:M0:S_k2": {
+          "actual_wall_ms": 747.0602579414845,
+          "standalone_wall_ms": 2542.4766948563047
+        },
+        "dev:bart_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 2757.430458179442,
+          "standalone_wall_ms": 2757.430458179442
+        },
+        "dev:bart_base:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 1905.3048969362862,
+          "standalone_wall_ms": 1905.3048969362862
+        },
+        "dev:bart_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 2061.8365578411613,
+          "standalone_wall_ms": 2061.8365578411613
+        },
+        "dev:bart_base:M0:regen_reference": {
+          "actual_wall_ms": 2092.806108004879,
+          "standalone_wall_ms": 2092.806108004879
+        },
+        "dev:bart_base:M0:verify": {
+          "actual_wall_ms": 1344.6725680551026,
+          "standalone_wall_ms": 1344.6725680551026
+        },
+        "dev:flan_t5_base:M0:E_k2": {
+          "actual_wall_ms": 10576.345390058123,
+          "standalone_wall_ms": 16007.762950961478
+        },
+        "dev:flan_t5_base:M0:G": {
+          "actual_wall_ms": 5431.4175609033555,
+          "standalone_wall_ms": 5431.4175609033555
+        },
+        "dev:flan_t5_base:M0:S_k2": {
+          "actual_wall_ms": 1850.7388660509605,
+          "standalone_wall_ms": 7282.156426954316
+        },
+        "dev:flan_t5_base:M0:ctrl_E_k2": {
+          "actual_wall_ms": 8492.498649284244,
+          "standalone_wall_ms": 8492.498649284244
+        },
+        "dev:flan_t5_base:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 4837.813822960015,
+          "standalone_wall_ms": 4837.813822960015
+        },
+        "dev:flan_t5_base:M0:ctrl_S_k2": {
+          "actual_wall_ms": 5600.158866058337,
+          "standalone_wall_ms": 5600.158866058337
+        },
+        "dev:flan_t5_base:M0:regen_reference": {
+          "actual_wall_ms": 6351.267278107116,
+          "standalone_wall_ms": 6351.267278107116
+        },
+        "dev:flan_t5_base:M0:verify": {
+          "actual_wall_ms": 3225.028689194005,
+          "standalone_wall_ms": 3225.028689194005
+        },
+        "dev:flan_t5_small:M0:E_k2": {
+          "actual_wall_ms": 6286.920129903592,
+          "standalone_wall_ms": 9764.537226990797
+        },
+        "dev:flan_t5_small:M0:G": {
+          "actual_wall_ms": 3477.6170970872045,
+          "standalone_wall_ms": 3477.6170970872045
+        },
+        "dev:flan_t5_small:M0:S_k2": {
+          "actual_wall_ms": 1285.145164874848,
+          "standalone_wall_ms": 4762.762261962052
+        },
+        "dev:flan_t5_small:M0:ctrl_E_k2": {
+          "actual_wall_ms": 5588.839010277297,
+          "standalone_wall_ms": 5588.839010277297
+        },
+        "dev:flan_t5_small:M0:ctrl_E_shuffled_k1": {
+          "actual_wall_ms": 3340.2337339357473,
+          "standalone_wall_ms": 3340.2337339357473
+        },
+        "dev:flan_t5_small:M0:ctrl_S_k2": {
+          "actual_wall_ms": 4493.484257720411,
+          "standalone_wall_ms": 4493.484257720411
+        },
+        "dev:flan_t5_small:M0:regen_reference": {
+          "actual_wall_ms": 4261.99555315543,
+          "standalone_wall_ms": 4261.99555315543
+        },
+        "dev:flan_t5_small:M0:verify": {
+          "actual_wall_ms": 3109.3164440244436,
+          "standalone_wall_ms": 3109.3164440244436
+        },
+        "dev:flan_t5_small:M3:E+_k2": {
+          "actual_wall_ms": 3398.3697860094253,
+          "standalone_wall_ms": 6280.689509032527
+        },
+        "dev:flan_t5_small:M3:G": {
+          "actual_wall_ms": 2882.3197230231017,
+          "standalone_wall_ms": 2882.3197230231017
+        },
+        "dev:flan_t5_small:M3:S+_k2": {
+          "actual_wall_ms": 15490.201345994137,
+          "standalone_wall_ms": 18372.52106901724
+        },
+        "dev:flan_t5_small:M3:ctrl_E+_k2": {
+          "actual_wall_ms": 5337.431892083259,
+          "standalone_wall_ms": 5337.431892083259
+        },
+        "dev:flan_t5_small:M3:ctrl_E+_null_k1": {
+          "actual_wall_ms": 3526.195468060905,
+          "standalone_wall_ms": 3526.195468060905
+        },
+        "dev:flan_t5_small:M3:ctrl_E+_shuffled_k1": {
+          "actual_wall_ms": 3573.0880250921473,
+          "standalone_wall_ms": 3573.0880250921473
+        },
+        "dev:flan_t5_small:M3:ctrl_S+_k2": {
+          "actual_wall_ms": 31656.286462937715,
+          "standalone_wall_ms": 31656.286462937715
+        },
+        "dev:flan_t5_small:M3:regen_reference": {
+          "actual_wall_ms": 3545.7100211060606,
+          "standalone_wall_ms": 3545.7100211060606
+        },
+        "dev:flan_t5_small:M3:verify": {
+          "actual_wall_ms": 17409.339832956903,
+          "standalone_wall_ms": 17409.339832956903
+        },
+        "dev:flan_t5_small:tier1_3_verify_numbered": {
+          "actual_wall_ms": 17526.46481595002,
+          "standalone_wall_ms": 17526.46481595002
+        },
+        "dev:flan_t5_small:tier1_3_verify_plain": {
+          "actual_wall_ms": 16598.26528688427,
+          "standalone_wall_ms": 16598.26528688427
+        },
+        "dev:flan_t5_small:zero_shot_G": {
+          "actual_wall_ms": 6496.3670981815085,
+          "standalone_wall_ms": 6496.3670981815085
+        }
       }
     },
     "stage5_pilots_decode": {
@@ -20308,6 +22131,16 @@
       "resumed_train_wall_seconds_in_stage5_main": 21.224,
       "per_pilot": {
         "bart_base_pt_generate": {
+          "track": "formal",
+          "model_id": "facebook/bart-base",
+          "training_regime": "per_task",
+          "task_subset": "generate",
+          "resumable": true,
+          "decode_tasks": [
+            "generate",
+            "repair_state",
+            "verify_stcot_indexed"
+          ],
           "infer_calls": 30,
           "wall_ms": 1405.05,
           "wall_seconds": 1.405,
@@ -20316,6 +22149,16 @@
           "resumed_train_wall_seconds": 4.465
         },
         "flan_t5_base_pt_generate": {
+          "track": "formal",
+          "model_id": "google/flan-t5-base",
+          "training_regime": "per_task",
+          "task_subset": "generate",
+          "resumable": true,
+          "decode_tasks": [
+            "generate",
+            "repair_state",
+            "verify_stcot_indexed"
+          ],
           "infer_calls": 30,
           "wall_ms": 1888.57,
           "wall_seconds": 1.889,
@@ -20324,6 +22167,16 @@
           "resumed_train_wall_seconds": 8.049
         },
         "flan_t5_small_pt_generate": {
+          "track": "formal",
+          "model_id": "google/flan-t5-small",
+          "training_regime": "per_task",
+          "task_subset": "generate",
+          "resumable": true,
+          "decode_tasks": [
+            "generate",
+            "repair_state",
+            "verify_stcot_indexed"
+          ],
           "infer_calls": 30,
           "wall_ms": 1848.46,
           "wall_seconds": 1.848,
@@ -20332,6 +22185,16 @@
           "resumed_train_wall_seconds": 4.303
         },
         "primary_M3": {
+          "track": "formal",
+          "model_id": "google/flan-t5-small",
+          "training_regime": "multitask",
+          "task_subset": "all",
+          "resumable": true,
+          "decode_tasks": [
+            "generate",
+            "repair_state",
+            "verify_stcot_indexed"
+          ],
           "infer_calls": 30,
           "wall_ms": 9480.23,
           "wall_seconds": 9.48,

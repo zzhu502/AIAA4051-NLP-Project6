@@ -128,7 +128,7 @@ r=5 . . G . . .
 - **Round-2 CPAT Hard-Ban Edge**: `{'prefix': ['down', 'down', 'down', 'down', 'right', 'right', 'right', 'right'], 'banned_action': 'EOS'}`
 - **Final Route**: `down down down down right right right right down` → **`valid=False`, `feasible=False`**, `step=9`, `reason=out_of_bounds`, `len=9` (`L*=6`)  
   Trace: `[1,0] -> [2,0] -> [3,0] -> [4,0] -> [5,0] -> [5,1] -> [5,2] -> [5,3] -> [5,4]`
-- **Diagnostic Takeaway**: Early-stop protects `valid=True` routes (0 valid regressions), NOT `feasible=True, valid=False` (`goal_not_reached`). Banning EOS at the K=1 prefix forces extension in K=2, causing an `out_of_bounds` at step=9 — concretely explaining why `test_ood` Feasible moves 54→49 (-7 lost, +2 gained) while Valid strictly rises 35→37.
+- **Diagnostic Takeaway**: Early-stop protects `valid=True` routes (0 valid regressions), NOT `feasible=True, valid=False` (`goal_not_reached`). Banning EOS at the K=1 prefix forbids terminating at that prefix in K=2; the model chooses a step-9 extension (`down`) that fails with `out_of_bounds` — concretely explaining why `test_ood` Feasible moves 54→49 (-7 lost, +2 gained) while Valid strictly rises 35→37.
 
 ---
 ## Case 5: `p6v22_test_ood_repair_00020` (`test_ood` · Official Archetype 4b — Repair Introduces a New Obstacle Collision (Stage 5 Ctrl E+))

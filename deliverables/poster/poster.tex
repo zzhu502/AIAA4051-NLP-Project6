@@ -151,7 +151,7 @@
     \vspace{1.2mm}
     {\fontsize{18.5}{22}\selectfont\bfseries\color{cyanAccent}Final Project 6\par}
     \vspace{2.0mm}
-    {\fontsize{14.8}{19}\selectfont\color{white!90}Single-Goal $6\times 6$ PPNL\\Generate--Verify--Repair\\Commit \texttt{8315579} $\cdot$ 57/57 Tests\par}
+    {\fontsize{13.8}{18}\selectfont\color{white!90}Single-Goal $6\times 6$ PPNL · G--V--R\\S5 \texttt{6a5d995} · S6.1/G1 \texttt{d18cdbb}\\G2 \texttt{8315579} · 57/57 Tests\par}
   \end{tcolorbox}
 \end{minipage}
 \end{tcolorbox}
@@ -179,7 +179,7 @@
 \begin{kpicard}{purpleAcc}{}
   {\fontsize{20.5}{24}\selectfont\bfseries\color{purpleAcc}3. Post-Diagnostic CPAT (0 Retrain)\par}
   \vspace{1.2mm}
-  {\fontsize{16.8}{21.2}\selectfont Eliminates \textbf{82--96\%$\to$0\%} prefix repeat; \textbf{+17.1--21.4pp} Ctrl K2 vs.\ Greedy (\textbf{+20.0pp} vs.\ WholePath OOD); 0 violations.\par}
+  {\fontsize{16.4}{20.8}\selectfont Eliminates \textbf{81.8--96.0\%} full-path \& \textbf{90.9--100\%} error-prefix repeat ($\to$\textbf{0\%}); \textbf{+17.1--21.4pp} Ctrl K2 vs.\ Greedy (\textbf{+20.0pp} vs.\ WP OOD).\par}
 \end{kpicard}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.242\textwidth}\vspace{0pt}
@@ -222,11 +222,11 @@
     \bottomrule
   \end{tabular}
   \end{center}
-  \vspace{1.5mm}
-  {\ptiny\color{slate}$^*$\pcode{test\_ood} Verify \& Controlled Repair test controlled double-error OOD ($m=2$); \pcode{G}/E2E is a held-out environment control. All models train with \pcode{bf16}, AdamW, \textbf{linear LR} + 6\% warmup (\pcode{trainer.py:609}).\par}
-  \vspace{2.2mm}
-  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=navyLight, colframe=navy!45, boxrule=1pt, arc=2.5mm, left=4.5mm, right=4.5mm, top=2.8mm, bottom=2.8mm, fontupper=\psmall]
-    \textbf{Layer 2 Upstream Parity (\pcode{data\_manifest.json}):} AST + SHA-256 audit vs.\ official \pcode{executor-point-sg.py} across 6,912 unique pairs: \textbf{6,305 canonical 4-action pairs = 0 \pcode{is\_goal} mismatches (100\%)}; \textbf{607 non-canonical (\pcode{jump}) pairs = 370 expected return-code divergences} (strict executor classifies \pcode{illegal\_action} and gives exact step \& reason).
+  \vspace{1.2mm}
+  {\ptiny\color{slate}$^*$\pcode{test\_ood}: Verify = 35 valid (18 opt, 17 non-opt) $+$ 35 $m=2$ invalid; Ctrl Repair = 70 $m=2$ invalid; \pcode{G}/E2E = 60 held-out envs (\pcode{train} Verify = 700/700). All models train w/ \pcode{bf16}, AdamW, \textbf{linear LR} + 6\% warmup (\pcode{trainer.py:609}).\par}
+  \vspace{1.8mm}
+  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=navyLight, colframe=navy!45, boxrule=1pt, arc=2.5mm, left=4.5mm, right=4.5mm, top=2.4mm, bottom=2.4mm, fontupper=\fontsize{15.5}{19.8}\selectfont]
+    \textbf{Layer 2 Upstream Parity (\pcode{data\_manifest.json}):} AST + SHA-256 vs.\ \pcode{executor-point-sg.py} (6,912 unique pairs): \textbf{6,305 canonical 4-action pairs = 0 \pcode{is\_goal} mismatches (100.0\%)}; \textbf{607 non-canonical (\pcode{jump}) pairs}: strict 1st errors = 603 \pcode{illegal\_action}, 3 \pcode{out\_of\_bounds}, 1 \pcode{collision} (\textbf{370} differ from upstream return code).
   \end{tcolorbox}
 \end{posterbox}
 
@@ -252,14 +252,14 @@
     \node[modelbox, right=6.5mm of task, text width=37mm] (m3) {\textbf{Shared 77M \texttt{M3}}\\Flan-T5-small\\{\fontsize{10.5}{12}\selectfont ST-CoT + State + MT}};
     \node[box, right=6.5mm of m3, text width=31mm] (cand) {\textbf{Candidate}\\$a_1\dots a_L$\\{\fontsize{10.5}{12}\selectfont Numbered \texttt{1:act}}};
 
-    \node[sbox, above right=5.5mm and 11mm of cand, text width=58mm] (sver) {\textbf{\texttt{S+} Self-Verify (No Exec)}\\Indexed ST-CoT + 5 Online Gates\\{\fontsize{10.5}{12}\selectfont Failed gate $\to$ \texttt{state\_null} fallback}};
-    \node[ebox, below right=5.5mm and 11mm of cand, text width=58mm] (eex) {\textbf{\texttt{E+} Symbolic Executor}\\Exact 1st Error $(t, r, p_{\text{safe}}, p_{\text{att}})$\\{\fontsize{10.5}{12}\selectfont Early-stop if \texttt{valid} ($N_{\text{reg}}\equiv 0$)}};
+    \node[sbox, above right=5.5mm and 11mm of cand, text width=61mm] (sver) {\textbf{\texttt{S+} Self-Verify (No Exec)}\\Indexed ST-CoT + 5 Online Checks\\{\fontsize{10.2}{11.8}\selectfont Parse err / valid $\to$ stop;\\invalid + bad trace $\to$ \texttt{state\_null}}};
+    \node[ebox, below right=5.5mm and 11mm of cand, text width=61mm] (eex) {\textbf{\texttt{E+} Symbolic Executor}\\Exact 1st Error $(t, r, p_{\text{safe}}, p_{\text{att}})$\\{\fontsize{10.2}{11.8}\selectfont Early-stop if \texttt{valid} ($N_{\text{reg}}\equiv 0$)}};
 
     \begin{scope}[on background layer]
       \node[draw=crimson, dashed, line width=1.1pt, rounded corners=4pt, fill=crimsonLight!55, fit=(sver), inner sep=4.5pt, label={[font=\sffamily\fontsize{10.5}{12.5}\selectfont\bfseries, text=crimson]above:\texttt{forbid\_online\_executor()} (also wraps \texttt{verify})}] (guard) {};
     \end{scope}
 
-    \node[cpatbox, below=5mm of eex, text width=58mm] (cpat) {\textbf{Post-Diagnostic CPAT (0 Retrain)}\\$\text{TabuEdge}(\pi, a_{\text{ban}})$ Subword Trie\\{\fontsize{10.5}{12}\selectfont Set diverging banned token logit $=-\infty$}};
+    \node[cpatbox, below=5mm of eex, text width=61mm] (cpat) {\textbf{Post-Diagnostic CPAT (0 Retrain)}\\$\text{TabuEdge}(\pi, a_{\text{ban}})$ Subword Trie\\{\fontsize{10.2}{11.8}\selectfont Set diverging banned token logit $=-\infty$}};
 
     \node[outbox, right=9.5mm of eex, yshift=12mm, text width=35mm] (rep) {\textbf{State Repair}\\$K=1\to 2$\\{\fontsize{10.5}{12}\selectfont 15\% \texttt{coord\_null}\\calibrates \texttt{S+}}};
 
@@ -277,13 +277,13 @@
   }
   \end{center}
 
-  \vspace{3.0mm}
+  \vspace{2.4mm}
   \textbf{Stage 5 Sealed Main Method (\pcode{M3}, 1 Shared 77M Checkpoint):}
-  {\raggedright
-  \begin{enumerate}[topsep=1.8mm,itemsep=2.2mm,leftmargin=7mm]
-    \item \textbf{Indexed Action Serialization:} Formatting candidates as \pcode{1:down 2:right ...} explicitly aligns step indices with encoder self-attention.
-    \item \textbf{Indexed ST-CoT + 5 Online Consistency Gates:} Verifier emits {\psmall\pcode{0:0,2 1:-1,2! || invalid | step=1 | reason=out\_of\_bounds}}. Inside \pcode{forbid\_online\_executor()} (\pcode{pipeline.py:379--397}), parse errors (\pcode{parse\_ok=False}) halt, predicted \pcode{valid=True} early-stops, and \textbf{only parsed-\pcode{invalid}} outputs run five public-input checks (format, start coord, 1-step Manhattan dynamics, step alignment, verdict consistency; zero obstacle lookup), falling back to \pcode{state\_null} for repair if a trace gate fails.
-    \item \textbf{Multitask Joint Training + 15\% \pcode{coord\_null} Mask (210/1,400):} Backpropagates dense step-by-step trajectory supervision into shared generation/repair weights while calibrating coordinate-absent fallback.
+  {\fontsize{17.8}{22.5}\selectfont\raggedright
+  \begin{enumerate}[topsep=1.5mm,itemsep=1.8mm,leftmargin=7mm]
+    \item \textbf{Indexed Action Serialization:} Formatting candidates as \pcode{1:down 2:right ...} anchors step indices cleanly.
+    \item \textbf{Indexed ST-CoT + 5 Public-Input Consistency Checks:} Verifier emits {\psmall\pcode{0:0,2 1:-1,2! || invalid | step=1 | reason=out\_of\_bounds}}. Inside \pcode{forbid\_online\_executor()} (\pcode{pipeline.py:379--397}), unparseable verdicts keep the route and stop, predicted \pcode{valid=True} early-stops, and \textbf{only parsed-\pcode{invalid}} runs 5 checks (\pcode{parser.py:369--427}: verdict+trace parse, length \& consecutive indices, terminal marker vs.\ verdict/reason, $t=0$ matches public \pcode{start}, 4-adjacent moves matching candidate actions), falling back to \pcode{state\_null} if trace checks fail.
+    \item \textbf{Joint Multitask Training + 15\% \pcode{coord\_null} Mask (210/1,400):} Trains 1 shared 77M checkpoint on \pcode{G+V+R} while calibrating coordinate-absent repair fallback.
   \end{enumerate}\par}
 
   \vspace{4.0mm}
@@ -316,19 +316,19 @@
   \resizebox{\linewidth}{!}{%
   \begin{tabular}{@{}llccccc@{}}
     \toprule
-    \textbf{Split} & \textbf{System} & \textbf{\pcode{G} SR (Feas)} & \textbf{Ver F1 ($N$=70) / Loc ($N$=35)} & \textbf{Ctrl \pcode{S/S+} K1} & \textbf{Ctrl \pcode{E/E+} K1$\to$K2} & \textbf{E2E \pcode{E/E+} K1} \\
+    \textbf{Split} & \textbf{System} & \textbf{\pcode{G} SR (Feas)} & \textbf{Ver F1 ($N$=70) / Loc ($N$=35)} & \textbf{Ctrl \pcode{S/S+} K1 (Succ/70; Feas)} & \textbf{Ctrl \pcode{E/E+} K1$\to$K2} & \textbf{E2E \pcode{E/E+} K1} \\
     \midrule
-    \pcode{test\_id} ($m=1$) & \pcode{M0} (3 ckpts) & 5.0\% (15/60) & 0.6513 / 34.3\% & 12.9\% (9/33) & 22.9\% $\to$ 22.9\% & 5.0\% \\
-    \pcode{test\_id} ($m=1$) & \textbf{\pcode{M3} (1 ckpt)} & \gain{58.3\%} (40/60) & \gain{0.7917 / 57.1\%} & \gain{28.6\%} (20/38) & \gain{42.9\% $\to$ 45.7\%} & \gain{58.3\%} \\
+    \pcode{test\_id} ($m=1$) & \pcode{M0} (3 ckpts) & 5.0\% (15/60) & 0.6513 / 34.3\% & 12.9\% (9/70; F:33/70) & 22.9\% $\to$ 22.9\% & 5.0\% \\
+    \pcode{test\_id} ($m=1$) & \textbf{\pcode{M3} (1 ckpt)} & \gain{58.3\%} (40/60) & \gain{0.7917 / 57.1\%} & \gain{28.6\%} (20/70; F:38/70) & \gain{42.9\% $\to$ 45.7\%} & \gain{58.3\%} \\
     \midrule
-    \pcode{test\_ood} ($m=2^*$) & \pcode{M0} (3 ckpts) & 3.3\% (13/60) & 0.6445 / 25.7\% & 4.3\% (3/31) & 5.7\% $\to$ 5.7\% & 3.3\% \\
-    \pcode{test\_ood} ($m=2^*$) & \textbf{\pcode{M3} (1 ckpt)} & \gain{45.0\%} (34/60) & \gain{0.8693 / 65.7\%} & \gain{17.1\%} (12/38) & \gain{27.1\% $\to$ 40.0\%} & \gain{50.0\%} \\
+    \pcode{test\_ood} ($m=2^*$) & \pcode{M0} (3 ckpts) & 3.3\% (13/60) & 0.6445 / 25.7\% & 4.3\% (3/70; F:31/70) & 5.7\% $\to$ 5.7\% & 3.3\% \\
+    \pcode{test\_ood} ($m=2^*$) & \textbf{\pcode{M3} (1 ckpt)} & \gain{45.0\%} (34/60) & \gain{0.8693 / 65.7\%} & \gain{17.1\%} (12/70; F:38/70) & \gain{27.1\% $\to$ 40.0\%} & \gain{50.0\%} \\
     \bottomrule
   \end{tabular}}
   \end{center}
 
-  \vspace{3.2mm}
-  {\fontsize{19}{22.5}\selectfont\bfseries\color{purpleAcc}B. Stage 6.2 Post-Diagnostic Exploration (Gate 1: Grid Train; Gate 2: 0 Retrain, Seen Test Envs)\par}
+  \vspace{3.0mm}
+  {\fontsize{18.2}{21.8}\selectfont\bfseries\color{purpleAcc}B. Stage 6.2 Post-Diagnostic (Gate 1: Grid Train on \texttt{train}, \texttt{dev} Eval; Gate 2: 0 Retrain, Seen Test Envs)\par}
   \vspace{1.8mm}
 
   % Dual pgfplots Chart (Controlled Repair K=2 + E2E K=2 vs Row-First Ceiling)
@@ -399,11 +399,11 @@
   }
   \end{center}
 
-  \vspace{2.5mm}
-  {\raggedright
-  \begin{itemize}[topsep=1.2mm,itemsep=2.0mm,leftmargin=6.5mm]
-    \item \textbf{CPAT Beats Whole-Path Deduplication:} Both hit 0\% exact repeat, yet \pcode{WholePath-Ban} keeps the failing prefix on \textbf{26/33, 20/25, 25/33} routes (0 E2E rescues), whereas \pcode{CPAT} drops prefix repeat to \gain{0\%}, boosting Ctrl Repair K2 by \gain{+20.00pp [+11.11,+28.99]} on \pcode{test\_ood} ($29\to 43/70$). Paired E2E \pcode{Coords+CPAT $-$ WholePath (K2)}: \pcode{dev} $+6.67$pp $[+1.67,+13.33]$ ($+4/{-}0$, $p=0.1250$), \pcode{test\_id} $+6.67$pp $[+1.67,+13.33]$ ($+4/{-}0$, $p=0.1250$), \pcode{test\_ood} \gain{+11.67pp [+5.00,+20.00]} ($+7/{-}0$, $p=0.0156$; $+16.67$pp vs.\ \pcode{G}).
-    \item \textbf{Honest Ceiling:} Obstacle-blind \textbf{Row-First Manhattan} (\warn{36/41/39}) still exceeds both \pcode{Coords+CPAT} (31/39/37) and \pcode{Grid+CPAT} (35/37/32) --- CPAT is a local frozen-model repair accelerator, not general detour planning.
+  \vspace{2.2mm}
+  {\fontsize{17.2}{21.6}\selectfont\raggedright
+  \begin{itemize}[topsep=1.0mm,itemsep=1.6mm,leftmargin=6.5mm]
+    \item \textbf{CPAT Beats Whole-Path Deduplication:} Both hit 0\% exact repeat, yet \pcode{WholePath-Ban} keeps the failing prefix on \textbf{26/33, 20/25, 25/33} routes (OOD 30/60 = $+3$ over \pcode{G}, tied w/ Greedy), whereas \pcode{CPAT} drops prefix repeat to \gain{0\%}, boosting Ctrl Repair K2 by \gain{+20.00pp [+11.11,+28.99]} on \pcode{test\_ood} ($29\to 43/70$). Paired E2E \pcode{Coords+CPAT $-$ WholePath (K2)}: \pcode{dev} $+6.67$pp $[+1.67,+13.33]$ ($+4/{-}0$, $p=0.1250$), \pcode{test\_id} $+6.67$pp $[+1.67,+13.33]$ ($+4/{-}0$, $p=0.1250$), \pcode{test\_ood} \gain{+11.67pp [+5.00,+20.00]} ($+7/{-}0$, $p=0.0156$; $+16.67$pp vs.\ \pcode{G}; single seed \pcode{405106}, reused Stage 5 test envs, unadjusted $p$).
+    \item \textbf{Heuristic Comparison Baseline (Not a Ceiling):} Obstacle-blind \textbf{Row-First Manhattan} (\warn{36/41/39}) scores higher overall than \pcode{Coords+CPAT} (31/39/37) and \pcode{Grid+CPAT} (35/37/32), though \pcode{Coords+CPAT} still solves \textbf{2/24, 1/19, 2/21} maps where Row-First fails --- CPAT is a local repair accelerator, not general detour planning.
     \item \textbf{Innovation B (\pcode{Grid-Only} 2D ASCII --- Decisive Negative Result):} Trails \pcode{Coords-M3} on all 3 splits for \pcode{G}, Ver F1/Loc, and \pcode{Ctrl S+} (ties \pcode{test\_id Ctrl E+} K1 30/70, K2 33 vs.\ 32); detects \warn{0/19} (ID) and \warn{0/24} (OOD) fixed Stage 5 collisions (parsed cleanly as \pcode{valid=True}, \textbf{0 parse errors}; vs.\ Coords \pcode{S+} R1 0/19, 1/24). Under this 77M model and recipe, ASCII grids do not resolve collision blindness; \pcode{dev} \pcode{Grid+CPAT} lead (35 vs.\ 31; vs.\ WP $+8/{-}0\ p=0.0078$) \textbf{did not replicate} on test splits (37 vs.\ 39 ID; 32 vs.\ 37 OOD).
     \item \textbf{\pcode{S+ Soft-Tabu} (Exploratory Weak Signal):} $+2/{+}1/{+}1$ over \pcode{S+} baseline (all CIs span 0; confounded with 4-action grammar activation).
   \end{itemize}\par}
@@ -421,7 +421,7 @@
       bar width=8.5pt,
       height=6.2cm,
       width=8.8cm,
-      title={\sffamily\fontsize{12}{14}\selectfont\bfseries Formal $2\times 2$ Super-Additivity (77M)},
+      title={\sffamily\fontsize{11.5}{13.5}\selectfont\bfseries 2$\times$2 Interaction (77M, Seed 405106)},
       ylabel={\sffamily\fontsize{11}{13}\selectfont Composite Score},
       tick label style={font=\sffamily\fontsize{11}{13}\selectfont},
       ymin=0, ymax=0.80,
@@ -432,13 +432,13 @@
       ymajorgrids=true,
       grid style={dashed, gray!35},
       legend columns=2,
-      legend style={at={(0.5,-0.20)}, anchor=north, font=\sffamily\fontsize{10}{12}\selectfont, draw=none, fill=none, /tikz/every even column/.append style={column sep=6pt}},
+      legend style={at={(0.5,-0.20)}, anchor=north, font=\sffamily\fontsize{9.6}{11.5}\selectfont, draw=none, fill=none, /tikz/every even column/.append style={column sep=5pt}},
     ]
       \addplot[fill=slate!55, draw=slate] coordinates {(dev,0.3169) (tid,0.3099) (ood,0.2450)};
       \addplot[fill=amber!75, draw=amber!90!black] coordinates {(dev,0.3868) (tid,0.3799) (ood,0.3294)};
       \addplot[fill=purpleAcc!55, draw=purpleAcc] coordinates {(dev,0.3246) (tid,0.2844) (ood,0.2385)};
       \addplot[fill=teal, draw=navy] coordinates {(dev,0.6064) (tid,0.6012) (ood,0.5302)};
-      \legend{M0 (Base), M1 (+ST-CoT), M2 (+MT), \textbf{M3 (Both)}}
+      \legend{M0 (Base), M1 (+CoT+State), M2 (+MT), \textbf{M3 (Both)}}
       \node[font=\sffamily\fontsize{9.8}{11.5}\selectfont\bfseries, text=teal] at ([xshift=10pt]axis cs:dev,0.695) {$\Delta_{\text{sup}}=+0.212$};
       \node[font=\sffamily\fontsize{9.8}{11.5}\selectfont\bfseries, text=teal] at ([xshift=13pt]axis cs:tid,0.695) {$+0.247$};
       \node[font=\sffamily\fontsize{9.8}{11.5}\selectfont\bfseries, text=teal] at ([xshift=13pt]axis cs:ood,0.625) {$+0.207$};
@@ -446,18 +446,18 @@
     \end{tikzpicture}}
   \end{minipage}\hfill
   \begin{minipage}[c]{0.495\linewidth}
-    \psmall\raggedright
+    \fontsize{15.4}{19.6}\selectfont\raggedright
     \textbf{3-Baseline Selection (\pcode{dev}) \& Scaling Frontier:}
-    \begin{itemize}[topsep=1.0mm,itemsep=1.4mm,leftmargin=5.5mm]
-      \item \textbf{\pcode{Flan-T5-small} (77M):} \pcode{M0} \textbf{0.3169} (Selected) $\to$ \pcode{M3} \textbf{0.6064} (181s, 1.6 GiB) --- efficiency knee.
-      \item \pcode{BART-base} (139M): 0.3072 $\to$ \textbf{0.6547} (1.000 OOD F1). \pcode{T5-base} (248M): 0.2857 $\to$ \textbf{0.6924} (2$\times$ time, 3$\times$ VRAM).
+    \begin{itemize}[topsep=0.8mm,itemsep=1.2mm,leftmargin=5.5mm]
+      \item \textbf{\pcode{Flan-T5-small} (77M):} \pcode{M0} \textbf{0.3169} (Sel.) $\to$ \pcode{M3} \textbf{0.6064} (181.4s, 1.6 GiB).
+      \item \pcode{BART-base} (139M): 0.3072 $\to$ \textbf{0.6547} (172.8s). \pcode{Flan-T5-base} (248M): 0.2857 $\to$ \textbf{0.6924} (363.5s, 3$\times$ VRAM).
     \end{itemize}
-    \vspace{1.8mm}
-    \textbf{Targeted Causal Ablations:}
-    \begin{itemize}[topsep=1.0mm,itemsep=1.4mm,leftmargin=5.5mm]
-      \item \textbf{Action Numbering (\pcode{1:act}):} Ver F1 $0.5489\to 0.8842$, Loc \gain{+40.00pp} (22.9\%$\to$62.9\%).
-      \item \textbf{15\% \pcode{coord\_null} (\pcode{E+} vs.\ \pcode{E+\_null}):} $+1.43 / +1.43 / 0.00$pp (honest near-null; step/reason + MT dominate).
-      \item \textbf{Gate 1 \pcode{dev\_fb\_probe} ($N=70$):} \pcode{real} 35/70 vs.\ \pcode{uninformative} 31/70 (retains \pcode{invalid} verdict) vs.\ step-bound shuffled 25/70 ($\text{step}\le L+1$, 0 OOR, 51/70 \pcode{failed\_action} mismatch; \textbf{+14.29pp}).
+    \vspace{1.4mm}
+    \textbf{Targeted Ablations (Stage 5 + Gate 1):}
+    \begin{itemize}[topsep=0.8mm,itemsep=1.2mm,leftmargin=5.5mm]
+      \item \textbf{Action Numbering (2 separate Verify ckpts):} Ver F1 $0.5489\to 0.8842$, Loc \gain{+40.00pp} (22.9\%$\to$62.9\%).
+      \item \textbf{15\% \pcode{coord\_null} (marginal coord delta):} $+1.43 / +1.43 / 0.00$pp (\pcode{E+} vs.\ \pcode{E+\_null}).
+      \item \textbf{Gate 1 \pcode{dev\_fb\_probe} ($N=70$):} \pcode{real} 35 vs.\ \pcode{uninf.} 31 (\textbf{+5.71pp [-1.41,+12.90]}) vs.\ step-bound shuffled 25 (51/70 action mismatch; \textbf{+14.29pp}).
       \item \textbf{Per-Type OOD Loc:} \pcode{OOB} \gain{9/9}, \pcode{Illegal} \gain{9/9}, \pcode{GNR} 5/8, \warn{Collision 0/9} (0.0\% across 3 seeds ID!).
     \end{itemize}
   \end{minipage}
@@ -469,21 +469,21 @@
 
 % PANEL 5: Formal Theory & Falsifiable Invariants (Advanced 10 pts) — 216mm
 \begin{posterbox}[height=216mm]{purpleAcc}{5. Formal Theory \& Falsifiable Invariants}
-  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=navyLight, colframe=navy!50, boxrule=1pt, borderline west={4pt}{0pt}{navy}, arc=2.5mm, left=5mm, right=4.5mm, top=3.2mm, bottom=3.2mm, fontupper=\fontsize{17.2}{22.0}\selectfont\raggedright]
+  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=navyLight, colframe=navy!50, boxrule=1pt, borderline west={4pt}{0pt}{navy}, arc=2.5mm, left=5mm, right=4.5mm, top=2.8mm, bottom=2.8mm, fontupper=\fontsize{16.5}{21.0}\selectfont\raggedright]
     \textbf{\color{navy}Theorem 1 ($K=1\to 2$ Transition Identity \& Executor Zero-Regression):}
     \[\Delta\mathrm{SR} = \mathrm{SR}_{K=2}-\mathrm{SR}_{K=1} = \frac{N_{\text{rescued}}-N_{\text{regressed}}}{N}.\]
-    Valid early stopping in \pcode{E}/\pcode{E+} guarantees $N_{\text{regressed}}\equiv 0$ ($\Delta\mathrm{SR}\ge 0$). \textbf{Audit:} \gain{0 regressions} across all 16 Stage 5 + 42 Stage 6.2 \pcode{E+} panels. \emph{Subtle boundary:} \pcode{Feasible} is non-monotonic (\pcode{test\_ood} $54\to 49$: 7 \pcode{OOB} [6 prefix-extensions, 1 earlier-step rewrite] vs.\ 2 gained, while Valid strictly rises $35\to 37$).
+    Valid early stopping in \pcode{E}/\pcode{E+} guarantees $N_{\text{regressed}}\equiv 0$ ($\Delta\mathrm{SR}\ge 0$). \textbf{Audit:} \gain{0 regressions} across 16 Stage 5 panels (8 \pcode{E/E+} \& 8 \pcode{S/S+}) + 42 Stage 6.2 CPAT \pcode{E+} panels. \emph{Boundary:} \pcode{Feasible} is non-monotonic (\pcode{test\_ood} $54\to 49$: 7 \pcode{OOB} [6 prefix-extensions, 1 earlier-step rewrite] vs.\ 2 gained; Valid rises $35\to 37$).
   \end{tcolorbox}
-  \vspace{3.8mm}
-  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=purpleLight, colframe=purpleAcc!55, boxrule=1pt, borderline west={4pt}{0pt}{purpleAcc}, arc=2.5mm, left=5mm, right=4.5mm, top=3.2mm, bottom=3.2mm, fontupper=\fontsize{17.2}{22.0}\selectfont\raggedright]
+  \vspace{3.4mm}
+  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=purpleLight, colframe=purpleAcc!55, boxrule=1pt, borderline west={4pt}{0pt}{purpleAcc}, arc=2.5mm, left=5mm, right=4.5mm, top=2.8mm, bottom=2.8mm, fontupper=\fontsize{16.5}{21.0}\selectfont\raggedright]
     \textbf{\color{purpleAcc}Theorem 2 (CPAT Counterfactual Prefix-Automaton Guarantee):}
-    For accumulated tabu set $H=\{(\pi_j,a_j)\}_{j=1}^k$, subword-trie masking guarantees every completed route satisfies $y\notin\bigcup_{(\pi,a)\in H}\{\pi\cdot a\cdot\Sigma^*\}$ (or flags \pcode{cpat\_infeasible}), driving exact and error-prefix repetition identically to \textbf{0\%} without modifying weights. \textbf{Audit:} \gain{0 violations, 0 infeasibilities} across 889 constrained decodings.
+    For accumulated hard-ban set $H=\{(\pi_j,a_j)\}_{j=1}^k$, subword-trie masking guarantees every \textbf{completed} decoding avoids edges in $H$: $y\notin\bigcup_{(\pi,a)\in H}\{\pi\cdot a\cdot\Sigma^*\}$ (or flags \pcode{cpat\_infeasible}). \textbf{Batch Obs.:} across 991 CPAT repair calls (889 non-empty $H$), \gain{0 violations, 0 infeasibilities, 0\% R1 repeat}.
   \end{tcolorbox}
-  \vspace{3.8mm}
-  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=amberLight, colframe=amber!60, boxrule=1pt, borderline west={4pt}{0pt}{amber}, arc=2.5mm, left=5mm, right=4.5mm, top=3.2mm, bottom=3.2mm, fontupper=\fontsize{17.2}{22.0}\selectfont\raggedright]
+  \vspace{3.4mm}
+  \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=amberLight, colframe=amber!60, boxrule=1pt, borderline west={4pt}{0pt}{amber}, arc=2.5mm, left=5mm, right=4.5mm, top=2.8mm, bottom=2.8mm, fontupper=\fontsize{16.5}{21.0}\selectfont\raggedright]
     \textbf{\color{amber!90!black}Theorem 3 (Self-Verification Bottleneck Bound for \texttt{S+}):}
     \[\Delta\mathrm{SR}_{S+} \le P(\text{fail})\,\mathrm{Recall}_{\text{ver}}(\text{fail})\,P(\text{fix}\mid\text{fb}) - P(\text{valid})\,\mathrm{FPR}_{\text{ver}}(\text{valid})\,P(\text{break}).\]
-    Because 70\%--76\% of Stage 5 \pcode{G} failures are collisions (recall 0\%--9\%), Stage 5 \pcode{M3 S+} Round-1 triggers repair on only \textbf{6/60 (\pcode{dev}), 1/60 (\pcode{test\_id}), 3/60 (\pcode{test\_ood})}, upper-bounding net gain at those trigger rates (\pcode{S+} vs.\ \pcode{G} = $+0.00$pp on all 3 splits).
+    Because 70\%--76\% of Stage 5 \pcode{G} failures are collisions (recall 0\%--9\%), the sample-level net-gain upper bound is the initial-fail repair-trigger count: \textbf{6/60 (\pcode{dev}), 1/60 (\pcode{test\_id}), 3/60 (\pcode{test\_ood})} (observed net gain $=0/60$ on all 3 splits).
   \end{tcolorbox}
 \end{posterbox}
 
@@ -491,25 +491,26 @@
 
 % PANEL 6: Verified Full-Chain Visual Case Studies (Advanced 10 pts) — 426mm
 \begin{posterbox}[height=426mm]{emerald}{6. Verified Full-Chain Visual Case Studies (Lexicographic, CPU Re-Executed)}
-  % Shared visual legend
+  % Shared visual legend (BFS Reference visually distinct from Model Rescue!)
   \begin{center}
-  {\psmall
-    \tikz[baseline=-0.5ex]{\fill[teal!22, draw=teal, thick] (0,0) rectangle (6mm,6mm); \node[font=\sffamily\bfseries\fontsize{12}{13}\selectfont, text=teal] at (3mm,3mm) {S};} Start \quad
-    \tikz[baseline=-0.5ex]{\fill[emerald!24, draw=emerald, thick] (0,0) rectangle (6mm,6mm); \node[font=\sffamily\bfseries\fontsize{12}{13}\selectfont, text=emerald] at (3mm,3mm) {G};} Goal \quad
-    \tikz[baseline=-0.5ex]{\fill[obsCell] (0,0) rectangle (6mm,6mm);} Obstacle \quad
-    \tikz[baseline=-0.5ex]{\draw[crimson, line width=2.2pt, dashed, -{Stealth[length=3mm]}] (0,2mm)--(11mm,2mm);} Fail (\textcolor{crimson}{\textbf{$\times$}}) \quad
-    \tikz[baseline=-0.5ex]{\draw[amber, line width=2.2pt, -{Stealth[length=3mm]}] (0,2mm)--(11mm,2mm);} K=1 Partial \quad
-    \tikz[baseline=-0.5ex]{\draw[emerald, line width=2.6pt, -{Stealth[length=3mm]}] (0,2mm)--(11mm,2mm);} Optimal Rescue
+  {\fontsize{14.8}{18.5}\selectfont
+    \tikz[baseline=-0.5ex]{\fill[teal!22, draw=teal, thick] (0,0) rectangle (5.2mm,5.2mm); \node[font=\sffamily\bfseries\fontsize{11}{12}\selectfont, text=teal] at (2.6mm,2.6mm) {S};} Start \enspace
+    \tikz[baseline=-0.5ex]{\fill[emerald!24, draw=emerald, thick] (0,0) rectangle (5.2mm,5.2mm); \node[font=\sffamily\bfseries\fontsize{11}{12}\selectfont, text=emerald] at (2.6mm,2.6mm) {G};} Goal \enspace
+    \tikz[baseline=-0.5ex]{\fill[obsCell] (0,0) rectangle (5.2mm,5.2mm);} Obs.\ \enspace
+    \tikz[baseline=-0.5ex]{\draw[crimson, line width=2.0pt, dashed, -{Stealth[length=2.8mm]}] (0,1.8mm)--(9.5mm,1.8mm);} Fail (\textcolor{crimson}{\textbf{$\times$}}) \enspace
+    \tikz[baseline=-0.5ex]{\draw[amber, line width=2.0pt, -{Stealth[length=2.8mm]}] (0,1.8mm)--(9.5mm,1.8mm);} K=1 Partial \enspace
+    \tikz[baseline=-0.5ex]{\draw[navy, line width=2.2pt, dash dot, -{Stealth[length=2.8mm]}] (0,1.8mm)--(9.5mm,1.8mm);} BFS Ref.\ (Case 1) \enspace
+    \tikz[baseline=-0.5ex]{\draw[emerald, line width=2.4pt, -{Stealth[length=2.8mm]}] (0,1.8mm)--(9.5mm,1.8mm);} Model Rescue (Cases 3,7,8)
   \par}
   \end{center}
-  \vspace{2.8mm}
+  \vspace{2.6mm}
 
   % Row 1: Case 1 + Case 3
   \begin{minipage}[t]{0.486\linewidth}\vspace{0pt}
-    \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=gridBg, colframe=borderGray, boxrule=1pt, arc=2.5mm, left=4mm, right=4mm, top=3.5mm, bottom=3.5mm, height=180mm, fontupper=\fontsize{15.5}{20}\selectfont\raggedright]
-      {\fontsize{17.5}{21}\selectfont\bfseries\color{crimson}Case 1: Collision Blindness (Both Formats)\par}
+    \begin{tcolorbox}[enhanced, before skip=0pt, after skip=0pt, colback=gridBg, colframe=borderGray, boxrule=1pt, arc=2.5mm, left=4mm, right=4mm, top=3.5mm, bottom=3.5mm, height=180mm, fontupper=\fontsize{15.2}{19.6}\selectfont\raggedright]
+      {\fontsize{17.5}{21}\selectfont\bfseries\color{crimson}Case 1: Collision Blindness (Unrescued)\par}
       {\ptiny\color{slate}\pcode{p6v22\_test\_id\_generate\_00001} $\cdot$ $L^*=4$\par}
-      \vspace{2.5mm}
+      \vspace{2.2mm}
       \begin{center}
       \begin{tikzpicture}[scale=1.38]
         \fill[white] (0,0) rectangle (6,6);
@@ -518,14 +519,15 @@
         \gcell{2}{1}{emerald!24}\gtxt{2}{1}{G}{emerald}
         \draw[step=1, gray!45, thin] (0,0) grid (6,6);
         \draw[navy, line width=1.4pt] (0,0) rectangle (6,6);
-        \draw[crimson, line width=2.8pt, dashed, -{Stealth[length=3.6mm]}] (4.5,4.28) -- (4.5,3.55);
-        \draw[crimson, line width=1.9pt, dotted] (4.5,3.5) -- (1.5,3.5);
-        \node[text=crimson, font=\bfseries\fontsize{22}{23}\selectfont] at (4.5,3.5) {$\times$};
-        \draw[emerald!85!black, line width=2.6pt, -{Stealth[length=3.4mm]}] (4.24,4.55) -- (3.5,4.55) -- (3.5,3.55) -- (1.76,3.55);
+        \draw[crimson, line width=2.8pt, dashed, -{Stealth[length=3.6mm]}] (4.5,4.28) -- (4.5,3.38);
+        \draw[crimson, line width=1.9pt, dotted] (4.5,3.38) -- (1.5,3.38);
+        \node[text=crimson, font=\bfseries\fontsize{22}{23}\selectfont] at (4.5,3.38) {$\times$};
+        % BFS Reference shortest path (distinct navy dash-dot — NOT a model rescue!)
+        \draw[navy, line width=2.4pt, dash dot, -{Stealth[length=3.4mm]}] (4.24,4.62) -- (3.5,4.62) -- (3.5,3.74) -- (1.76,3.74);
       \end{tikzpicture}
       \end{center}
-      \vspace{2.2mm}
-      {\fontsize{15.5}{20}\selectfont\raggedright Candidate \pcode{D L L L} crashes \pcode{[2,4]}\# at step 1. \textbf{Coords S+} \& \textbf{Grid-Only} both emit \pcode{0:1,4 1:2,4 ... 4:2,1=G || valid} (0 parse errors) $\to$ early-stop false-accept!\par}
+      \vspace{2.0mm}
+      {\fontsize{15.2}{19.5}\selectfont\raggedright Candidate \pcode{D L L L} crashes \pcode{[2,4]}\# at step 1. \textbf{Coords S+} \& \textbf{Grid-Only} both emit \pcode{... 4:2,1=G || valid} $\to$ false-accept early-stop! Blue dash-dot = BFS ref.\ (\pcode{L D L L}, not generated).\par}
     \end{tcolorbox}
   \end{minipage}\hfill
   \begin{minipage}[t]{0.486\linewidth}\vspace{0pt}
@@ -634,8 +636,8 @@
   = \textbf{1.4324 GPU-h} (5 primary ledgers: Stage 5 \pcode{0.4173h} incl.\ 4 Option A pilot training segments, Stage 6.1 \pcode{0.7267h}, Gate 1 \pcode{0.1159h}, Gate 2 \pcode{0.1725h} 0 retrain) $+$ \textbf{0.0928 GPU-h} (Stage 5 Phase A/B gate \pcode{dev} infer 2,023+2,981 calls \& 4 Pilot decodes 120 calls).\par}
 \end{minipage}\hfill
 \begin{minipage}[c]{0.318\textwidth}
-  {\ptiny\color{slate}
-  \textbf{\color{navy}Software \& Audit:} \pcode{src/p6\_core/} 100\% stdlib $\cdot$ \pcode{forbid\_online\_executor()} wraps \pcode{verify} (\pcode{pipeline.py:248}), \pcode{S/S+}, \pcode{cross\_verifier} $\cdot$ \textbf{57/57 pytest}.\par
+  {\ptiny\color{slate}\raggedright
+  \textbf{\color{navy}Software \& Audit:} \pcode{src/p6\_core/} 100\% stdlib $\cdot$ \pcode{forbid\_online\_executor()} wraps \pcode{verify}, \pcode{S/S+}, \pcode{cross\_verifier} $\cdot$ Seed \pcode{405106} (\pcode{405107/405108}) $\cdot$ \textbf{57/57 pytest}.\par
   \vspace{1.2mm}
   \textbf{\color{navy}Key Refs:} Aghzal+24 (PPNL); Wei+22 (CoT); Yao+23 (ReAct); Madaan+23; Huang+24; Lu+21 (NeuroLogic); Chung+24 (Flan-T5).\par}
 \end{minipage}
