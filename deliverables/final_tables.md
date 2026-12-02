@@ -101,7 +101,7 @@
 | `test_ood` | `arm4_splus_baseline` | 27/60 (45.0%) | 34/60 | **27/60 (45.0%)** | 34/60 | +0.00pp [+0.00, +0.00] | +0.00pp [+0.00, +0.00] | `0→0` | 32/33 (97.0%) / 33/33 | 0 / 0 | 15.02s / 2039 | 18.02s / 2405 |
 | `test_ood` | `arm5_splus_soft_tabu` | 28/60 (46.7%) | 36/60 | **28/60 (46.7%)** | 36/60 | +1.67pp [+0.00, +5.00] | +1.67pp [+0.00, +5.00] | `0→0` | 30/33 (90.9%) / 31/33 | 0 / 0 | 14.55s / 1980 | 17.55s / 2346 |
 
-#### Key Paired Contrasts & Controlled Repair CPAT (Coords-M3, N=70)
+#### Key Paired Contrasts & Controlled Repair CPAT (Coords-M3; E2E N=60, Controlled Repair N=70)
 
 - **`dev`**: E2E `CPAT − WholePath (K2)` = +6.67pp [+1.67, +13.33] (`+4/−0`, exact sign `p=0.1250`); Ctrl `CPAT − WholePath (K2)` = +17.14pp [+8.96, +26.76] | E2E `SoftTabu − Base S+ (K1)` = +3.33pp [+0.00, +8.33] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 35/46→37/48, `WholePath` 35/44→37/41, **`CPAT` 42/54→49/57** (`CPAT − Greedy K1`: +10.00pp [+2.94, +19.44], `K2`: +17.14pp [+8.96, +26.76])
 - **`test_id`**: E2E `CPAT − WholePath (K2)` = +6.67pp [+1.67, +13.33] (`+4/−0`, exact sign `p=0.1250`); Ctrl `CPAT − WholePath (K2)` = +20.00pp [+10.77, +29.17] | E2E `SoftTabu − Base S+ (K1)` = +1.67pp [+0.00, +5.00] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 30/42→32/42, `WholePath` 30/40→32/34, **`CPAT` 39/53→46/56** (`CPAT − Greedy K1`: +12.86pp [+5.71, +21.54], `K2`: +20.00pp [+10.77, +29.17])
@@ -136,16 +136,16 @@
 | `test_ood` | `arm4_splus_baseline` | 26/60 (43.3%) | 36/60 | **26/60 (43.3%)** | 36/60 | +1.67pp [+0.00, +5.00] | +1.67pp [+0.00, +5.00] | `0→0` | 33/35 (94.3%) / 33/35 | 0 / 0 | 14.20s / 1932 | 17.25s / 2295 |
 | `test_ood` | `arm5_splus_soft_tabu` | 26/60 (43.3%) | 36/60 | **26/60 (43.3%)** | 36/60 | +1.67pp [+0.00, +5.00] | +1.67pp [+0.00, +5.00] | `0→0` | 33/35 (94.3%) / 33/35 | 0 / 0 | 14.24s / 1932 | 17.29s / 2295 |
 
-#### Key Paired Contrasts & Controlled Repair CPAT (Grid-Only M3, N=70)
+#### Key Paired Contrasts & Controlled Repair CPAT (Grid-Only M3; E2E N=60, Controlled Repair N=70)
 
-- **`dev`**: E2E `CPAT − WholePath (K2)` = +13.33pp [+5.00, +21.67] | E2E `SoftTabu − Base S+ (K1)` = +1.67pp [+0.00, +5.00] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 32/45→34/47, `WholePath` 33/42→36/41, **`CPAT` 40/54→49/57** (`CPAT − Greedy K1`: +11.43pp [+4.23, +19.44], `K2`: +21.43pp [+12.68, +30.49])
-- **`test_id`**: E2E `CPAT − WholePath (K2)` = +11.67pp [+5.00, +20.00] | E2E `SoftTabu − Base S+ (K1)` = +3.33pp [+0.00, +8.33] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 30/44→33/43, `WholePath` 32/42→35/36, **`CPAT` 43/56→51/58** (`CPAT − Greedy K1`: +18.57pp [+9.46, +28.36], `K2`: +25.71pp [+14.75, +35.94])
-- **`test_ood`**: E2E `CPAT − WholePath (K2)` = +6.67pp [+1.67, +13.33] | E2E `SoftTabu − Base S+ (K1)` = +0.00pp [+0.00, +0.00] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 16/40→19/37, `WholePath` 16/39→22/32, **`CPAT` 17/50→32/52** (`CPAT − Greedy K1`: +1.43pp [+0.00, +4.55], `K2`: +18.57pp [+9.09, +28.57])
+- **`dev`**: E2E `CPAT − WholePath (K2)` = +13.33pp [+5.00, +21.67] (`+8/−0`, exact sign `p=0.0078`); Ctrl `CPAT − WholePath (K2)` = +18.57pp [+9.86, +28.12] | E2E `SoftTabu − Base S+ (K1)` = +1.67pp [+0.00, +5.00] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 32/45→34/47, `WholePath` 33/42→36/41, **`CPAT` 40/54→49/57** (`CPAT − Greedy K1`: +11.43pp [+4.23, +19.44], `K2`: +21.43pp [+12.68, +30.49])
+- **`test_id`**: E2E `CPAT − WholePath (K2)` = +11.67pp [+5.00, +20.00] (`+7/−0`, exact sign `p=0.0156`); Ctrl `CPAT − WholePath (K2)` = +22.86pp [+12.33, +33.33] | E2E `SoftTabu − Base S+ (K1)` = +3.33pp [+0.00, +8.33] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 30/44→33/43, `WholePath` 32/42→35/36, **`CPAT` 43/56→51/58** (`CPAT − Greedy K1`: +18.57pp [+9.46, +28.36], `K2`: +25.71pp [+14.75, +35.94])
+- **`test_ood`**: E2E `CPAT − WholePath (K2)` = +6.67pp [+1.67, +13.33] (`+4/−0`, exact sign `p=0.1250`); Ctrl `CPAT − WholePath (K2)` = +14.29pp [+5.56, +23.88] | E2E `SoftTabu − Base S+ (K1)` = +0.00pp [+0.00, +0.00] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 16/40→19/37, `WholePath` 16/39→22/32, **`CPAT` 17/50→32/52** (`CPAT − Greedy K1`: +1.43pp [+0.00, +4.55], `K2`: +18.57pp [+9.09, +28.57])
 - **Dev Combination Lead Did Not Replicate on Held-Out Test Splits (`Grid+CPAT − Coords+CPAT` K2)**: `dev`=+6.67pp [-6.67, +18.33]; `test_id`=-3.33pp [-13.33, +5.00]; `test_ood`=-8.33pp [-18.33, +1.67] (all 95% CIs span 0).
 
 ## Table 6B. Stage 6.2 Post-Diagnostic Innovation B — `Grid-Only` 2D Spatial-Grid Serialization (Mechanistic Negative Result)
 
-| Split | System | `G` Succ / Feas (N=60) | Verify F1 / Loc (N=35) | `Col Loc` / `Col Det` (N=9) | Valid False-Rej (N=35) | Ctrl `E+` K1→K2 (Succ/Feas) | Ctrl `S+` K1 (Succ/Feas) |
+| Split | System | `G` Succ / Feas (N=60) | Verify F1 (N=70) / Loc (N=35) | `Col Loc` / `Col Det` (N=9) | Valid False-Rej (N=35) | Ctrl `E+` K1→K2 (Succ/Feas) | Ctrl `S+` K1 (Succ/Feas) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `dev` | `Coords-M3 (Stage 5)` | 27/34 (45.0%) | 0.8693 / 21/35 | **1/9** / 6/9 | 0/35 (0.0%) | 35/46→37/48 | 28/47 |
 | `dev` | `Grid-Only M3` | 26/33 (43.3%) | 0.8389 / 20/35 | **0/9** / 4/9 | 0/35 (0.0%) | 32/45→34/47 | 23/43 |
@@ -180,6 +180,6 @@
 > **精确记账、上游核验与代码守卫口径 (Verified Full Formal Audit)**:
 > 1. **主账本小计 vs 全正式轨可核算总计**：上方 5 份主账本小计为 `33,150` 训练步、`29,829` 推理调用、`5156.51s / 1.4324 GPU-h`（占 20h 额度 `7.16%`）。因 Stage 5 人工分阶段闸门（`--stop-after phase_a / phase_b / all`）虽复用已训权重（训练步仅计一次）但在 Phase A 与 Phase B 实际执行了 `2,023` 次（`97.40s`）与 `2,981` 次（`221.91s`）`dev` GPU 推理，且 4 个 Option A Pilot 另执行了 `120` 次（`4×30`，`14.62s`）解码基准测试（`decode_pilot`），将上述实际 GPU 推理全部纳入后，**全正式轨可核算合计为 `33,150` 训练步、`34,953` 次推理、`5490.44s / 1.5251 GPU-h`（占 20h 额度 `7.63%`）**。4 个 Option A Pilot 的 `160` 个训练步（`21.22s`）均无缝续训并已完整计入 `stage5_main`（0 浪费梯度步）。
 > 2. **训练步数与推理调用严格分列**：Stage 6.2 Gate 2 的 Standalone 原始汇总 `11,980` 实为 `3,000` 历史 Grid-Only 训练步（`cache_hit=True` 回放，因 manifest 秒数保留三位小数较 Gate 1 原始计时多 `0.338 ms`）+ `8,980` 推理调用（其中 `6,460` 实际增量 + `2,520` 共享 `G` 缓存回放：`2,160` 来自 36 组 CPAT 臂×60 样本 + `360` 来自 `grid_only` 常规评估 `S+/E+` 共享 `G`）。Gate 2 实际推理显存峰值未逐调用记录（故 Actual VRAM 栏记 `—`，未对 Gate 2 推理显存增量作无实测宣称）。
-> 3. **Gate 2 执行器明细**：在线 `5,704` 次、已记账离线 `6,760` 次 = `eval_final` `4480` + `eval_r1` `900` + `eval_in`（`pipeline.py:801` 案例输入路线回放：受控修复 `630` + E2E `360`）`990` + `eval`（重生成评估）`210` + `eval_g`（`G` 评估）`180`；后处理评分/曼哈顿绕障/自助法内的纯 CPU 复算不另记账，账面 CPU `wall_ms=0.0` 表示未计时。
+> 3. **Gate 2 执行器明细**：在线 `5,704` 次、已记账离线 `6,760` 次 = `eval_final` `4480` + `eval_r1` `900` + `eval_in`（受控修复 `pipeline.py:597` 计 `630` + E2E `pipeline.py:801` 计 `360`）`990` + `eval`（重生成评估）`210` + `eval_g`（`G` 评估）`180`；后处理评分/曼哈顿绕障/自助法内的纯 CPU 复算不另记账，账面 CPU `wall_ms=0.0` 表示未计时。
 > 4. **执行器代码守卫准确边界**：独立 `verify` 入口（`src/p6_models/pipeline.py:248`）、全部 `S` / `S+` 验证与自反馈/修复分支（`pipeline.py:345,431`、`run_stage6_innovations.py:537,637,650`）以及固定候选 `cross_verifier`（`run_stage6_innovations.py:1492`）均显式运行在 `forbid_online_executor()` 守卫内；仅常规 `G` 生成调用（`pipeline.py:668`）未包裹该上下文管理器（`HFModelRunner` 无执行器依赖，且全量账本实测 `executor_calls_online == 0`，其后 `:723` 的 `execute()` 为离线评估 `online=False`）。
 > 5. **正式数据集上游 Layer 2 执行器核验（`data_manifest.json`）**：共核验 `6,912` 个唯一 `(task, route)` 对（`7,820` 次出现），其中 **`6,305` 个规范 4 动作 `(task, route)` 对与上游 `executor-point-sg.py` 的 `is_goal` 返回码 0 失配（100% 一致）**；**`607` 个含非规范动作（如 `jump`）的对中有 `370` 个返回码存在预期分歧**（上游宽松解析跳过未知词元，本项目严格执行器将其判为 `illegal_action` 并给出首错步与原因）。

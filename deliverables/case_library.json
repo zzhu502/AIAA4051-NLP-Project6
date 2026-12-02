@@ -119,7 +119,7 @@
         ]
       ]
     },
-    "takeaway": "Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and confidently output `valid` (0 parse errors), showing that under this 77M encoder-decoder, frozen training recipe, and 2D ASCII serialization, rewriting obstacle format does not resolve collision blindness."
+    "takeaway": "Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and parse cleanly as `valid=True` (0 parse errors), showing that under this 77M encoder-decoder, frozen training recipe, and 2D ASCII serialization, rewriting obstacle format does not resolve collision blindness."
   },
   {
     "split": "test_ood",

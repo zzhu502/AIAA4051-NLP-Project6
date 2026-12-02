@@ -19292,6 +19292,91 @@
         "n_clusters": 40,
         "n_samples": 70
       },
+      "grid_e2e_k2_cpat_vs_wholepath_discordant": {
+        "n_a_only": 8,
+        "n_b_only": 0,
+        "exact_sign_p": 0.007812,
+        "a_only_ids": [
+          "p6v22_dev_generate_00002",
+          "p6v22_dev_generate_00003",
+          "p6v22_dev_generate_00019",
+          "p6v22_dev_generate_00025",
+          "p6v22_dev_generate_00027",
+          "p6v22_dev_generate_00039",
+          "p6v22_dev_generate_00047",
+          "p6v22_dev_generate_00057"
+        ],
+        "b_only_ids": []
+      },
+      "grid_e2e_k2_cpat_vs_greedy_discordant": {
+        "n_a_only": 8,
+        "n_b_only": 0,
+        "exact_sign_p": 0.007812,
+        "a_only_ids": [
+          "p6v22_dev_generate_00002",
+          "p6v22_dev_generate_00003",
+          "p6v22_dev_generate_00019",
+          "p6v22_dev_generate_00025",
+          "p6v22_dev_generate_00027",
+          "p6v22_dev_generate_00039",
+          "p6v22_dev_generate_00047",
+          "p6v22_dev_generate_00057"
+        ],
+        "b_only_ids": []
+      },
+      "grid_ctrl_k2_cpat_vs_wholepath_discordant": {
+        "n_a_only": 13,
+        "n_b_only": 0,
+        "exact_sign_p": 0.000244,
+        "a_only_ids": [
+          "p6v22_dev_repair_00003",
+          "p6v22_dev_repair_00005",
+          "p6v22_dev_repair_00008",
+          "p6v22_dev_repair_00011",
+          "p6v22_dev_repair_00012",
+          "p6v22_dev_repair_00015",
+          "p6v22_dev_repair_00017",
+          "p6v22_dev_repair_00024",
+          "p6v22_dev_repair_00026",
+          "p6v22_dev_repair_00030",
+          "p6v22_dev_repair_00031",
+          "p6v22_dev_repair_00060",
+          "p6v22_dev_repair_00064"
+        ],
+        "b_only_ids": []
+      },
+      "grid_ctrl_k2_cpat_vs_greedy_discordant": {
+        "n_a_only": 15,
+        "n_b_only": 0,
+        "exact_sign_p": 6.1e-05,
+        "a_only_ids": [
+          "p6v22_dev_repair_00003",
+          "p6v22_dev_repair_00005",
+          "p6v22_dev_repair_00008",
+          "p6v22_dev_repair_00011",
+          "p6v22_dev_repair_00012",
+          "p6v22_dev_repair_00015",
+          "p6v22_dev_repair_00017",
+          "p6v22_dev_repair_00024",
+          "p6v22_dev_repair_00026",
+          "p6v22_dev_repair_00030",
+          "p6v22_dev_repair_00031",
+          "p6v22_dev_repair_00055",
+          "p6v22_dev_repair_00057",
+          "p6v22_dev_repair_00060",
+          "p6v22_dev_repair_00064"
+        ],
+        "b_only_ids": []
+      },
+      "grid_ctrl_k2_cpat_vs_wholepath_ci": {
+        "point_diff": 0.18571428571428572,
+        "ci_low": 0.09859154929577464,
+        "ci_high": 0.28125,
+        "alpha": 0.05,
+        "n_resamples": 2000,
+        "n_clusters": 40,
+        "n_samples": 70
+      },
       "grid_cpat_vs_coords_cpat_k2_ci": {
         "point_diff": 0.06666666666666667,
         "ci_low": -0.06666666666666667,
@@ -19394,6 +19479,95 @@
         "point_diff": 0.2,
         "ci_low": 0.1076923076923077,
         "ci_high": 0.2916666666666667,
+        "alpha": 0.05,
+        "n_resamples": 2000,
+        "n_clusters": 40,
+        "n_samples": 70
+      },
+      "grid_e2e_k2_cpat_vs_wholepath_discordant": {
+        "n_a_only": 7,
+        "n_b_only": 0,
+        "exact_sign_p": 0.015625,
+        "a_only_ids": [
+          "p6v22_test_id_generate_00002",
+          "p6v22_test_id_generate_00012",
+          "p6v22_test_id_generate_00021",
+          "p6v22_test_id_generate_00029",
+          "p6v22_test_id_generate_00039",
+          "p6v22_test_id_generate_00047",
+          "p6v22_test_id_generate_00057"
+        ],
+        "b_only_ids": []
+      },
+      "grid_e2e_k2_cpat_vs_greedy_discordant": {
+        "n_a_only": 7,
+        "n_b_only": 0,
+        "exact_sign_p": 0.015625,
+        "a_only_ids": [
+          "p6v22_test_id_generate_00002",
+          "p6v22_test_id_generate_00012",
+          "p6v22_test_id_generate_00021",
+          "p6v22_test_id_generate_00029",
+          "p6v22_test_id_generate_00039",
+          "p6v22_test_id_generate_00047",
+          "p6v22_test_id_generate_00057"
+        ],
+        "b_only_ids": []
+      },
+      "grid_ctrl_k2_cpat_vs_wholepath_discordant": {
+        "n_a_only": 16,
+        "n_b_only": 0,
+        "exact_sign_p": 3.1e-05,
+        "a_only_ids": [
+          "p6v22_test_id_repair_00002",
+          "p6v22_test_id_repair_00004",
+          "p6v22_test_id_repair_00005",
+          "p6v22_test_id_repair_00007",
+          "p6v22_test_id_repair_00011",
+          "p6v22_test_id_repair_00012",
+          "p6v22_test_id_repair_00014",
+          "p6v22_test_id_repair_00015",
+          "p6v22_test_id_repair_00017",
+          "p6v22_test_id_repair_00028",
+          "p6v22_test_id_repair_00030",
+          "p6v22_test_id_repair_00032",
+          "p6v22_test_id_repair_00036",
+          "p6v22_test_id_repair_00047",
+          "p6v22_test_id_repair_00050",
+          "p6v22_test_id_repair_00064"
+        ],
+        "b_only_ids": []
+      },
+      "grid_ctrl_k2_cpat_vs_greedy_discordant": {
+        "n_a_only": 18,
+        "n_b_only": 0,
+        "exact_sign_p": 8e-06,
+        "a_only_ids": [
+          "p6v22_test_id_repair_00002",
+          "p6v22_test_id_repair_00004",
+          "p6v22_test_id_repair_00005",
+          "p6v22_test_id_repair_00007",
+          "p6v22_test_id_repair_00011",
+          "p6v22_test_id_repair_00012",
+          "p6v22_test_id_repair_00014",
+          "p6v22_test_id_repair_00015",
+          "p6v22_test_id_repair_00017",
+          "p6v22_test_id_repair_00028",
+          "p6v22_test_id_repair_00030",
+          "p6v22_test_id_repair_00032",
+          "p6v22_test_id_repair_00036",
+          "p6v22_test_id_repair_00047",
+          "p6v22_test_id_repair_00050",
+          "p6v22_test_id_repair_00059",
+          "p6v22_test_id_repair_00064",
+          "p6v22_test_id_repair_00067"
+        ],
+        "b_only_ids": []
+      },
+      "grid_ctrl_k2_cpat_vs_wholepath_ci": {
+        "point_diff": 0.22857142857142856,
+        "ci_low": 0.1232876712328767,
+        "ci_high": 0.3333333333333333,
         "alpha": 0.05,
         "n_resamples": 2000,
         "n_clusters": 40,
@@ -19504,6 +19678,85 @@
         "point_diff": 0.2,
         "ci_low": 0.1111111111111111,
         "ci_high": 0.2898550724637681,
+        "alpha": 0.05,
+        "n_resamples": 2000,
+        "n_clusters": 42,
+        "n_samples": 70
+      },
+      "grid_e2e_k2_cpat_vs_wholepath_discordant": {
+        "n_a_only": 4,
+        "n_b_only": 0,
+        "exact_sign_p": 0.125,
+        "a_only_ids": [
+          "p6v22_test_ood_generate_00023",
+          "p6v22_test_ood_generate_00028",
+          "p6v22_test_ood_generate_00036",
+          "p6v22_test_ood_generate_00046"
+        ],
+        "b_only_ids": []
+      },
+      "grid_e2e_k2_cpat_vs_greedy_discordant": {
+        "n_a_only": 5,
+        "n_b_only": 0,
+        "exact_sign_p": 0.0625,
+        "a_only_ids": [
+          "p6v22_test_ood_generate_00007",
+          "p6v22_test_ood_generate_00023",
+          "p6v22_test_ood_generate_00028",
+          "p6v22_test_ood_generate_00036",
+          "p6v22_test_ood_generate_00046"
+        ],
+        "b_only_ids": []
+      },
+      "grid_ctrl_k2_cpat_vs_wholepath_discordant": {
+        "n_a_only": 11,
+        "n_b_only": 1,
+        "exact_sign_p": 0.006348,
+        "a_only_ids": [
+          "p6v22_test_ood_repair_00005",
+          "p6v22_test_ood_repair_00013",
+          "p6v22_test_ood_repair_00014",
+          "p6v22_test_ood_repair_00015",
+          "p6v22_test_ood_repair_00017",
+          "p6v22_test_ood_repair_00026",
+          "p6v22_test_ood_repair_00029",
+          "p6v22_test_ood_repair_00030",
+          "p6v22_test_ood_repair_00035",
+          "p6v22_test_ood_repair_00038",
+          "p6v22_test_ood_repair_00065"
+        ],
+        "b_only_ids": [
+          "p6v22_test_ood_repair_00024"
+        ]
+      },
+      "grid_ctrl_k2_cpat_vs_greedy_discordant": {
+        "n_a_only": 14,
+        "n_b_only": 1,
+        "exact_sign_p": 0.000977,
+        "a_only_ids": [
+          "p6v22_test_ood_repair_00005",
+          "p6v22_test_ood_repair_00013",
+          "p6v22_test_ood_repair_00014",
+          "p6v22_test_ood_repair_00015",
+          "p6v22_test_ood_repair_00017",
+          "p6v22_test_ood_repair_00022",
+          "p6v22_test_ood_repair_00026",
+          "p6v22_test_ood_repair_00029",
+          "p6v22_test_ood_repair_00030",
+          "p6v22_test_ood_repair_00035",
+          "p6v22_test_ood_repair_00038",
+          "p6v22_test_ood_repair_00061",
+          "p6v22_test_ood_repair_00065",
+          "p6v22_test_ood_repair_00069"
+        ],
+        "b_only_ids": [
+          "p6v22_test_ood_repair_00024"
+        ]
+      },
+      "grid_ctrl_k2_cpat_vs_wholepath_ci": {
+        "point_diff": 0.14285714285714285,
+        "ci_low": 0.05555555555555555,
+        "ci_high": 0.23880597014925373,
         "alpha": 0.05,
         "n_resamples": 2000,
         "n_clusters": 42,
@@ -20050,30 +20303,41 @@
     },
     "stage5_pilots_decode": {
       "source_path": "artifacts/formal/pilots",
+      "n_pilots": 4,
+      "resumed_train_steps_in_stage5_main": 160,
+      "resumed_train_wall_seconds_in_stage5_main": 21.224,
       "per_pilot": {
         "bart_base_pt_generate": {
           "infer_calls": 30,
           "wall_ms": 1405.05,
           "wall_seconds": 1.405,
-          "output_tokens_est_exact": 402
+          "output_tokens_est_exact": 402,
+          "resumed_train_steps": 40,
+          "resumed_train_wall_seconds": 4.465
         },
         "flan_t5_base_pt_generate": {
           "infer_calls": 30,
           "wall_ms": 1888.57,
           "wall_seconds": 1.889,
-          "output_tokens_est_exact": 147
+          "output_tokens_est_exact": 147,
+          "resumed_train_steps": 40,
+          "resumed_train_wall_seconds": 8.049
         },
         "flan_t5_small_pt_generate": {
           "infer_calls": 30,
           "wall_ms": 1848.46,
           "wall_seconds": 1.848,
-          "output_tokens_est_exact": 214
+          "output_tokens_est_exact": 214,
+          "resumed_train_steps": 40,
+          "resumed_train_wall_seconds": 4.303
         },
         "primary_M3": {
           "infer_calls": 30,
           "wall_ms": 9480.23,
           "wall_seconds": 9.48,
-          "output_tokens_est_exact": 1325
+          "output_tokens_est_exact": 1325,
+          "resumed_train_steps": 40,
+          "resumed_train_wall_seconds": 4.407
         }
       },
       "by_bucket": {

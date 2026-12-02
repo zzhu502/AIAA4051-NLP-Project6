@@ -44,6 +44,12 @@ from p6_models.dataset_io import SplitBundle, load_split_bundle
 from p6_models.reporting import paired_route_bootstrap_from_scores
 
 REASONS: Tuple[str, ...] = ("collision", "out_of_bounds", "illegal_action", "goal_not_reached")
+EXPECTED_FORMAL_PILOTS: Tuple[str, ...] = (
+    "bart_base_pt_generate",
+    "flan_t5_base_pt_generate",
+    "flan_t5_small_pt_generate",
+    "primary_M3",
+)
 
 
 def _load_json(path: Path) -> Dict[str, Any]:
@@ -152,7 +158,11 @@ def _summarize_ledger_detailed(
     phase_filter: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Summarize a CostLedger JSONL separating training steps vs inference calls & exact offline exec breakdown."""
+    if not ledger_path.is_file():
+        raise ContractError(f"Required CostLedger file missing: {ledger_path}")
     rows = _load_jsonl(ledger_path)
+    if not rows:
+        raise ContractError(f"Required CostLedger file is empty: {ledger_path}")
     by_bucket: Dict[str, Dict[str, Any]] = {}
     offline_by_suffix: Counter[str] = Counter()
 
@@ -215,6 +225,11 @@ def _summarize_ledger_detailed(
             pair[k]["wall_seconds"] = round(pair[k]["wall_ms"] / 1000.0, 3)
             pair[k]["gpu_hours"] = round(pair[k]["wall_ms"] / 3_600_000.0, 5)
 
+    if matched_rows == 0:
+        raise ContractError(
+            f"No records matched phase_filter={phase_filter!r} in required CostLedger: {ledger_path}"
+        )
+
     return {
         "source_path": str(ledger_path),
         "phase_filter": phase_filter,
@@ -225,25 +240,50 @@ def _summarize_ledger_detailed(
 
 
 def _summarize_pilots_decode(pilots_dir: Path) -> Dict[str, Any]:
-    """Summarize decode-benchmark GPU calls across all Option A formal pilot_report.json files.
+    """Summarize decode-benchmark GPU calls across all 4 expected Option A formal pilot_report.json files.
 
-    Note: The 4x40=160 pilot training steps (21.22s) resumed seamlessly into `stage5_main`
-    and are already counted once in `run_formal_v22/cost_ledger.jsonl`; only the 4x30=120
-    diagnostic `decode_pilot` calls are incremental GPU spend outside `stage5_main`.
+    Raises ContractError if `pilots_dir` or any of the 4 formal `pilot_report.json` files is missing,
+    preventing silent zero-accounting. Pilot training steps resumed seamlessly into `stage5_main`
+    and are already counted once in `run_formal_v22/cost_ledger.jsonl`; only the diagnostic
+    `decode_pilot` calls are incremental GPU spend outside `stage5_main`.
     """
+    if not pilots_dir.is_dir():
+        raise ContractError(f"Required formal pilots directory missing: {pilots_dir}")
+
+    report_paths: List[Path] = []
+    missing_pilots: List[str] = []
+    for pilot_name in EXPECTED_FORMAL_PILOTS:
+        rp = pilots_dir / pilot_name / "pilot_report.json"
+        if not rp.is_file():
+            missing_pilots.append(str(rp))
+        else:
+            report_paths.append(rp)
+    if missing_pilots:
+        raise ContractError(
+            f"Missing {len(missing_pilots)}/{len(EXPECTED_FORMAL_PILOTS)} required formal pilot_report.json files: "
+            + ", ".join(missing_pilots)
+        )
+
     n_calls = 0
     wall_ms = 0.0
     out_toks = 0
+    resumed_train_steps = 0
+    resumed_train_wall_s = 0.0
     peak_alloc: Optional[float] = None
     peak_res: Optional[float] = None
     per_pilot: Dict[str, Dict[str, Any]] = {}
-    for rp in sorted(pilots_dir.glob("*/pilot_report.json")):
+    for rp in report_paths:
         data = _load_json(rp)
+        tp = data.get("train_pilot") or {}
         dp = data.get("decode_pilot") or {}
         by_task = dp.get("by_task") or {}
         p_calls = sum(int(v.get("n_calls") or 0) for v in by_task.values())
         p_ms = sum(float(v.get("total_ms") or 0.0) for v in by_task.values())
         p_out = sum(int(round(float(v.get("out_tokens_mean") or 0.0) * int(v.get("n_calls") or 0))) for v in by_task.values())
+        p_tr_steps = int(tp.get("global_steps") or 0)
+        p_tr_wall = float(tp.get("wall_seconds") or 0.0)
+        if p_calls <= 0 or p_ms <= 0.0:
+            raise ContractError(f"Invalid or empty decode_pilot metrics in {rp}")
         va = dp.get("infer_peak_vram_allocated_mb")
         vr = dp.get("infer_peak_vram_reserved_mb")
         if va is not None:
@@ -253,11 +293,15 @@ def _summarize_pilots_decode(pilots_dir: Path) -> Dict[str, Any]:
         n_calls += p_calls
         wall_ms += p_ms
         out_toks += p_out
+        resumed_train_steps += p_tr_steps
+        resumed_train_wall_s += p_tr_wall
         per_pilot[rp.parent.name] = {
             "infer_calls": p_calls,
             "wall_ms": round(p_ms, 2),
             "wall_seconds": round(p_ms / 1000.0, 3),
             "output_tokens_est_exact": p_out,
+            "resumed_train_steps": p_tr_steps,
+            "resumed_train_wall_seconds": round(p_tr_wall, 3),
         }
     actual = {
         "n_records": n_calls,
@@ -276,6 +320,9 @@ def _summarize_pilots_decode(pilots_dir: Path) -> Dict[str, Any]:
     }
     return {
         "source_path": str(pilots_dir),
+        "n_pilots": len(report_paths),
+        "resumed_train_steps_in_stage5_main": resumed_train_steps,
+        "resumed_train_wall_seconds_in_stage5_main": round(resumed_train_wall_s, 3),
         "per_pilot": per_pilot,
         "by_bucket": {
             "gpu_4060ti_formal": {
@@ -422,7 +469,7 @@ def export_case_library(
             "grid_only_verifier_parsed": cv_r1.get("parsed"),
             "s_plus_final_route": s5_s_tid[sid1]["final_actions"],
             "s_plus_final_execution": _verify_exec_match(tv1, s5_s_tid[sid1]["final_actions"], s5_s_tid[sid1]["final_execution"], f"case1_s:{sid1}"),
-            "takeaway": "Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and confidently output `valid` (0 parse errors), showing that under this 77M encoder-decoder, frozen training recipe, and 2D ASCII serialization, rewriting obstacle format does not resolve collision blindness.",
+            "takeaway": "Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and parse cleanly as `valid=True` (0 parse errors), showing that under this 77M encoder-decoder, frozen training recipe, and 2D ASCII serialization, rewriting obstacle format does not resolve collision blindness.",
         }
     )
 
@@ -1015,6 +1062,12 @@ def build_master_metrics_and_tables(
         c_ctrl0 = _load_jsonl_by_id(g2_dir / f"cpat_coords_m3/{sp}/pred_ctrl_arm0_greedy_E+.jsonl")
         c_ctrl2 = _load_jsonl_by_id(g2_dir / f"cpat_coords_m3/{sp}/pred_ctrl_arm2_wholepath_ban_E+.jsonl")
         c_ctrl3 = _load_jsonl_by_id(g2_dir / f"cpat_coords_m3/{sp}/pred_ctrl_arm3_cpat_E+.jsonl")
+        gr_a0 = _load_jsonl_by_id(g2_dir / f"cpat_grid_only_m3/{sp}/pred_e2e_arm0_greedy_E+.jsonl")
+        gr_a2 = _load_jsonl_by_id(g2_dir / f"cpat_grid_only_m3/{sp}/pred_e2e_arm2_wholepath_ban_E+.jsonl")
+        gr_a3 = _load_jsonl_by_id(g2_dir / f"cpat_grid_only_m3/{sp}/pred_e2e_arm3_cpat_E+.jsonl")
+        gr_ctrl0 = _load_jsonl_by_id(g2_dir / f"cpat_grid_only_m3/{sp}/pred_ctrl_arm0_greedy_E+.jsonl")
+        gr_ctrl2 = _load_jsonl_by_id(g2_dir / f"cpat_grid_only_m3/{sp}/pred_ctrl_arm2_wholepath_ban_E+.jsonl")
+        gr_ctrl3 = _load_jsonl_by_id(g2_dir / f"cpat_grid_only_m3/{sp}/pred_ctrl_arm3_cpat_E+.jsonl")
 
         # Stage 5 Coords S+ R1 collision detection on Stage 5 G collision failures
         s5_g = _load_jsonl_by_id(s5_dir / f"eval/flan_t5_small/M3/{sp}/pred_e2e_G.jsonl")
@@ -1054,6 +1107,13 @@ def build_master_metrics_and_tables(
             n_resamples=2000,
             base_seed=405106,
         )
+        ci_grid_ctrl_cpat_vs_wp_k2 = paired_route_bootstrap_from_scores(
+            rep_m,
+            gr_sp["controlled_repair_cpat"]["ctrl_arm3_cpat_E+"]["k2"],
+            gr_sp["controlled_repair_cpat"]["ctrl_arm2_wholepath_ban_E+"]["k2"],
+            n_resamples=2000,
+            base_seed=405106,
+        )
 
         extra_s62[sp] = {
             "e2e_k2_cpat_vs_wholepath_discordant": _compute_discordant_stats(c_a3, c_a2, gen_ids),
@@ -1061,6 +1121,11 @@ def build_master_metrics_and_tables(
             "ctrl_k2_cpat_vs_wholepath_discordant": _compute_discordant_stats(c_ctrl3, c_ctrl2, rep_ids),
             "ctrl_k2_cpat_vs_greedy_discordant": _compute_discordant_stats(c_ctrl3, c_ctrl0, rep_ids),
             "ctrl_k2_cpat_vs_wholepath_ci": ci_ctrl_cpat_vs_wp_k2,
+            "grid_e2e_k2_cpat_vs_wholepath_discordant": _compute_discordant_stats(gr_a3, gr_a2, gen_ids),
+            "grid_e2e_k2_cpat_vs_greedy_discordant": _compute_discordant_stats(gr_a3, gr_a0, gen_ids),
+            "grid_ctrl_k2_cpat_vs_wholepath_discordant": _compute_discordant_stats(gr_ctrl3, gr_ctrl2, rep_ids),
+            "grid_ctrl_k2_cpat_vs_greedy_discordant": _compute_discordant_stats(gr_ctrl3, gr_ctrl0, rep_ids),
+            "grid_ctrl_k2_cpat_vs_wholepath_ci": ci_grid_ctrl_cpat_vs_wp_k2,
             "grid_cpat_vs_coords_cpat_k2_ci": ci_grid_vs_coords_k2,
             "coords_splus_r1_collision_detection_on_s5_g": {
                 "detected": coords_s_col_det,
@@ -1371,7 +1436,9 @@ def _render_final_tables_md(
                 )
         lines.append("")
         # Emit per-split contrasts + Controlled Repair CPAT summary cleanly AFTER the continuous table!
-        lines.append(f"#### Key Paired Contrasts & Controlled Repair CPAT ({'Coords-M3' if sec_key == 'innovation_a_cpat_coords_m3' else 'Grid-Only M3'}, N=70)")
+        lines.append(
+            f"#### Key Paired Contrasts & Controlled Repair CPAT ({'Coords-M3' if sec_key == 'innovation_a_cpat_coords_m3' else 'Grid-Only M3'}; E2E N=60, Controlled Repair N=70)"
+        )
         lines.append("")
         for sp in ("dev", "test_id", "test_ood"):
             sp_data = sec[sp]
@@ -1379,14 +1446,17 @@ def _render_final_tables_md(
             ctrl = sp_data["controlled_repair_cpat"]
             c0, c2, c3 = ctrl["ctrl_arm0_greedy_E+"], ctrl["ctrl_arm2_wholepath_ban_E+"], ctrl["ctrl_arm3_cpat_E+"]
             cpc = ctrl["paired_contrasts"]
-            extra_txt = ""
+            ex_sp = extra_s62[sp]
             if sec_key == "innovation_a_cpat_coords_m3":
-                ex_sp = extra_s62[sp]
                 dw = ex_sp["e2e_k2_cpat_vs_wholepath_discordant"]
-                extra_txt = (
-                    f" (`+{dw['n_a_only']}/−{dw['n_b_only']}`, exact sign `p={dw['exact_sign_p']:.4f}`); "
-                    f"Ctrl `CPAT − WholePath (K2)` = {_fmt_ci_pp(ex_sp['ctrl_k2_cpat_vs_wholepath_ci'])}"
-                )
+                ctrl_wp_ci = ex_sp["ctrl_k2_cpat_vs_wholepath_ci"]
+            else:
+                dw = ex_sp["grid_e2e_k2_cpat_vs_wholepath_discordant"]
+                ctrl_wp_ci = ex_sp["grid_ctrl_k2_cpat_vs_wholepath_ci"]
+            extra_txt = (
+                f" (`+{dw['n_a_only']}/−{dw['n_b_only']}`, exact sign `p={dw['exact_sign_p']:.4f}`); "
+                f"Ctrl `CPAT − WholePath (K2)` = {_fmt_ci_pp(ctrl_wp_ci)}"
+            )
             lines.append(
                 f"- **`{sp}`**: E2E `CPAT − WholePath (K2)` = {_fmt_ci_pp(pc['cpat_vs_wholepath_E_k2'])}{extra_txt} | "
                 f"E2E `SoftTabu − Base S+ (K1)` = {_fmt_ci_pp(pc['soft_tabu_vs_base_S_k1'])} *(confounded with 4-action grammar activation)* | "
@@ -1422,7 +1492,7 @@ def _render_final_tables_md(
     lines.extend([
         "## Table 6B. Stage 6.2 Post-Diagnostic Innovation B — `Grid-Only` 2D Spatial-Grid Serialization (Mechanistic Negative Result)",
         "",
-        "| Split | System | `G` Succ / Feas (N=60) | Verify F1 / Loc (N=35) | `Col Loc` / `Col Det` (N=9) | Valid False-Rej (N=35) | Ctrl `E+` K1→K2 (Succ/Feas) | Ctrl `S+` K1 (Succ/Feas) |",
+        "| Split | System | `G` Succ / Feas (N=60) | Verify F1 (N=70) / Loc (N=35) | `Col Loc` / `Col Det` (N=9) | Valid False-Rej (N=35) | Ctrl `E+` K1→K2 (Succ/Feas) | Ctrl `S+` K1 (Succ/Feas) |",
         "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
     ])
     for sp in ("dev", "test_id", "test_ood"):
@@ -1523,12 +1593,19 @@ def _render_final_tables_md(
     )
 
     g2_off = ledgers["stage62_gate2_all"]["offline_executor_breakdown"]
+    pa_gpu = ledgers["stage5_phase_a_dev_infer"]["by_bucket"]["gpu_4060ti_formal"]["actual"]
+    pb_gpu = ledgers["stage5_phase_b_dev_infer"]["by_bucket"]["gpu_4060ti_formal"]["actual"]
+    pil_ld = ledgers["stage5_pilots_decode"]
+    pil_gpu = pil_ld["by_bucket"]["gpu_4060ti_formal"]["actual"]
+    n_pilots = int(pil_ld["n_pilots"])
+    pil_calls_each = pil_gpu["infer_calls"] // n_pilots if n_pilots > 0 else 0
+    g2_cpu = ledgers["stage62_gate2_all"]["by_bucket"]["cpu"]["actual"]
     lines.extend([
         "",
         "> **精确记账、上游核验与代码守卫口径 (Verified Full Formal Audit)**:",
-        f"> 1. **主账本小计 vs 全正式轨可核算总计**：上方 5 份主账本小计为 `{sub['train_steps']:,}` 训练步、`{sub['infer_calls']:,}` 推理调用、`{sub['wall_seconds']:.2f}s / {sub['gpu_hours']:.4f} GPU-h`（占 20h 额度 `{sub['cap_20h_pct']:.2f}%`）。因 Stage 5 人工分阶段闸门（`--stop-after phase_a / phase_b / all`）虽复用已训权重（训练步仅计一次）但在 Phase A 与 Phase B 实际执行了 `2,023` 次（`97.40s`）与 `2,981` 次（`221.91s`）`dev` GPU 推理，且 4 个 Option A Pilot 另执行了 `120` 次（`4×30`，`14.62s`）解码基准测试（`decode_pilot`），将上述实际 GPU 推理全部纳入后，**全正式轨可核算合计为 `{gt['train_steps']:,}` 训练步、`{gt['infer_calls']:,}` 次推理、`{gt['wall_seconds']:.2f}s / {gt['gpu_hours']:.4f} GPU-h`（占 20h 额度 `{gt['cap_20h_pct']:.2f}%`）**。4 个 Option A Pilot 的 `160` 个训练步（`21.22s`）均无缝续训并已完整计入 `stage5_main`（0 浪费梯度步）。",
+        f"> 1. **主账本小计 vs 全正式轨可核算总计**：上方 5 份主账本小计为 `{sub['train_steps']:,}` 训练步、`{sub['infer_calls']:,}` 推理调用、`{sub['wall_seconds']:.2f}s / {sub['gpu_hours']:.4f} GPU-h`（占 20h 额度 `{sub['cap_20h_pct']:.2f}%`）。因 Stage 5 人工分阶段闸门（`--stop-after phase_a / phase_b / all`）虽复用已训权重（训练步仅计一次）但在 Phase A 与 Phase B 实际执行了 `{pa_gpu['infer_calls']:,}` 次（`{pa_gpu['wall_seconds']:.2f}s`）与 `{pb_gpu['infer_calls']:,}` 次（`{pb_gpu['wall_seconds']:.2f}s`）`dev` GPU 推理，且 {n_pilots} 个 Option A Pilot 另执行了 `{pil_gpu['infer_calls']:,}` 次（`{n_pilots}×{pil_calls_each}`，`{pil_gpu['wall_seconds']:.2f}s`）解码基准测试（`decode_pilot`），将上述实际 GPU 推理全部纳入后，**全正式轨可核算合计为 `{gt['train_steps']:,}` 训练步、`{gt['infer_calls']:,}` 次推理、`{gt['wall_seconds']:.2f}s / {gt['gpu_hours']:.4f} GPU-h`（占 20h 额度 `{gt['cap_20h_pct']:.2f}%`）**。{n_pilots} 个 Option A Pilot 的 `{pil_ld['resumed_train_steps_in_stage5_main']:,}` 个训练步（`{pil_ld['resumed_train_wall_seconds_in_stage5_main']:.2f}s`）均无缝续训并已完整计入 `stage5_main`（0 浪费梯度步）。",
         f"> 2. **训练步数与推理调用严格分列**：Stage 6.2 Gate 2 的 Standalone 原始汇总 `11,980` 实为 `3,000` 历史 Grid-Only 训练步（`cache_hit=True` 回放，因 manifest 秒数保留三位小数较 Gate 1 原始计时多 `0.338 ms`）+ `8,980` 推理调用（其中 `6,460` 实际增量 + `2,520` 共享 `G` 缓存回放：`2,160` 来自 36 组 CPAT 臂×60 样本 + `360` 来自 `grid_only` 常规评估 `S+/E+` 共享 `G`）。Gate 2 实际推理显存峰值未逐调用记录（故 Actual VRAM 栏记 `—`，未对 Gate 2 推理显存增量作无实测宣称）。",
-        f"> 3. **Gate 2 执行器明细**：在线 `5,704` 次、已记账离线 `6,760` 次 = `eval_final` `{g2_off.get('eval_final', 0)}` + `eval_r1` `{g2_off.get('eval_r1', 0)}` + `eval_in`（`pipeline.py:801` 案例输入路线回放：受控修复 `630` + E2E `360`）`{g2_off.get('eval_in', 0)}` + `eval`（重生成评估）`{g2_off.get('eval', 0)}` + `eval_g`（`G` 评估）`{g2_off.get('eval_g', 0)}`；后处理评分/曼哈顿绕障/自助法内的纯 CPU 复算不另记账，账面 CPU `wall_ms=0.0` 表示未计时。",
+        f"> 3. **Gate 2 执行器明细**：在线 `{g2_cpu['executor_calls_online']:,}` 次、已记账离线 `{g2_cpu['executor_calls_offline']:,}` 次 = `eval_final` `{g2_off.get('eval_final', 0)}` + `eval_r1` `{g2_off.get('eval_r1', 0)}` + `eval_in`（受控修复 `pipeline.py:597` 计 `630` + E2E `pipeline.py:801` 计 `360`）`{g2_off.get('eval_in', 0)}` + `eval`（重生成评估）`{g2_off.get('eval', 0)}` + `eval_g`（`G` 评估）`{g2_off.get('eval_g', 0)}`；后处理评分/曼哈顿绕障/自助法内的纯 CPU 复算不另记账，账面 CPU `wall_ms=0.0` 表示未计时。",
         "> 4. **执行器代码守卫准确边界**：独立 `verify` 入口（`src/p6_models/pipeline.py:248`）、全部 `S` / `S+` 验证与自反馈/修复分支（`pipeline.py:345,431`、`run_stage6_innovations.py:537,637,650`）以及固定候选 `cross_verifier`（`run_stage6_innovations.py:1492`）均显式运行在 `forbid_online_executor()` 守卫内；仅常规 `G` 生成调用（`pipeline.py:668`）未包裹该上下文管理器（`HFModelRunner` 无执行器依赖，且全量账本实测 `executor_calls_online == 0`，其后 `:723` 的 `execute()` 为离线评估 `online=False`）。",
         f"> 5. **正式数据集上游 Layer 2 执行器核验（`data_manifest.json`）**：共核验 `{l2_summary['route_coverage'].get('unique_task_route_pairs', 0):,}` 个唯一 `(task, route)` 对（`{l2_summary['route_coverage'].get('total_route_occurrences', 0):,}` 次出现），其中 **`{l2_summary['canonical_checked']:,}` 个规范 4 动作 `(task, route)` 对与上游 `executor-point-sg.py` 的 `is_goal` 返回码 0 失配（100% 一致）**；**`{l2_summary['non_canonical_checked']:,}` 个含非规范动作（如 `jump`）的对中有 `{l2_summary['non_canonical_divergence_count']:,}` 个返回码存在预期分歧**（上游宽松解析跳过未知词元，本项目严格执行器将其判为 `illegal_action` 并给出首错步与原因）。",
         "",

@@ -1,0 +1,852 @@
+\documentclass{article}
+
+% AIAA 4051 Official Report Template (NeurIPS 2026 style with empty venue footer)
+\usepackage[empty,final]{neurips_2026_for_aiaa4051}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{courier}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{pifont}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc,patterns}
+\usepackage{pgfplots}
+\usetikzlibrary{pgfplots.groupplots}
+\pgfplotsset{compat=1.18}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+% Cohesive academic palette shared across Report and Poster
+\definecolor{navy}{HTML}{1B365D}
+\definecolor{teal}{HTML}{0D7377}
+\definecolor{tealLight}{HTML}{E6F4F4}
+\definecolor{navyLight}{HTML}{EEF3F9}
+\definecolor{amber}{HTML}{C97A10}
+\definecolor{amberLight}{HTML}{FEF6E7}
+\definecolor{crimson}{HTML}{B8292F}
+\definecolor{crimsonLight}{HTML}{FDEDED}
+\definecolor{emerald}{HTML}{1D7A46}
+\definecolor{emeraldLight}{HTML}{EAF7EF}
+\definecolor{slate}{HTML}{4A5568}
+\definecolor{gridBg}{HTML}{F8FAFC}
+\definecolor{obsCell}{HTML}{2D3748}
+\definecolor{purpleAcc}{HTML}{6B3FA0}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  citecolor=teal,
+  urlcolor=teal,
+}
+
+\newcommand{\cmark}{\textcolor{emerald}{\ding{51}}}
+\newcommand{\xmark}{\textcolor{crimson}{\ding{55}}}
+\newcommand{\gain}[1]{\textcolor{emerald}{\textbf{#1}}}
+\newcommand{\warn}[1]{\textcolor{crimson}{\textbf{#1}}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\tcode}[1]{\texttt{#1}}
+
+\newtheorem{proposition}{Invariant}
+
+\title{Structured State-Tracking and Counterfactual Prefix-Action Tabu Decoding for Small-LM Grid Path Planning}
+
+% Author information (AIAA 4051 NLP Project 6)
+\author{%
+  Zhu Zihong\\
+  AI Thrust, Information Hub, HKUST(GZ)\\
+  Student ID: 50026640\\
+  \texttt{zzhu502@connect.hkust-gz.edu.cn}\\
+}
+
+% Helper macro to render a crisp 6x6 grid cell (row r in 0..5 top-to-bottom, col c in 0..5)
+% Coordinate mapping: cell (r, c) has center at (c + 0.5, 5.5 - r)
+\newcommand{\gridcell}[3]{% #1=r, #2=c, #3=style
+  \fill[#3] (#2, 5-#1) rectangle (#2+1, 6-#1);
+}
+\newcommand{\gridlabel}[4]{% #1=r, #2=c, #3=text, #4=color
+  \node[font=\bfseries\scriptsize, text=#4] at (#2+0.5, 5.5-#1) {#3};
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+We study whether compact encoder-decoder language models (77M--248M parameters) can generate, verify, and iteratively repair grid navigation plans on single-goal $6\times 6$ environments from the PPNL benchmark \citep{aghzal2024ppnl} under strict environment-disjoint splits (4,000 train; 200 each for \code{dev}, single-error \code{test\_id}, and double-error \code{test\_ood}; $\le 3.0$ epochs). Zero-shot \code{google/flan-t5-small} (77M) achieves 0.0\% (0/60) direct generation success, and per-task fine-tuning (\code{M0}, 3 checkpoints) reaches only 3.3\%--5.0\% direct generation and 5.7\% double-error OOD repair. Selecting \code{Flan-T5-small} strictly on \code{dev} ($\mathrm{Score}_{\text{dev}}=0.3169$ vs.\ \code{BART-base} $0.3072$ and \code{Flan-T5-base} $0.2857$), we unify direct generation, indexed \textbf{State-Tracking Chain-of-Thought (ST-CoT)} verification with five online self-consistency gates, and state-conditioned repair into one shared 77M multitask model (\code{M3}) with a deterministic 15\% (210/1,400) \code{coord\_null} mask. On sealed one-shot test splits, \code{M3} boosts direct generation $5.0\%\to 58.3\%$ (\code{test\_id}, $+53.33$pp) and $3.3\%\to 45.0\%$ (\code{test\_ood}, $+41.67$pp), verification Macro-F1 $0.6513\to 0.7917$ (ID) and $0.6445\to 0.8693$ (OOD), and $K=2$ double-error repair $5.7\%\to 40.0\%$ with 0 valid regressions. A formal $2\times 2$ decomposition proves strong ST-CoT + multitask super-additivity ($+0.2072$ to $+0.2468$), while action numbering (\code{1:act}) contributes $+40.00$pp localization accuracy on \code{dev}.
+
+Stage~5 error analysis exposes two bottlenecks: greedy \code{E+} repair repeats failed generations 81.8\%--96.0\% of the time, and verification hits 100\% localization on \code{out\_of\_bounds}/\code{illegal\_action} (9/9) yet 0/9 on \code{collision}. In an explicitly separated \textbf{post-diagnostic exploration} (Gate~1 trains \code{Grid-Only M3} on \code{train/dev}; Gate~2 runs zero retraining on already-seen Stage~5 test environments), our \textbf{Counterfactual Prefix-Action Tabu (CPAT)} subword-trie decoder eliminates Round-1 exact and error-prefix repetition (0.0\%, 0 hard-ban violations across 889 constrained decodings), raising $K=2$ Controlled Repair over greedy \code{E+} by $+17.14$pp (\code{dev}), $+20.00$pp (\code{test\_id}), and $+21.43$pp (\code{test\_ood}, $28\to 43/70$; $+20.00$pp vs.\ \code{WholePath-Ban}), and lifting \code{test\_ood} E2E $K=2$ by $+11.67$pp $[+5.00,+20.00]$ vs.\ \code{WholePath-Ban} ($p=0.0156$), while honestly trailing the obstacle-blind Row-First Manhattan heuristic (36/41/39 vs.\ \code{Coords+CPAT} 31/39/37 and \code{Grid+CPAT} 35/37/32). Conversely, 2D ASCII \code{Grid-Only M3} yields a clean negative result (0/19, 0/24 test collision detection, 0 parse errors), showing that under this 77M model and training recipe, rewriting obstacle format does not resolve collision blindness. Counting training once across all stages, stage-gate \code{dev} evaluations, and pilot decode benchmarks, the entire accountable formal study consumes \textbf{1.5251 GPU-hours} (5,490.44s, 7.63\% of the 20h cap; 1.4324 GPU-h across the five primary ledgers).
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Language models increasingly serve as symbolic-adjacent planners for embodied and structured tasks, yet open-loop action generation remains brittle: a single off-by-one step causes an obstacle collision, boundary violation, or premature termination. The \textbf{Generate--Verify--Repair (GVR)} paradigm mitigates this brittleness by decoupling plan proposal from explicit error diagnosis and feedback-conditioned revision. Deploying GVR on compact open-weight encoder-decoder models ($<250$M parameters) under strict academic compute budgets ($\le 4{,}000$ training examples, $\le 3$ epochs) raises three foundational empirical questions:
+\begin{enumerate}[topsep=2pt,itemsep=1pt,leftmargin=1.5em]
+  \item \textbf{Self-Verification vs.\ Symbolic Execution:} Can a fine-tuned small LM accurately verify candidate plans---identifying \emph{whether} a plan fails, \emph{where} the first failure occurs, and \emph{why}---without invoking an online simulator, and how does self-feedback (\code{S}/\code{S+}) compare against exact symbolic executor feedback (\code{E}/\code{E+})?
+  \item \textbf{Single-Error Training to Double-Error OOD Generalization:} When trained strictly on single-error perturbations ($m=1$), does iterative repair ($K=1\to K=2$) recover double-error out-of-distribution plans ($m=2$) without regressing already-valid solutions?
+  \item \textbf{Why Repair Stalls Under Exact Feedback:} Even when symbolic feedback is exact, why does neural repair still stall, and can training-free decoding constraints or input representation changes break the bottleneck?
+\end{enumerate}
+
+To answer these questions without data leakage or post-hoc test peeking, we enforce a strict three-tier experimental hygiene protocol (all runs on $1\times$ NVIDIA GeForce RTX 4060 Ti 8GB, CC 8.9, \code{bf16}, instructor-authorized 2026-12-01; code verified at commit \code{8315579} with \code{57 passed, 0 skipped}):
+\begin{itemize}[topsep=2pt,itemsep=1pt,leftmargin=1.4em]
+  \item \textbf{Stage~5 Sealed Formal Main Line} (\tcode{artifacts/formal/run\_formal\_v22/}): Model selection across three architectures (\code{Flan-T5-small}, \code{BART-base}, \code{Flan-T5-base}) is frozen strictly on \code{dev}, followed by one-shot evaluation on held-out \code{test\_id} and \code{test\_ood}.
+  \item \textbf{Stage~6.1 Isolated Tier-2 Appendix} (\tcode{artifacts/formal/tier2\_stage6/}): Controlled $2\times 2$ factor decomposition (\code{M0/M1/M2/M3}), cross-architecture \code{M3} efficiency frontier, and 3-seed robustness (\code{405106/405107/405108}).
+  \item \textbf{Stage~6.2 Post-Diagnostic Exploration} (commit \code{8315579}): Designed strictly \emph{after} inspecting Stage~5 failure traces. \textbf{Gate~1} (\tcode{tier2\_stage6\_innovations/}) trained \code{Grid-Only M3} under the matched \code{train/dev} budget and ran the \code{dev} gate; \textbf{Gate~2} (\tcode{tier2\_stage6\_innovations\_gate2/}) performed \textbf{zero retraining} (\tcode{--require-existing-grid-ckpt}, pre-load disk SHA-256 verification) and evaluated once across \code{dev/test\_id/test\_ood} using the already-seen Stage~5 test environments to test \code{CPAT} decoding and 2D spatial-grid serialization.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  node distance=4.5mm and 5.5mm,
+  box/.style={rectangle, rounded corners=3pt, draw=navy, line width=0.75pt, fill=navyLight, align=center, inner sep=4pt, minimum height=9.5mm},
+  modelbox/.style={rectangle, rounded corners=4pt, draw=navy, line width=1.1pt, fill=navy, text=white, align=center, inner sep=5pt, minimum height=11mm},
+  sbox/.style={rectangle, rounded corners=3pt, draw=amber, line width=0.8pt, fill=amberLight, align=center, inner sep=4pt},
+  ebox/.style={rectangle, rounded corners=3pt, draw=teal, line width=0.8pt, fill=tealLight, align=center, inner sep=4pt},
+  cpatbox/.style={rectangle, rounded corners=3pt, draw=purpleAcc, line width=0.9pt, fill=purpleAcc!8, align=center, inner sep=4pt},
+  outbox/.style={rectangle, rounded corners=3pt, draw=emerald, line width=0.9pt, fill=emeraldLight, align=center, inner sep=4pt, minimum height=9.5mm},
+  arr/.style={-{Stealth[length=2mm]}, line width=0.8pt, draw=navy!85},
+  darr/.style={-{Stealth[length=2mm]}, line width=0.8pt, dashed, draw=purpleAcc},
+]
+  % Left: Task -> M3 -> Candidate
+  \node[box, text width=21mm] (task) {\textbf{6$\times$6 Grid Task}\\$(S, G, \mathcal{O})$\\{\tiny Env-Disjoint Split}};
+  \node[modelbox, right=5mm of task, text width=24mm] (m3) {\textbf{Shared 77M \texttt{M3}}\\Flan-T5-small\\{\tiny ST-CoT + State + MT}};
+  \node[box, right=5mm of m3, text width=21mm] (cand) {\textbf{Candidate Plan}\\$a_1 \dots a_L$\\{\tiny Numbered \texttt{1:act}}};
+
+  % Middle-right split: S+ (top) vs E+ (bottom)
+  \node[sbox, above right=5.5mm and 7mm of cand, text width=38mm] (sver) {\textbf{\texttt{S+} Self-Verify (No Exec)}\\Indexed ST-CoT + 5 Online Gates\\{\tiny Gate fail $\to$ \texttt{state\_null} fallback}};
+  \node[ebox, below right=5.5mm and 7mm of cand, text width=38mm] (eex) {\textbf{\texttt{E+} Symbolic Executor}\\Exact 1st Error $(t, r, p_{\text{safe}}, p_{\text{att}})$\\{\tiny Early-stop if \texttt{valid=True} ($N_{\text{reg}}\equiv 0$)}};
+
+  % Guard dashed frame around S+
+  \begin{scope}[on background layer]
+    \node[draw=crimson, dashed, line width=0.75pt, rounded corners=3pt, fill=crimsonLight!45, fit=(sver), inner sep=4pt, label={[font=\sffamily\tiny\bfseries, text=crimson, inner sep=1.5pt]above:\texttt{forbid\_online\_executor()}}] (guard) {};
+  \end{scope}
+
+  % Post-diagnostic CPAT below E+
+  \node[cpatbox, below=4.5mm of eex, text width=38mm] (cpat) {\textbf{Post-Diagnostic CPAT}\\$\text{TabuEdge}(\pi, a_{\text{ban}})$ Subword Trie\\{\tiny Logits $-\infty$ on banned edge (0 Retrain)}};
+
+  % Right: Repair + Output
+  \node[outbox, right=7mm of eex, yshift=11mm, text width=23mm] (rep) {\textbf{State Repair}\\$K=1\to 2$\\{\tiny 15\% \texttt{coord\_null}\\calibrates \texttt{S+}}};
+
+  % Arrows
+  \draw[arr] (task) -- (m3);
+  \draw[arr] (m3) -- node[above, font=\tiny] {\texttt{G}} (cand);
+  \draw[arr, draw=amber!90!black] (cand.east) -- ++(2.5mm,0) |- (sver.west);
+  \draw[arr, draw=teal] (cand.east) -- ++(2.5mm,0) |- (eex.west);
+  \draw[darr] (eex.south) -- (cpat.north);
+  \draw[arr, draw=amber!90!black] (sver.east) -| ([xshift=-2.5mm]rep.west) -- (rep.west);
+  \draw[arr, draw=teal] (eex.east) -- ++(2.5mm,0) |- (rep.west);
+  \draw[darr] (cpat.east) -| (rep.south);
+
+  % Iterative feedback loop routed cleanly ABOVE guard box (zero overlap!)
+  \draw[arr, draw=slate, densely dotted] (rep.north) |- ([yshift=6mm]guard.north) -| node[pos=0.25, above, font=\tiny\itshape, text=slate] {Iterative repair loop ($K=1 \to K=2$)} (cand.north);
+\end{tikzpicture}%
+}
+\caption{Overview of our unified 77M \tcode{M3} Generate--Verify--Repair pipeline (Stage~5) and post-diagnostic \textbf{CPAT} subword-trie decoding intervention (Stage~6.2, zero retraining). Standalone verification (\tcode{pipeline.py:248}), all \tcode{S}/\tcode{S+} branches, and the cross-verifier execute strictly inside \tcode{forbid\_online\_executor()}.}
+\label{fig:pipeline}
+\end{figure}
+
+% ============================================================================
+\section{Related Work and Positioning}
+\label{sec:related}
+
+Our design directly engages five established lines of NLP and planning research:
+\begin{enumerate}[topsep=2pt,itemsep=1.5pt,leftmargin=1.5em]
+  \item \textbf{PPNL Benchmark for Spatial-Temporal Grid Planning:} \citet{aghzal2024ppnl} introduced PPNL as a controlled benchmark for natural-language path planning in obstacle grids, demonstrating that even large LLMs struggle with multi-step obstacle avoidance and environment generalization. We adopt PPNL's official single-goal $6\times 6$ environments (fixed commit \tcode{5fd0376}), verify exact upstream \code{is\_goal} return-code parity on all 6,305 canonical pairs, and extend the task from direct generation to structured verification and single-/double-error repair.
+  \item \textbf{Chain-of-Thought (CoT) and ReAct:} \citet{wei2022cot} showed that intermediate reasoning traces unlock compositional problem solving, while \citet{yao2023react} interleaved reasoning with external environment feedback in ReAct. Our \textbf{Indexed ST-CoT} adapts CoT to deterministic spatial simulation (\code{t:r,c} state transitions) and adds five programmatic online self-consistency checks before feeding self-diagnosed coordinates into repair.
+  \item \textbf{Self-Refine and Reflexion:} \citet{madaan2023selfrefine} (Self-Refine) and \citet{shinn2023reflexion} (Reflexion) iteratively revise outputs from self-critique or environment feedback. Critically, \citet{huang2024selfcorrect} cautioned that intrinsic self-correction without oracle verification often fails. Our guarded comparison of \code{S+} against \code{E+} yields per-failure-type mechanistic evidence pinpointing exactly \emph{where} intrinsic self-verification succeeds (\code{out\_of\_bounds}, \code{illegal\_action}: 100\% localization) and \emph{where} it collapses (\code{collision}: 0/9 localization).
+  \item \textbf{Verifier-Guided and Neuro-Symbolic Generation:} Constrained decoding frameworks such as NeuroLogic decoding \citep{lu2021neurologic} and finite-state grammar-guided generation \citep{willard2023outlines} bridge neural fluency with symbolic constraints. Our \textbf{CPAT} logits processor differs from static grammar constraints and whole-path deduplication by compiling first-error symbolic diagnoses into dynamic counterfactual prefix-action hard bans over exact subword tries.
+  \item \textbf{Encoder-Decoder Language Models (T5, Flan-T5, BART):} T5 \citep{raffel2020t5}, instruction-tuned Flan-T5 \citep{chung2022flant5}, and BART \citep{lewis2020bart} offer strong bidirectional-encoder Seq2Seq backbones under tight memory budgets ($<5$ GiB VRAM in \code{bf16}). Following strict benchmark hygiene, we explicitly verify \code{google/flan-t5-small}/\code{flan-t5-base} checkpoints against raw T5 via manifest hashes and zero-\code{<unk>} tokenizer audits.
+\end{enumerate}
+
+% ============================================================================
+\section{Methodology and Implementation}
+\label{sec:method}
+
+\subsection{Single-Goal Symbolic Executor and Data Synthesis Contract}
+
+We build a zero-dependency pure-Python core (\tcode{src/p6\_core/}) housing the exact single-goal grid executor (\tcode{executor.py}), canonical perturbation engine (\tcode{edits.py}), dataset builder (\tcode{dataset\_builder.py}), ST-CoT parser (\tcode{parser.py}), sample-ID-aligned scorer (\tcode{scorer.py}), and dual-cost resource ledger (\tcode{ledger.py}).
+
+\textbf{Exact Executor Semantics.} Given a $6\times 6$ grid with \code{start}, \code{goal}, obstacle set $\mathcal{O}$, and action sequence $a=(a_1,\dots,a_L)$ over canonical tokens $\{\text{up},\text{down},\text{left},\text{right}\}$, the executor simulates step-by-step coordinates and returns the \textbf{first failure} in strict priority order: \code{illegal\_action} (e.g., injected \code{jump}) $\to$ \code{out\_of\_bounds} $\to$ \code{collision} $\to$ \code{goal\_not\_reached} (at step $L+1$ if all $L$ steps are legal, in-bounds, and obstacle-free without ending at \code{goal}). A plan is \textbf{feasible} if it completes all steps without \code{illegal\_action}, \code{out\_of\_bounds}, or \code{collision} (hence \code{goal\_not\_reached} plans satisfy $\mathrm{feasible}=\mathrm{True},\ \mathrm{valid}=\mathrm{False}$); \textbf{valid} (\emph{Success}) if feasible and terminating at \code{goal}; and \textbf{optimal} if valid with $L=L^*$ (BFS shortest length).
+
+\textbf{Upstream Layer~2 Parity.} We audit our executor against PPNL's official \tcode{executor-point-sg.py} using SHA-256 verification and AST isolation of \code{is\_goal} (\tcode{artifacts/formal/data\_formal\_v22/data\_manifest.json}). Across all \textbf{6,912} unique $(\text{task},\text{route})$ pairs (7,820 occurrences) in the formal dataset, all \textbf{6,305 canonical 4-action pairs exhibit 0 upstream \code{is\_goal} return-code mismatches (100.0\% parity)}. Among \textbf{607 non-canonical (\code{jump}-containing) pairs, 370 exhibit expected return-code divergences} because upstream's permissive parser skips unknown tokens, whereas our strict executor (\tcode{src/p6\_core/executor.py}) classifies them as \code{illegal\_action} and provides exact first-error step and failure reason.
+
+\textbf{Environment-Disjoint Splits and Controlled Perturbations.} From 817 official single-goal environments, we partition strictly by \code{env\_hash} with \textbf{0 overlap} across \code{train} (637), \code{dev} (60), \code{test\_id} (60), and \code{test\_ood} (60). Valid examples mix BFS shortest paths and bounded non-optimal round-trips ($+2$ steps). Invalid candidates are synthesized from shortest paths via deterministic edits (\code{substitute}, \code{delete}, \code{insert}, \code{truncate}) replayed in descending anchor order and verified by the executor: single errors ($m=1$) for \code{train/dev/test\_id}, and two independent non-interfering errors ($m=2$) for \code{test\_ood} Verify and Controlled Repair.
+
+\subsection{Unified Multitask ST-CoT Architecture (\code{M3})}
+
+Baseline \code{M0} trains three task-specific checkpoints (\code{generate}, direct-verdict \code{verify}, basic-feedback \code{repair}) for 3.0 epochs. Our Stage~5 system \code{M3} unifies all three tasks into \textbf{one shared 77M checkpoint} under matched data (4,000 examples) and compute (3.0 epochs), illustrated in \cref{fig:pipeline}:
+\begin{enumerate}[topsep=2pt,itemsep=1.5pt,leftmargin=1.5em]
+  \item \textbf{Numbered Action Serialization:} Candidate plans are formatted as \code{1:down 2:right ...} to anchor step indices cleanly for encoder self-attention.
+  \item \textbf{Indexed ST-CoT Verification and Five Online Self-Consistency Gates:} The verifier outputs a step-indexed coordinate trace followed by the structured verdict, e.g.\ \tcode{0:0,2 1:-1,2! || invalid | step=1 | reason=out\_of\_bounds}. In executor-free \code{S+} mode (guarded by \tcode{forbid\_online\_executor()}), \tcode{\_run\_iterative\_repair\_chain} (\tcode{src/p6\_models/pipeline.py:379--397}) enforces a strict three-way decision boundary: verdict parse failures (\code{parse\_ok=False}, \tcode{:379}) keep the current route and stop; predicted \code{valid=True} (\tcode{:386}) early-stops; \textbf{only when parsed cleanly as \code{invalid}} does \tcode{extract\_self\_feedback} (\tcode{:393--397}) verify five public-input invariants (valid trace/verdict parse, $t=0$ matches \code{start}, 1-step Manhattan dynamics, step alignment, and boundary/token/\code{END} verdict consistency---zero obstacle or executor access), falling back to \code{state\_null} (\tcode{last\_safe\_position=null, attempted\_position=null}) for repair if any trace gate fails.
+  \item \textbf{State-Conditioned Repair and 15\% Deterministic \code{coord\_null} Mask:} Repair prompts supply \code{failed\_action}, \code{last\_safe\_position}, and \code{attempted\_position}. Exactly 15\% (210/1,400, SHA-256 \tcode{1949fd58...}) of training repair examples deterministically mask coordinates to \code{null}, enabling same-checkpoint \code{E+} vs.\ \code{E+\_null} ablation and calibrating \code{S+} fallback robustness.
+\end{enumerate}
+
+\subsection{Formal Theoretical Invariants}
+\label{sec:theory}
+
+\begin{proposition}[$K=1\to K=2$ Transition Identity and Executor Zero-Regression]
+Let $N_{\text{rescued}}$ be the count of routes transitioning $\text{invalid}\to\text{valid}$ from $K=1$ to $K=2$, and $N_{\text{regressed}}$ be $\text{valid}\to\text{invalid}$. Then
+\begin{equation}
+  \Delta \mathrm{SR} = \mathrm{SR}_{K=2} - \mathrm{SR}_{K=1} = \frac{N_{\text{rescued}} - N_{\text{regressed}}}{N}.
+  \label{eq:transition}
+\end{equation}
+Under executor-guided early stopping (\code{E}/\code{E+}), valid $K=1$ routes halt immediately, guaranteeing $N_{\text{regressed}} \equiv 0$ and $\Delta \mathrm{SR} \ge 0$ (enforced programmatically via \tcode{ContractError}). Importantly, \emph{Feasibility} is not protected by validity early-stopping: a $\mathrm{feasible}=\mathrm{True},\ \mathrm{valid}=\mathrm{False}$ (\code{goal\_not\_reached}) route continues to $K=2$ and may step out-of-bounds.
+\end{proposition}
+
+\begin{proposition}[CPAT Prefix-Automaton Guarantee]
+Given accumulated diagnostic hard-ban set $H=\{(\pi_j,a_j)\}_{j=1}^k$, subword-trie masking over canonical 4-action sequences guarantees every completed sequence satisfies
+\begin{equation}
+  y \notin \bigcup_{(\pi,a)\in H} \{\pi \cdot a \cdot \Sigma^*\}
+  \label{eq:cpat}
+\end{equation}
+(or explicitly raises \tcode{cpat\_infeasible=True} when no legal continuation remains), driving Round-1 exact-route and error-prefix repetition identically to $0\%$ without modifying model weights.
+\end{proposition}
+
+\begin{proposition}[Self-Verification Bottleneck Bound]
+Under executor-free \code{S+}, net E2E gain over direct generation \code{G} is bounded by
+\begin{equation}
+  \Delta \mathrm{SR}_{S+} \le P(\mathrm{fail})\cdot \mathrm{Recall}_{\mathrm{ver}}(\mathrm{fail})\cdot P(\mathrm{fix}\mid\mathrm{self\text{-}fb}) - P(\mathrm{valid})\cdot \mathrm{FPR}_{\mathrm{ver}}(\mathrm{valid})\cdot P(\mathrm{break}).
+  \label{eq:splus}
+\end{equation}
+When obstacle collisions dominate \code{G} failures (70\%--76\%) and verifier collision recall approaches $0\%$, $\Delta\mathrm{SR}_{S+}$ is mathematically pinned near zero regardless of repairer capability: empirically, Stage~5 \code{M3 S+} Round-1 triggers repair on only 6/60 (\code{dev}), 1/60 (\code{test\_id}), and 3/60 (\code{test\_ood}) routes, upper-bounding net gain at those exact trigger rates (actual net gain $+0.00$pp on all three splits).
+\end{proposition}
+
+\subsection{Post-Diagnostic Innovations (Stage~6.2)}
+
+Designed strictly after inspecting Stage~5 failure traces:
+\begin{enumerate}[topsep=2pt,itemsep=1.5pt,leftmargin=1.5em]
+  \item \textbf{Innovation A --- Counterfactual Prefix-Action Tabu (\code{CPAT}, \tcode{src/p6\_models/cpat.py}, 0 Retraining):} Given executor first failure at step $t$ of candidate $(a_1,\dots,a_L)$, we extract $\text{TabuEdge}(\pi=(a_1,\dots,a_{t-1}),\, a_{\text{ban}}=a_t)$ for \code{collision}/\code{out\_of\_bounds}, or $\text{TabuEdge}(\pi=(a_1,\dots,a_L),\, a_{\text{ban}}=\text{EOS})$ for \code{goal\_not\_reached}. \tcode{CounterfactualTabuLogitsProcessor} constructs exact multi-token subword tries (handling shared prefixes cleanly in both SentencePiece and BPE tokenizers) and masks only the diverging token of banned edges to $-\infty$ while enforcing canonical 4-action grammar. To isolate diagnostic prefix value from generic output deduplication, we evaluate a matched 4-arm \code{E+} suite sharing identical Stage~5 \code{G} routes---\code{arm0\_greedy\_E+}, \code{arm1\_grammar\_E+}, \code{arm2\_wholepath\_ban\_E+} (forbids only exact full-path \code{EOS}), and \code{arm3\_cpat\_E+}---plus 2 \code{S+} arms (\code{arm4\_splus\_baseline} and \code{arm5\_splus\_soft\_tabu}, soft penalty $\lambda=4.0$ on gate-passed self-diagnoses with $H=\emptyset$).
+  \item \textbf{Innovation B --- \code{Grid-Only} 2D Spatial-Grid Serialization (\tcode{prompt\_builder.py}):} Replaces obstacle coordinate lists with a semantically lossless 2D ASCII map (\code{S}, \code{G}, \code{\#}, \code{.} with row/column headers, round-trip verified) and trains a matched 77M \code{M3} model in Gate~1 (4,000 examples, 3.0 epochs, identical 210-sample mask \tcode{1949fd58...}, 0 \code{<unk>}, mean input 261.4 vs.\ 164.7 tokens), then freezes it with zero retraining in Gate~2.
+\end{enumerate}
+
+% ============================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\textbf{Dataset (\tcode{formal-v2.2-seed405106}).} Splits comprise 4,000 \code{train} (1,200 G / 1,400 V / 1,400 R), 200 \code{dev}, 200 \code{test\_id} (60 G / 70 V / 70 R, $m=1$), and 200 \code{test\_ood} (60 G held-out environment control; 70 V and 70 R with $m=2$ double errors). Each Verify split is balanced with 35 valid (18 optimal, 17 non-optimal) and 35 invalid routes (9 collision, 9 out\_of\_bounds, 9 illegal\_action, 8 goal\_not\_reached). Controlled Repair splits contain 70 invalid candidates (18/18/17/17 across the four reasons) over 40/40/42 unique environments (\code{dev}/\code{test\_id}/\code{test\_ood}).
+
+\textbf{Training and Resumable Pilot Protocol.} All models train with \code{bf16}, AdamW, \textbf{linear LR schedule} with 6\% warmup (\tcode{src/p6\_models/trainer.py:609}), $\text{BS}=4$, $\text{GA}=1$, $\text{max\_input\_tokens}=384$, $\text{epochs}=3.0$, $\text{seed}=405106$. Four 40-step Option~A resumable pilots verified throughput, zero \code{<unk>}, and VRAM; their 160 training steps (21.22s) resumed seamlessly into full training (0 wasted gradient steps), while their 120 diagnostic decode benchmark calls (14.62s) are fully counted in \cref{sec:efficiency}.
+
+\textbf{Primary Selection, Statistical Inference, and Zero-Retrain Gate.} Model selection is frozen strictly on \code{dev} via $\mathrm{Score}_{\text{dev}}=\frac{1}{3}(\mathrm{SR}_G + \mathrm{F1}_{\text{ver}} + \mathrm{SR}_{\text{Ctrl }E})$ with smallest-parameter tie-breaking. Paired contrasts use deterministic \code{env\_hash}-clustered bootstrap (2,000 resamples, \code{seed=405106}) for 95\% percentile CIs; for sparse E2E discordant pairs in Stage~6.2, we additionally report exact discordant counts ($+a/{-}b$) and exact two-sided binomial sign-test $p$-values. Gate~2 (\tcode{--require-existing-grid-ckpt}) verified both disk \tcode{final\_model} SHA-256 hashes (\code{Coords-M3=30ad583e...} at \tcode{run\_stage6\_innovations.py:2166}, \code{Grid-Only M3=ae2ce839...} at \tcode{:2219}), template hashes, and the 210-sample mask \emph{before} opening any test split.
+
+% ============================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Stage~5 Three-Baseline Model Selection (Strictly on \texorpdfstring{\code{dev}}{dev})}
+
+\begin{table}[t]
+\centering
+\caption{Stage~5 three-baseline \tcode{M0} selection ($K=1$, per-task checkpoints). \tcode{Flan-T5-small} (77M) achieves the highest \tcode{Score\_dev} at half the training time and one-third the VRAM of \tcode{Flan-T5-base} (248M), and is frozen as the primary model before opening \tcode{test\_id}/\tcode{test\_ood}.}
+\label{tab:baselines}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrc@{}}
+\toprule
+Model & Params & LR & \makecell[r]{Train\\Wall (s)} & \makecell[c]{VRAM\\Alc/Res (MiB)} & \makecell[r]{\tcode{dev}\\G SR} & \makecell[r]{\tcode{dev}\\Ver F1} & \makecell[r]{\tcode{dev}\\Ctrl E} & \textbf{\tcode{Score\_dev}} & \makecell[r]{\tcode{test\_id}\\G / VerF1 / Ctrl E} & Sel. \\
+\midrule
+\tcode{google/flan-t5-small} & 77.0M & 1e-3 & 186.4 & 1435 / 1654 & 3.33\% & 0.6317 & 28.57\% & \textbf{0.3169} & 5.0\% / 0.6513 / 22.9\% & \cmark \\
+\tcode{facebook/bart-base}   & 139.4M & 8e-5 & 169.1 & 2431 / 2706 & 1.67\% & 0.5906 & 31.43\% & 0.3072 & 0.0\% / 0.5691 / 20.0\% & --- \\
+\tcode{google/flan-t5-base}  & 247.6M & 5e-4 & 352.0 & 4533 / 4896 & 1.67\% & 0.5691 & 27.14\% & 0.2857 & 0.0\% / 0.5691 / 21.4\% & --- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\cref{tab:baselines} shows that under the strict per-task \code{M0} budget (1,200 generate / 1,400 verify / 1,400 repair examples, 3 epochs), 77M \code{Flan-T5-small} outperforms both \code{BART-base} (139M) and \code{Flan-T5-base} (248M) on \code{dev} ($\mathrm{Score}_{\text{dev}}=0.3169$) while consuming only 1,435 MiB allocated VRAM.
+
+\subsection{Stage~5 Sealed Main Results (\texorpdfstring{\code{Flan-T5-small}}{Flan-T5-small}, 77M)}
+
+\begin{table}[t]
+\centering
+\caption{Stage~5 sealed main results (\tcode{google/flan-t5-small}, 77M). Controlled Repair columns report exact \tcode{Succ/Feas/Opt} counts out of $N=70$ (SR\%); \tcode{G} reports \tcode{Succ/Feas/Opt} out of $N=60$. On \tcode{test\_ood} ($^*$), Verify and Controlled Repair are controlled double-error OOD ($m=2$), while \tcode{G}/E2E is a held-out environment control. Every Stage~5 valid route achieved $\text{Opt-Given-Success}=100.0\%$ ($n_{\text{opt}}=n_{\text{succ}}$).}
+\label{tab:stage5-main}
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccccc@{}}
+\toprule
+Split & Sys. & \makecell[c]{\tcode{G} ($N=60$)\\Succ/Feas/Opt} & \makecell[c]{Verify F1 ($N=70$)\\(Strict)} & \makecell[c]{Verify Loc\\($N=35$)} & \makecell[c]{Ctrl \tcode{S/S+} K1\\Succ/Feas/Opt} & \makecell[c]{Ctrl \tcode{E/E+} K1\\Succ/Feas/Opt} & \makecell[c]{Ctrl \tcode{E/E+} K2\\Succ/Feas/Opt} & \makecell[c]{E2E \tcode{S/S+}\\K1 ($N=60$)} & \makecell[c]{E2E \tcode{E/E+}\\K1 ($N=60$)} \\
+\midrule
+\multirow{3}{*}{\tcode{dev}}
+  & Zero-shot & 0/0/0 (0.0\%) & --- & --- & --- & --- & --- & --- & --- \\
+  & \tcode{M0} & 2/10/2 (3.3\%) & 0.6317 (N/A) & 10/35 (28.6\%) & 11/31/11 (15.7\%) & 20/46/20 (28.6\%) & 20/47/20 (28.6\%) & 2/60 (3.3\%) & 2/60 (3.3\%) \\
+  & \textbf{\tcode{M3}} & \textbf{27/34/27 (45.0\%)} & \textbf{0.8693} (0.8604) & \textbf{21/35 (60.0\%)} & \textbf{28/47/28 (40.0\%)} & \textbf{35/46/35 (50.0\%)} & \textbf{37/48/37 (52.9\%)} & \textbf{27/60 (45.0\%)} & \textbf{27/60 (45.0\%)} \\
+\midrule
+\multirow{3}{*}{\makecell[l]{\tcode{test\_id}\\($m=1$)}}
+  & Zero-shot & 0/0/0 (0.0\%) & --- & --- & --- & --- & --- & --- & --- \\
+  & \tcode{M0} & 3/15/3 (5.0\%) & 0.6513 (N/A) & 12/35 (34.3\%) & 9/33/9 (12.9\%) & 16/46/16 (22.9\%) & 16/45/16 (22.9\%) & 3/60 (5.0\%) & 3/60 (5.0\%) \\
+  & \textbf{\tcode{M3}} & \textbf{35/40/35 (58.3\%)} & \textbf{0.7917} (0.7814) & \textbf{20/35 (57.1\%)} & \textbf{20/38/20 (28.6\%)} & \textbf{30/42/30 (42.9\%)} & \textbf{32/42/32 (45.7\%)} & \textbf{35/60 (58.3\%)} & \textbf{35/60 (58.3\%)} \\
+\midrule
+\multirow{3}{*}{\makecell[l]{\tcode{test\_ood}\\($m=2^*$)}}
+  & Zero-shot & 0/0/0 (0.0\%) & --- & --- & --- & --- & --- & --- & --- \\
+  & \tcode{M0} & 2/13/2 (3.3\%) & 0.6445 (N/A) & 9/35 (25.7\%) & 3/31/3 (4.3\%) & 4/37/4 (5.7\%) & 4/38/4 (5.7\%) & 2/60 (3.3\%) & 2/60 (3.3\%) \\
+  & \textbf{\tcode{M3}} & \textbf{27/34/27 (45.0\%)} & \textbf{0.8693} (0.8356) & \textbf{23/35 (65.7\%)} & \textbf{12/38/12 (17.1\%)} & \textbf{19/40/19 (27.1\%)} & \textbf{28/42/28 (40.0\%)} & \textbf{27/60 (45.0\%)} & \textbf{30/60 (50.0\%)} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+As summarized in \cref{tab:stage5-main}, unifying ST-CoT verification, state-conditioned repair, and direct generation into a single 77M model (\code{M3}) yields massive gains whose 95\% cluster-bootstrap CIs exclude zero by wide margins:
+\begin{itemize}[topsep=2pt,itemsep=1pt,leftmargin=1.4em]
+  \item \textbf{In-Distribution (\code{test\_id}, $m=1$):} \code{G} rises $+53.33$pp $[+40.00,+66.67]$ ($5.0\%\to 58.3\%$), Verify F1 rises $+0.1404$ $[+0.0326,+0.2688]$, and Ctrl \code{E+} $K=1$ rises $+20.00$pp $[+6.25,+35.48]$ ($22.9\%\to 42.9\%$).
+  \item \textbf{Double-Error OOD (\code{test\_ood}, $m=2$) and Iterative $K=1\to K=2$ Recovery:} \code{G} rises $+41.67$pp $[+28.33,+53.33]$, Verify F1 rises $+0.2248$ $[+0.1371,+0.3294]$, and Localization Accuracy jumps $+40.00$pp $[+25.81,+55.56]$ ($25.7\%\to 65.7\%$). Crucially, iterative double-error Controlled Repair (\code{M3 E+}) leaps from $19/70$ (27.1\%) at $K=1$ to $28/70$ (40.0\%) at $K=2$ ($+9$ rescued, \textbf{0 regressed}); executor-free \code{M3 S+} also climbs $12/70\to 16/70$ ($+4$ rescued, 0 regressed). Across all 16 Stage~5 iterative panels, Invariant~1 holds identically with $N_{\text{regressed}}=0$.
+  \item \textbf{The Stage~5 E2E Bottleneck:} Despite strong Controlled Repair performance, Stage~5 E2E \code{E+} adds $+0.00$pp over \code{G} on \code{dev} and \code{test\_id} and only $+5.00$pp $[+0.00,+11.67]$ on \code{test\_ood} ($27\to 30/60$), while \code{S+} adds $+0.00$pp across all three splits.
+\end{itemize}
+
+\subsection{Per-Failure-Type Stratification (\texorpdfstring{\code{test\_id} and \code{test\_ood}}{test\_id and test\_ood})}
+
+\begin{table}[t]
+\centering
+\caption{Per-failure-type breakdown on both \tcode{test\_id} ($m=1$) and \tcode{test\_ood} ($m=2$). \tcode{M3} achieves 100\% localization on arithmetic/lexical errors (\tcode{out\_of\_bounds}, \tcode{illegal\_action}) with 0/35 valid false-rejections, yet suffers near-total obstacle \tcode{collision} blindness (0/9 localization on both test splits).}
+\label{tab:per-reason}
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Split & Failure Type & \makecell[c]{Ver \tcode{M0}\\Det / Loc} & \makecell[c]{Ver \tcode{M3}\\Det / Loc} & \makecell[c]{Ctrl \tcode{M0 S}\\K1} & \makecell[c]{Ctrl \tcode{M0 E}\\K1} & \makecell[c]{Ctrl \tcode{M3 S+}\\K1} & \makecell[c]{Ctrl \tcode{M3 E+}\\K1} & \makecell[c]{Ctrl \tcode{M3 E+}\\K2} \\
+\midrule
+\multirow{4}{*}{\tcode{test\_id}}
+  & \tcode{collision}        & 2/9 / 1/9 & \warn{1/9 / 0/9} & 0/18 (0.0\%)  & 3/18 (16.7\%) & 0/18 (0.0\%)  & 4/18 (22.2\%)  & 4/18 (22.2\%) \\
+  & \tcode{out\_of\_bounds}  & 0/9 / 0/9 & \gain{9/9 / 9/9} & 0/18 (0.0\%)  & 2/18 (11.1\%) & 8/18 (44.4\%) & 9/18 (50.0\%)  & 9/18 (50.0\%) \\
+  & \tcode{illegal\_action}  & 9/9 / 9/9 & \gain{9/9 / 9/9} & 9/17 (52.9\%) & 9/17 (52.9\%) & 8/17 (47.1\%) & 8/17 (47.1\%)  & 9/17 (52.9\%) \\
+  & \tcode{goal\_not\_reached} & 2/8 / 2/8 & 2/8 / 2/8      & 0/17 (0.0\%)  & 2/17 (11.8\%) & 4/17 (23.5\%) & 9/17 (52.9\%)  & 10/17 (58.8\%) \\
+\midrule
+\multirow{4}{*}{\tcode{test\_ood}}
+  & \tcode{collision}        & 1/9 / 0/9 & \warn{3/9 / 0/9} & 0/18 (0.0\%)  & 0/18 (0.0\%)  & 1/18 (5.6\%)  & 3/18 (16.7\%)  & 3/18 (16.7\%) \\
+  & \tcode{out\_of\_bounds}  & 1/9 / 0/9 & \gain{9/9 / 9/9} & 0/18 (0.0\%)  & 0/18 (0.0\%)  & 2/18 (11.1\%) & 2/18 (11.1\%)  & 4/18 (22.2\%) \\
+  & \tcode{illegal\_action}  & 9/9 / 7/9 & \gain{9/9 / 9/9} & 3/17 (17.6\%) & 3/17 (17.6\%) & 6/17 (35.3\%) & 6/17 (35.3\%)  & \textbf{12/17 (70.6\%)} \\
+  & \tcode{goal\_not\_reached} & 2/8 / 2/8 & 5/8 / 5/8      & 0/17 (0.0\%)  & 1/17 (5.9\%)  & 3/17 (17.6\%) & 8/17 (47.1\%)  & 9/17 (52.9\%) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\cref{tab:per-reason} exposes a sharp mechanistic asymmetry: \code{M3} ST-CoT masters boundary arithmetic (\code{out\_of\_bounds}: 9/9) and lexical filtering (\code{illegal\_action}: 9/9) with 0/35 valid false-rejections, handles \code{goal\_not\_reached} moderately (2/8 ID, 5/8 OOD), and fails catastrophically on \code{collision} (0/9 localization on both splits; $0.0\%\pm 0.0$ across all 3 seeds on \code{test\_id}).
+
+\subsection{Stage~6.1 Tier-2 Extensions: \texorpdfstring{$2\times 2$}{2x2} Super-Additivity, Scaling, and 3-Seed Sensitivity}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1, horizontal sep=16mm},
+  height=4.5cm,
+  width=6.3cm,
+  tick label style={font=\sffamily\scriptsize},
+  label style={font=\sffamily\scriptsize},
+  title style={font=\sffamily\scriptsize\bfseries, yshift=2pt},
+  legend style={font=\sffamily\tiny, draw=none, fill=none},
+]
+% Panel (a): 2x2 Super-Additivity
+\nextgroupplot[
+  ybar=1.2pt,
+  bar width=5.5pt,
+  title={(a) Formal $2\times 2$ Super-Additivity (Flan-T5-small)},
+  ylabel={Composite Score},
+  ymin=0, ymax=0.76,
+  symbolic x coords={dev, tid, ood},
+  xtick=data,
+  xticklabels={dev, test\_id, test\_ood},
+  enlarge x limits=0.28,
+  ymajorgrids=true,
+  grid style={dashed, gray!30},
+  legend columns=4,
+  legend style={at={(0.5,-0.22)}, anchor=north, /tikz/every even column/.append style={column sep=4pt}},
+]
+  \addplot[fill=slate!55, draw=slate] coordinates {(dev,0.3169) (tid,0.3099) (ood,0.2450)};
+  \addplot[fill=amber!75, draw=amber!90!black] coordinates {(dev,0.3868) (tid,0.3799) (ood,0.3294)};
+  \addplot[fill=purpleAcc!55, draw=purpleAcc] coordinates {(dev,0.3246) (tid,0.2844) (ood,0.2385)};
+  \addplot[fill=teal, draw=navy] coordinates {(dev,0.6064) (tid,0.6012) (ood,0.5302)};
+  \legend{M0, M1 (+CoT), M2 (+MT), M3 (Both)}
+  % Super-additivity annotations
+  \node[font=\sffamily\tiny\bfseries, text=teal] at (axis cs:dev,0.68) {$\Delta_{\text{sup}}=+0.212$};
+  \node[font=\sffamily\tiny\bfseries, text=teal] at (axis cs:tid,0.68) {$+0.247$};
+  \node[font=\sffamily\tiny\bfseries, text=teal] at (axis cs:ood,0.61) {$+0.207$};
+
+% Panel (b): Quality-Cost Pareto Frontier
+\nextgroupplot[
+  title={(b) Quality--Cost Frontier (M0 $\to$ M3)},
+  xlabel={Peak Allocated VRAM (GiB)},
+  ylabel={Score\_dev},
+  xmin=0.8, xmax=5.4,
+  ymin=0.20, ymax=0.78,
+  ymajorgrids=true, xmajorgrids=true,
+  grid style={dashed, gray!30},
+  legend columns=2,
+  legend style={at={(0.5,-0.27)}, anchor=north, /tikz/every even column/.append style={column sep=6pt}},
+]
+  % M0 points
+  \addplot[only marks, mark=square*, mark size=2.3pt, color=slate] coordinates {
+    (1.401, 0.3169) (2.374, 0.3072) (4.427, 0.2857)
+  };
+  % M3 frontier
+  \addplot[mark=*, mark size=2.8pt, color=teal, thick] coordinates {
+    (1.558, 0.6064) (2.390, 0.6547) (4.666, 0.6924)
+  };
+  \legend{M0 (3 per-task ckpts), M3 (1 shared ckpt)}
+  % Vertical arrows M0 -> M3
+  \draw[-{Stealth[length=1.8mm]}, dashed, draw=teal!75] (axis cs:1.42,0.34) -- (axis cs:1.54,0.58);
+  \draw[-{Stealth[length=1.8mm]}, dashed, draw=teal!75] (axis cs:2.38,0.33) -- (axis cs:2.39,0.63);
+  \draw[-{Stealth[length=1.8mm]}, dashed, draw=teal!75] (axis cs:4.45,0.31) -- (axis cs:4.64,0.665);
+  % Clean non-overlapping labels
+  \node[font=\sffamily\tiny\bfseries, text=navy, align=left, anchor=south west] at (axis cs:0.86,0.635) {T5-small 77M\\(181s)};
+  \node[font=\sffamily\tiny\bfseries, text=navy, anchor=north west] at (axis cs:2.48,0.635) {BART 139M (173s)};
+  \node[font=\sffamily\tiny\bfseries, text=navy, anchor=south east] at (axis cs:5.28,0.705) {T5-base 248M (364s)};
+  \node[font=\sffamily\tiny, text=slate, anchor=north] at (axis cs:1.40,0.300) {77M};
+  \node[font=\sffamily\tiny, text=slate, anchor=north] at (axis cs:2.37,0.290) {139M};
+  \node[font=\sffamily\tiny, text=slate, anchor=north] at (axis cs:4.43,0.270) {248M};
+\end{groupplot}
+\end{tikzpicture}%
+}
+\caption{Stage~6.1 Tier-2 systematic extensions. \textbf{(a)}~Formal $2\times 2$ factor decomposition reveals strong super-additivity between ST-CoT and multitask learning across all three splits (neither factor alone unlocks planning). \textbf{(b)}~Cross-architecture \tcode{M0}$\to$\tcode{M3} Pareto frontier showing 77M \tcode{Flan-T5-small M3} on the compute-efficiency knee.}
+\label{fig:synergy-pareto}
+\end{figure}
+
+\cref{fig:synergy-pareto} (full tables in \cref{app:stage61}) highlights three systematic findings:
+\begin{enumerate}[topsep=2pt,itemsep=1pt,leftmargin=1.5em]
+  \item \textbf{Super-Additivity of ST-CoT + Multitask:} In the formal $2\times 2$ decomposition (\code{Flan-T5-small}, \code{seed=405106}), adding ST-CoT per-task (\code{M1}) boosts Verify F1 to 0.8842/0.7754/0.8693 yet leaves \code{G} stuck at 3.3\%/5.0\%/3.3\%. Multitask without ST-CoT (\code{M2}) collapses \code{G} to 1.7\%/0.0\%/0.0\%. Only their combination (\code{M3}) unlocks generation (45.0\%/58.3\%/45.0\%), yielding super-additivity $\Delta(M_3-M_0)-[\Delta(M_1-M_0)+\Delta(M_2-M_0)] = \mathbf{+0.2120}$ (\code{dev}), $\mathbf{+0.2468}$ (\code{test\_id}), and $\mathbf{+0.2072}$ (\code{test\_ood}).
+  \item \textbf{Cross-Architecture \code{M0}$\to$\code{M3} Frontier:} All three backbones surge under \code{M3}: \code{BART-base} (139M) rises from $0.3072\to 0.6547$ (reaching $1.0000$ \code{test\_ood} Verify F1), and \code{Flan-T5-base} (248M) reaches $0.6924$ (60.0\% \code{test\_id} G, 50.0\% \code{test\_ood} Ctrl \code{E+} K2) at $2\times$ training time (363.5s) and $3\times$ VRAM (4,778 MiB).
+  \item \textbf{3-Seed Sensitivity (\code{Flan-T5-small M3}, \code{405106/405107/405108}):} Qualitative conclusions hold while revealing honest seed variance on \code{test\_id} G ($54.44\%\pm 9.77$pp, range 43.3\%--61.7\%) and \code{test\_ood} Ctrl \code{E+} K2 ($34.29\%\pm 7.56$pp). Verify F1 is tight ($0.8004\pm 0.0081$ ID, $0.8836\pm 0.0534$ OOD), and collision localization is $0.0\%\pm 0.0$ across all three seeds on \code{test\_id}.
+\end{enumerate}
+
+\subsection{Stage~6.2 Post-Diagnostic Exploration (Gate~1 Trained \texorpdfstring{\code{Grid-Only}}{Grid-Only}; Gate~2 Zero Retraining)}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=2 by 1, horizontal sep=15mm},
+  height=4.5cm,
+  width=6.3cm,
+  tick label style={font=\sffamily\scriptsize},
+  label style={font=\sffamily\scriptsize},
+  title style={font=\sffamily\scriptsize\bfseries, yshift=2pt},
+  legend style={font=\sffamily\tiny, draw=none, fill=none},
+]
+% Panel (a): Controlled Repair K=2 (N=70)
+\nextgroupplot[
+  ybar=2pt,
+  bar width=7.5pt,
+  title={(a) Controlled Repair $K=2$ ($N=70$, Coords-M3)},
+  ylabel={Repair Success Rate (\%)},
+  ymin=0, ymax=84,
+  symbolic x coords={dev, tid, ood},
+  xtick=data,
+  xticklabels={dev, test\_id, test\_ood},
+  enlarge x limits=0.28,
+  ymajorgrids=true,
+  grid style={dashed, gray!30},
+  legend columns=3,
+  legend style={at={(0.5,-0.22)}, anchor=north, /tikz/every even column/.append style={column sep=5pt}},
+]
+  \addplot[fill=slate!55, draw=slate] coordinates {(dev,52.9) (tid,45.7) (ood,40.0)};
+  \addplot[fill=amber!75, draw=amber!90!black] coordinates {(dev,52.9) (tid,45.7) (ood,41.4)};
+  \addplot[fill=teal, draw=navy] coordinates {(dev,70.0) (tid,65.7) (ood,61.4)};
+  \legend{Greedy E+, WholePath, \textbf{CPAT E+}}
+  \node[font=\sffamily\tiny\bfseries, text=teal] at (axis cs:dev,75.5) {70.0\% (+17.1)};
+  \node[font=\sffamily\tiny\bfseries, text=teal] at (axis cs:tid,71.2) {65.7\% (+20.0)};
+  \node[font=\sffamily\tiny\bfseries, text=teal] at (axis cs:ood,67.0) {61.4\% (+21.4)};
+
+% Panel (b): E2E K=2 (N=60) + Row-First Manhattan Ceiling
+\nextgroupplot[
+  ybar=1.2pt,
+  bar width=5.2pt,
+  title={(b) End-to-End $K=2$ ($N=60$) vs.\ Row-First Ceiling},
+  ylabel={E2E Success Rate (\%)},
+  ymin=0, ymax=84,
+  symbolic x coords={dev, tid, ood},
+  xtick=data,
+  xticklabels={dev, test\_id, test\_ood},
+  enlarge x limits=0.28,
+  ymajorgrids=true,
+  grid style={dashed, gray!30},
+  legend columns=3,
+  legend style={at={(0.5,-0.22)}, anchor=north, /tikz/every even column/.append style={column sep=4pt}},
+]
+  \addplot[fill=slate!40, draw=slate] coordinates {(dev,45.0) (tid,58.3) (ood,45.0)};
+  \addplot[fill=amber!70, draw=amber!90!black] coordinates {(dev,45.0) (tid,58.3) (ood,50.0)};
+  \addplot[fill=teal, draw=navy] coordinates {(dev,51.7) (tid,65.0) (ood,61.7)};
+  \addplot[fill=purpleAcc!65, draw=purpleAcc] coordinates {(dev,58.3) (tid,61.7) (ood,53.3)};
+  % Row-First Manhattan ceiling markers per split
+  \addplot[only marks, mark=-, mark size=13pt, line width=1.4pt, color=crimson,
+    legend image code/.code={\draw[crimson, line width=1.4pt] (0cm,0cm)--(0.35cm,0cm);}] coordinates {
+    (dev,60.0) (tid,68.33) (ood,65.0)
+  };
+  \legend{G, WP E+, Coords+CPAT, Grid+CPAT, Row-First}
+  \node[font=\sffamily\tiny\bfseries, text=crimson] at (axis cs:dev,65.5) {RF 36/60};
+  \node[font=\sffamily\tiny\bfseries, text=crimson] at (axis cs:tid,74.2) {41/60};
+  \node[font=\sffamily\tiny\bfseries, text=crimson] at (axis cs:ood,70.8) {39/60};
+\end{groupplot}
+\end{tikzpicture}%
+}
+\caption{Stage~6.2 post-diagnostic exploration (Gate~2, zero retraining on already-seen Stage~5 test environments). \textbf{(a)}~CPAT's strongest empirical regime is Controlled Repair $K=2$ ($+17.1$ to $+21.4$pp over Greedy; $+20.0$pp over WholePath-Ban on \tcode{test\_ood}). \textbf{(b)}~On E2E $K=2$, CPAT lifts frozen \tcode{Coords-M3}, yet the obstacle-blind Row-First Manhattan baseline (red bars: 36/41/39) still exceeds both \tcode{Coords+CPAT} (31/39/37) and \tcode{Grid+CPAT} (35/37/32), and \tcode{dev}'s \tcode{Grid+CPAT} lead does not replicate on held-out test splits.}
+\label{fig:cpat-arms}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Stage~6.2 Innovation~A summary on frozen Stage~5 \tcode{Coords-M3} (0 retraining; full 7-arm continuous tables for both \tcode{Coords+CPAT} and \tcode{Grid+CPAT} in \cref{app:stage62}). Cost columns report full $K\le 2$ chain wall-time (\tcode{Actual Incr.\ /\ Standalone Equiv.}).}
+\label{tab:cpat-main}
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Split & Arm & \makecell[c]{E2E $K=1$\\Succ / Feas} & \makecell[c]{E2E $K=2$\\Succ / Feas} & \makecell[c]{$\Delta$ vs.\ \tcode{G} ($K=2$)\\(95\% CI)} & \makecell[c]{R1 Exact /\\Err-Pref.\ Rep.} & \makecell[c]{Ctrl $K=1\to 2$\\Succ/Feas ($N=70$)} & \makecell[c]{$K\le 2$ Wall (s)\\Act / Std} \\
+\midrule
+\multirow{5}{*}{\tcode{dev}}
+  & \tcode{G} (shared) & 27/34 (45.0\%) & --- & 0.00pp & --- & --- & 0.00 / 2.89 \\
+  & \tcode{arm0\_greedy\_E+} & 27/33 (45.0\%) & 27/33 (45.0\%) & +0.00pp [+0.00,+0.00] & 31/33 / 32/33 & 35/46 $\to$ 37/48 & 4.27 / 7.16 \\
+  & \tcode{arm2\_wholepath\_E+} & 27/29 (45.0\%) & 27/27 (45.0\%) & +0.00pp [+0.00,+0.00] & 0/33 / 26/33 & 35/44 $\to$ 37/41 & 4.25 / 7.14 \\
+  & \textbf{\tcode{arm3\_cpat\_E+}} & \textbf{29/46 (48.3\%)} & \textbf{31/45 (51.7\%)} & \gain{+6.67pp [+1.67,+13.33]} & \gain{0/33 / 0/33} & \textbf{42/54 $\to$ 49/57} & 3.68 / 6.57 \\
+  & \tcode{arm5\_splus\_soft} & 29/36 (48.3\%) & 29/36 (48.3\%) & +3.33pp [+0.00,+8.33] & 27/33 / 29/33 & --- & 14.96 / 17.84 \\
+\midrule
+\multirow{5}{*}{\tcode{test\_id}}
+  & \tcode{G} (shared) & 35/40 (58.3\%) & --- & 0.00pp & --- & --- & 0.00 / 2.77 \\
+  & \tcode{arm0\_greedy\_E+} & 35/40 (58.3\%) & 35/40 (58.3\%) & +0.00pp [+0.00,+0.00] & 24/25 / 25/25 & 30/42 $\to$ 32/42 & 2.43 / 5.19 \\
+  & \tcode{arm2\_wholepath\_E+} & 35/37 (58.3\%) & 35/35 (58.3\%) & +0.00pp [+0.00,+0.00] & 0/25 / 20/25 & 30/40 $\to$ 32/34 & 3.09 / 5.86 \\
+  & \textbf{\tcode{arm3\_cpat\_E+}} & \textbf{37/52 (61.7\%)} & \textbf{39/50 (65.0\%)} & \gain{+6.67pp [+1.67,+13.33]} & \gain{0/25 / 0/25} & \textbf{39/53 $\to$ 46/56} & 2.68 / 5.45 \\
+  & \tcode{arm5\_splus\_soft} & 36/41 (60.0\%) & 36/41 (60.0\%) & +1.67pp [+0.00,+5.00] & 24/25 / 24/25 & --- & 12.81 / 15.58 \\
+\midrule
+\multirow{5}{*}{\tcode{test\_ood}}
+  & \tcode{G} (shared) & 27/34 (45.0\%) & --- & 0.00pp & --- & --- & 0.00 / 3.00 \\
+  & \tcode{arm0\_greedy\_E+} & 30/35 (50.0\%) & 30/35 (50.0\%) & +5.00pp [+0.00,+11.67] & 27/33 / 30/33 & 19/40 $\to$ 28/42 & 3.33 / 6.32 \\
+  & \tcode{arm2\_wholepath\_E+} & 30/32 (50.0\%) & 30/30 (50.0\%) & +5.00pp [+0.00,+11.67] & 0/33 / 25/33 & 20/39 $\to$ 29/36 & 4.08 / 7.08 \\
+  & \textbf{\tcode{arm3\_cpat\_E+}} & \textbf{35/54 (58.3\%)} & \textbf{37/49 (61.7\%)} & \gain{+16.67pp [+8.33,+26.67]} & \gain{0/33 / 0/33} & \textbf{25/51 $\to$ 43/59} & 3.50 / 6.50 \\
+  & \tcode{arm5\_splus\_soft} & 28/36 (46.7\%) & 28/36 (46.7\%) & +1.67pp [+0.00,+5.00] & 30/33 / 31/33 & --- & 14.55 / 17.55 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Innovation A (\code{Coords-M3 + CPAT}): Diagnostic Value Beyond Whole-Path Deduplication.} As shown in \cref{fig:cpat-arms} and \cref{tab:cpat-main}, both \code{WholePath-Ban} and \code{CPAT} eliminate exact-route repetition (0.0\%), yet \code{WholePath-Ban} still repeats the failing prefix on 26/33 (\code{dev}), 20/25 (\code{test\_id}), and 25/33 (\code{test\_ood}) routes---yielding 0 additional E2E rescues over greedy \code{E+}. \code{CPAT} eliminates error-prefix repetition identically (0/33, 0/25, 0/33; 0 hard-ban violations across 889 constrained decodings; 0 infeasibilities; 0 $K=1\to 2$ valid regressions across all 42 \code{E+} panels). Its strongest empirical regime is \textbf{Controlled Repair $K=2$} ($N=70$): $+17.14$pp $[+8.96,+26.76]$ (\code{dev}), $+20.00$pp $[+10.77,+29.17]$ (\code{test\_id}), and $+21.43$pp $[+12.86,+30.00]$ (\code{test\_ood}, $28\to 43/70$; $+20.00$pp $[+11.11,+28.99]$ vs.\ \code{WholePath-Ban} $29\to 43/70$). On E2E $K=2$, paired \code{Coords-M3 CPAT $-$ WholePath-Ban} gains are strictly one-sided: \code{dev} $+6.67$pp $[+1.67,+13.33]$ ($+4/{-}0$, exact sign $p=0.1250$), \code{test\_id} $+6.67$pp $[+1.67,+13.33]$ ($+4/{-}0$, $p=0.1250$), and \code{test\_ood} \textbf{$+11.67$pp $[+5.00,+20.00]$} ($+7/{-}0$, $p=0.0156$).
+
+\textbf{Mandatory Statistical and Scope Limits.}
+(1)~\emph{Symbolic Manhattan Ceiling:} An obstacle-blind Row-First Manhattan baseline solves 36/60 (\code{dev}), 41/60 (\code{test\_id}), and 39/60 (\code{test\_ood})---still above both \code{Coords-M3+CPAT} $K=2$ (31, 39, 37) and \code{Grid-Only M3+CPAT} $K=2$ (35, 37, 32). On \code{RF-Fail} obstacle maps, \code{Coords+CPAT} rescues only $0\to 2/24$, $0\to 1/19$, and $2\to 2/21$ detours; CPAT is thus a \emph{local frozen-model repair improvement}, not general detour planning.
+(2)~\emph{\code{test\_ood} $K=1\to 2$ Feasibility Dip ($54\to 49/60$):} While Valid strictly rises ($35\to 37$, 0 valid regressions), 7 $\mathrm{feasible}=\mathrm{True},\ \mathrm{valid}=\mathrm{False}$ (\code{goal\_not\_reached}) $K=1$ routes fail with \code{out\_of\_bounds} at $K=2$ (6 directly extending their $K=1$ prefix after \code{EOS}-ban and 1 rewriting an earlier step, \tcode{p6v22\_test\_ood\_generate\_00050}), offset by 2 infeasible routes becoming feasible (net $-5$).
+(3)~\emph{\code{S+ Soft-Tabu} Confound:} Gains over \code{S+} baseline are weak ($+2/{+}1/{+}1$ on Coords; $+1/{+}2/{+}0$ on Grid, all CIs touching 0) and confounded with 4-action grammar activation inside \tcode{cpat\_repair\_fn} without a grammar-only \code{S+} control.
+
+\begin{table}[t]
+\centering
+\caption{Stage~6.2 Innovation~B (\tcode{Grid-Only} 2D ASCII serialization) mechanistic negative result and fixed-candidate cross-verifier audit on exact Stage~5 \tcode{Coords-M3 G} collision failures.}
+\label{tab:grid-neg}
+\scriptsize
+\setlength{\tabcolsep}{3.1pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Split & System / Audit & \makecell[c]{\tcode{G} Succ/Feas\\($N=60$)} & \makecell[c]{Verify F1 ($N=70$) /\\Loc ($N=35$)} & \makecell[c]{Col Loc /\\Col Det ($N=9$)} & \makecell[c]{Fixed S5 \tcode{G}\\Col Fails} & \makecell[c]{Col Det\\(Coords S+ / Grid)} & \makecell[c]{Grid False-Acc /\\Parse Err} \\
+\midrule
+\multirow{2}{*}{\tcode{dev}}
+  & \tcode{Coords-M3} (S5) & 27/34 (45.0\%) & 0.8693 / 21/35 & 1/9 / 6/9 & \multirow{2}{*}{23 / 33} & \multirow{2}{*}{2/23 / \warn{2/23}} & \multirow{2}{*}{21 / 0} \\
+  & \tcode{Grid-Only M3}   & 26/33 (43.3\%) & 0.8389 / 20/35 & \warn{0/9} / 4/9 & & & \\
+\midrule
+\multirow{2}{*}{\tcode{test\_id}}
+  & \tcode{Coords-M3} (S5) & 35/40 (58.3\%) & 0.7917 / 20/35 & 0/9 / 1/9 & \multirow{2}{*}{19 / 25} & \multirow{2}{*}{0/19 / \warn{0/19}} & \multirow{2}{*}{\warn{19 / 0}} \\
+  & \tcode{Grid-Only M3}   & 29/34 (48.3\%) & 0.7636 / 18/35 & \warn{0/9} / 1/9 & & & \\
+\midrule
+\multirow{2}{*}{\tcode{test\_ood}}
+  & \tcode{Coords-M3} (S5) & 27/34 (45.0\%) & 0.8693 / 23/35 & 0/9 / 3/9 & \multirow{2}{*}{24 / 33} & \multirow{2}{*}{1/24 / \warn{0/24}} & \multirow{2}{*}{\warn{24 / 0}} \\
+  & \tcode{Grid-Only M3}   & 25/34 (41.7\%) & 0.7967 / 19/35 & \warn{0/9} / 2/9 & & & \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Innovation B (\code{Grid-Only M3}) and Combination.} \cref{tab:grid-neg} documents a decisive negative result: under matched 4,000-example / 3.0-epoch / 210-mask training, \code{Grid-Only M3} trails \code{Coords-M3} across all three splits on \code{G}, Verify F1, Verify Loc, and \code{Ctrl S+}, while on \code{test\_id Ctrl E+} it ties at $K=1$ (30/70 vs.\ 30/70) and slightly leads at $K=2$ (33/70 vs.\ 32/70; still trailing on \code{dev} 32/34 vs.\ 35/37 and \code{test\_ood} 16/19 vs.\ 19/28). On the exact same Stage~5 \code{G} collision failures (23 / 19 / 24), \code{Grid-Only} detects \textbf{2/23, 0/19, and 0/24} (vs.\ \code{Coords S+} R1 2/23, 0/19, 1/24) with \textbf{0 parse errors}---all 43 test-split misses parsed cleanly as \code{valid=True} (0 parse errors). Finally, although \code{Grid+CPAT} beats its own \code{WholePath-Ban} arm on E2E $K=2$ (\code{dev}: $+8/{-}0$, $p=0.0078$; \code{test\_id}: $+7/{-}0$, $p=0.0156$; \code{test\_ood}: $+4/{-}0$, $p=0.1250$) and led \code{Coords+CPAT} on \code{dev} (35 vs.\ 31, $+6.67$pp $[-6.67,+18.33]$), \textbf{that combination lead did not replicate on test splits} (\code{test\_id}: 37 vs.\ 39, $-3.33$pp $[-13.33,+5.00]$; \code{test\_ood}: 32 vs.\ 37, $-8.33$pp $[-18.33,+1.67]$; all three CIs span 0).
+
+% ============================================================================
+\section{Ablation Studies and Error Analysis}
+\label{sec:ablation}
+
+\subsection{Focused Ablations}
+
+\begin{enumerate}[topsep=2pt,itemsep=1.5pt,leftmargin=1.5em]
+  \item \textbf{Candidate Action Numbering (\code{dev} Verify, $N=70$, Tier-1 \#3):} Numbered actions (\code{1:down 2:right}) vs.\ plain actions (\code{down right}) raise Macro-F1 from $0.5489\to 0.8842$ (\gain{$+0.3353\ [+0.2370,+0.4507]$}), Localization Accuracy from $8/35$ (22.9\%) $\to 22/35$ (62.9\%, \gain{$+40.00$pp $[+25.71,+57.14]$}), and cut false-accepts from $22/35\to 8/35$ for only $+11.0$ input tokens (208.56 vs.\ 197.54, exact $+11.01$).
+  \item \textbf{Same-Checkpoint 15\% \code{coord\_null} Main Ablation (\code{E+} vs.\ \code{E+\_null}, $K=1$):} Masking coordinates at inference yields near-null degradation (\code{dev}: 35 vs.\ 34/70, $+1.43$pp $[+0.00,+4.76]$; \code{test\_id}: 30 vs.\ 29/70, $+1.43$pp $[+0.00,+4.92]$; \code{test\_ood}: 19 vs.\ 19/70, $+0.00$pp $[-4.05,+4.17]$), showing that step/reason feedback plus shared ST-CoT weights carry the primary signal.
+  \item \textbf{Gate~1 \code{dev} Feedback Attribution Micro-Probe ($N=70$, $K=1$):} Comparing \code{real\_state} (35/70, Feas 46) vs.\ \code{uninformative\_state} (31/70, Feas 43; still provides the \code{invalid} verdict) vs.\ a \textbf{step-upper-bound-constrained permutation} (25/70, Feas 39; $\text{step}\le L+1$, 0 OOR, though 51/70 donor \code{failed\_action} strings mismatch the receptor action at \code{step}): $\text{Real}-\text{Shuffled}=+14.29$pp $[+4.41,+23.61]$, confirming the repairer attends to feedback fields and is harmed by mismatched diagnostics.
+\end{enumerate}
+
+\subsection{Representative Full-Chain Case Studies}
+
+All 10 cases in \tcode{deliverables/case\_library.md} are deterministically selected (lexicographically first matching \code{sample\_id}) and CPU re-executed via \tcode{p6\_core.execute()}, covering all five Project~6 failure archetypes plus flagship CPAT contrasts. \cref{fig:cases} renders four flagship $6\times 6$ grids; the remaining six cases (Case~2 wrong-step misdiagnosis, Case~4 \code{test\_ood} CPAT $54\to 49$ feasibility dip, Case~5 repair introducing new collision, Case~6 valid non-optimal path \tcode{p6v22\_dev\_repair\_00060} with overhead $+2$, Case~9 clean \code{S+} \code{out\_of\_bounds} rescue, Case~10 \code{Coords G} vs.\ \code{Grid-Only G}) are detailed in \cref{app:cases}.
+
+\begin{figure}[t]
+\centering
+% Shared legend above the 4 grids
+{\scriptsize\sffamily
+  \tikz[baseline=-0.5ex]{\fill[teal!20, draw=teal] (0,0) rectangle (2.6mm,2.6mm); \node[font=\tiny\bfseries, text=teal] at (1.3mm,1.3mm) {S};} Start \quad
+  \tikz[baseline=-0.5ex]{\fill[emerald!22, draw=emerald] (0,0) rectangle (2.6mm,2.6mm); \node[font=\tiny\bfseries, text=emerald] at (1.3mm,1.3mm) {G};} Goal \quad
+  \tikz[baseline=-0.5ex]{\fill[obsCell] (0,0) rectangle (2.6mm,2.6mm);} Obstacle \quad
+  \tikz[baseline=-0.5ex]{\draw[crimson, thick, dashed, -{Stealth[length=1.6mm]}] (0,0.6mm)--(4.5mm,0.6mm);} Fail / Crash (\textcolor{crimson}{$\times$}) \quad
+  \tikz[baseline=-0.5ex]{\draw[amber, thick, -{Stealth[length=1.6mm]}] (0,0.6mm)--(4.5mm,0.6mm);} $K=1$ Partial \quad
+  \tikz[baseline=-0.5ex]{\draw[emerald, very thick, -{Stealth[length=1.6mm]}] (0,0.6mm)--(4.5mm,0.6mm);} Rescued Optimal
+}\\[4pt]
+
+% Subfigure (a): Case 1 - Collision blindness (Coords & Grid-Only)
+\begin{subfigure}[t]{0.24\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.45]
+  \fill[gridBg] (0,0) rectangle (6,6);
+  % Obstacles: [2,4], [2,5], [3,0], [3,2], [5,1]
+  \foreach \r/\c in {2/4, 2/5, 3/0, 3/2, 5/1}{\gridcell{\r}{\c}{obsCell}}
+  \gridcell{1}{4}{teal!22}\gridlabel{1}{4}{S}{teal}
+  \gridcell{2}{1}{emerald!24}\gridlabel{2}{1}{G}{emerald}
+  \draw[step=1, gray!45, very thin] (0,0) grid (6,6);
+  \draw[navy!70, thick] (0,0) rectangle (6,6);
+  % Candidate: down left left left -> hits [2,4] at step 1!
+  \draw[crimson, very thick, dashed, -{Stealth[length=2mm]}] (4.5,4.5) -- (4.5,3.5);
+  \draw[crimson, thick, dotted] (4.5,3.5) -- (1.5,3.5);
+  \node[text=crimson, font=\bfseries\small] at (4.5,3.5) {$\times$};
+  % Reference: left down left left
+  \draw[emerald!70!black, thick, -{Stealth[length=1.8mm]}] (4.3,4.65) -- (3.5,4.65) -- (3.5,3.7) -- (1.7,3.7);
+\end{tikzpicture}
+\caption{\textbf{Case~1} (\code{test\_id}): Both verifiers trace past \code{[2,4]}\# $\to$ \code{valid}.}
+\end{subfigure}\hfill
+% Subfigure (b): Case 3 - Double-error K=1 partial -> K=2 optimal
+\begin{subfigure}[t]{0.24\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.45]
+  \fill[gridBg] (0,0) rectangle (6,6);
+  % Obstacles: [1,2], [3,1], [3,4], [4,1], [4,3]
+  \foreach \r/\c in {1/2, 3/1, 3/4, 4/1, 4/3}{\gridcell{\r}{\c}{obsCell}}
+  \gridcell{5}{5}{teal!22}\gridlabel{5}{5}{S}{teal}
+  \gridcell{5}{0}{emerald!24}\gridlabel{5}{0}{G}{emerald}
+  \draw[step=1, gray!45, very thin] (0,0) grid (6,6);
+  \draw[navy!70, thick] (0,0) rectangle (6,6);
+  % Input: right (OOB [5,6])
+  \draw[crimson, very thick, dashed, -{Stealth[length=2mm]}] (5.5,0.5) -- (6.35,0.5);
+  \node[text=crimson, font=\bfseries\small] at (6.35,0.5) {$\times$};
+  % K=1: left x4 -> stops at [5,1]
+  \draw[amber, very thick, -{Stealth[length=1.8mm]}] (5.3,0.72) -- (1.5,0.72);
+  \fill[amber] (1.5,0.72) circle (3.5pt);
+  % K=2: left x5 -> reaches G [5,0]
+  \draw[emerald, very thick, -{Stealth[length=2mm]}] (5.3,0.28) -- (0.7,0.28);
+\end{tikzpicture}
+\caption{\textbf{Case~3} (\code{test\_ood}): $K=1$ fixes OOB; $K=2$ finishes $L^*=5$.}
+\end{subfigure}\hfill
+% Subfigure (c): Case 7 - Flagship CPAT E2E vs Greedy & WholePath
+\begin{subfigure}[t]{0.24\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.45]
+  \fill[gridBg] (0,0) rectangle (6,6);
+  % Obstacles: [0,0], [4,3], [5,0], [5,1]
+  \foreach \r/\c in {0/0, 4/3, 5/0, 5/1}{\gridcell{\r}{\c}{obsCell}}
+  \gridcell{4}{0}{teal!22}\gridlabel{4}{0}{S}{teal}
+  \gridcell{5}{2}{emerald!24}\gridlabel{5}{2}{G}{emerald}
+  \draw[step=1, gray!45, very thin] (0,0) grid (6,6);
+  \draw[navy!70, thick] (0,0) rectangle (6,6);
+  % Greedy / WP: right right right -> crash [4,3]
+  \draw[crimson, very thick, dashed, -{Stealth[length=2mm]}] (0.6,1.68) -- (3.45,1.68);
+  \node[text=crimson, font=\bfseries\small] at (3.5,1.5) {$\times$};
+  % CPAT bans (R,R)->R, outputs R R D -> G [5,2]
+  \draw[emerald, very thick, -{Stealth[length=2mm]}] (0.6,1.32) -- (2.5,1.32) -- (2.5,0.68);
+  \node[font=\tiny\bfseries, text=purpleAcc, fill=white, inner sep=0.5pt] at (3.0,2.35) {ban R};
+\end{tikzpicture}
+\caption{\textbf{Case~7} (\code{test\_ood}): CPAT bans \code{(R,R)$\to$R} $\to$ \code{R R D} ($L^*=3$).}
+\end{subfigure}\hfill
+% Subfigure (d): Case 8 - 2-Round cumulative CPAT tabu
+\begin{subfigure}[t]{0.24\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.45]
+  \fill[gridBg] (0,0) rectangle (6,6);
+  % Obstacles: [0,2], [1,5], [3,1], [3,3], [3,4]
+  \foreach \r/\c in {0/2, 1/5, 3/1, 3/3, 3/4}{\gridcell{\r}{\c}{obsCell}}
+  \gridcell{3}{2}{teal!22}\gridlabel{3}{2}{S}{teal}
+  \gridcell{4}{5}{emerald!24}\gridlabel{4}{5}{G}{emerald}
+  \draw[step=1, gray!45, very thin] (0,0) grid (6,6);
+  \draw[navy!70, thick] (0,0) rectangle (6,6);
+  % Input: left crashes [3,1]; Greedy/WP: right crashes [3,3]
+  \draw[crimson, very thick, dashed, -{Stealth[length=1.8mm]}] (2.3,2.5) -- (1.5,2.5);
+  \draw[crimson, very thick, dashed, -{Stealth[length=1.8mm]}] (2.7,2.5) -- (3.5,2.5);
+  \node[text=crimson, font=\bfseries\small] at (1.5,2.5) {$\times$};
+  \node[text=crimson, font=\bfseries\small] at (3.5,2.5) {$\times$};
+  % CPAT R1 bans ()->L, R2 bans ()->R -> down right right right
+  \draw[emerald, very thick, -{Stealth[length=2mm]}] (2.5,2.3) -- (2.5,1.5) -- (5.35,1.5);
+  \node[font=\tiny\bfseries, text=purpleAcc, fill=white, inner sep=0.5pt] at (2.5,3.35) {ban L,R};
+\end{tikzpicture}
+\caption{\textbf{Case~8} (\code{test\_ood}): R1/R2 ban \code{L,R} $\to$ \code{D R R R} ($L^*=4$).}
+\end{subfigure}
+\caption{Four deterministically selected, CPU re-executed $6\times 6$ case studies (\tcode{deliverables/case\_library.md}): \textbf{(a)}~Case~1 (\tcode{test\_id\_generate\_00001}), \textbf{(b)}~Case~3 (\tcode{test\_ood\_repair\_00034}), \textbf{(c)}~Case~7 (\tcode{test\_ood\_generate\_00006}, \code{RF-Fail} detour), and \textbf{(d)}~Case~8 (\tcode{test\_ood\_repair\_00002}, 2-round cumulative tabu).}
+\label{fig:cases}
+\end{figure}
+
+% ============================================================================
+\section{Computational Efficiency and Quality--Cost Analysis}
+\label{sec:efficiency}
+
+\subsection{Complete Resource Measurements (Separate CPU vs.\ GPU)}
+
+\begin{table}[t]
+\centering
+\caption{Project-wide computational efficiency and \tcode{CostLedger} accounting ($1\times$ RTX 4060 Ti 8GB vs.\ 20.0 GPU-h cap). Training steps are strictly separated from inference calls and counted once per unique checkpoint.}
+\label{tab:cost}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrccrcc@{}}
+\toprule
+Stage / Ledger & \makecell[r]{Act.\ GPU\\Train Steps} & \makecell[r]{Act.\ GPU\\Infer Calls} & \makecell[c]{Std.\ GPU\\Train / Infer} & \makecell[c]{Act.\ GPU Toks\\In / Out} & \makecell[r]{Act.\ GPU Wall\\(s / GPU-h)} & \makecell[c]{VRAM (MiB)\\Act / Std} & \makecell[c]{CPU Exec\\On / Off} \\
+\midrule
+\tcode{data\_build} (CPU only) & 0 & 0 & 0 / 0 & 0 / 0 & 0.00 (CPU 3.52s) & --- / --- & 0 / 6,912 \\
+\tcode{stage5\_main} (\tcode{cost\_ledger}) & 14,100 & 6,534 & 14,100 / 7,734 & 9.76M / 812k & 1502.40 / 0.4173 & 4533/4896 & 2,732 / 7,311 \\
+\tcode{stage61\_appendix} & 16,050 & 14,403 & 16,050 / 16,803 & 12.68M / 1.12M & 2615.99 / 0.7267 & 4778/5296 & 6,155 / 15,423 \\
+\tcode{stage62\_gate1\_dev} & 3,000 & 2,432 & 3,000 / 2,552 & 3.71M / 225k & 417.23 / 0.1159 & 1753/2338 & 2,172 / 2,345 \\
+\tcode{stage62\_gate2\_all} (0 Retr.) & 0 & 6,460 & 3,000 / 8,980 & 1.55M / 80k & 620.88 / 0.1725 & --- / 1753/2338 & 5,704 / 6,760 \\
+\midrule
+\textbf{SUBTOTAL (5 Primary)} & \textbf{33,150} & \textbf{29,829} & --- & --- & \textbf{5156.51 / 1.4324} & \textbf{4778/5296} & \textbf{16,763 / 38,751} \\
+\midrule
+\tcode{stage5\_phase\_a\_dev\_infer} & 0 & 2,023 & 0 / 2,383 & 291k / 11.6k & 97.40 / 0.0271 & --- / --- & 986 / 2,175 \\
+\tcode{stage5\_phase\_b\_dev\_infer} & 0 & 2,981 & 0 / 3,461 & 456k / 28.6k & 221.91 / 0.0616 & --- / --- & 1,359 / 3,101 \\
+\tcode{stage5\_pilots\_decode} ($4\times 30$) & 0 & 120 & --- & --- / 2.1k & 14.62 / 0.0041 & 1474/1478 & 0 / 0 \\
+\midrule
+\textbf{TOTAL (Accountable GPU)} & \textbf{33,150} & \textbf{34,953} & --- & --- & \textbf{5490.44 / 1.5251} & \textbf{4778/5296} & \textbf{19,108 / 44,027} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Accounting and Code-Guard Precision.} \cref{tab:cost} reports both the five-ledger subtotal (\textbf{1.4324 GPU-h}, 7.16\% of the 20h cap) and the full accountable formal total (\textbf{5,490.44s / 1.5251 GPU-h, 7.63\% of the 20h cap}, 33,150 training steps, 34,953 inference calls). Stage~5's manual phase gates (\tcode{--stop-after phase\_a/phase\_b/all}) reused checkpoints (counting training once) while executing actual GPU \code{dev} inference in Phase~A (2,023 calls, 97.40s) and Phase~B (2,981 calls, 221.91s); the four Option~A pilots' 160 training steps (21.22s) resumed seamlessly into \code{stage5\_main} (0 wasted gradient steps), while their 120 \code{decode\_pilot} calls (14.62s) are accounted above. Gate~2 Standalone separates 3,000 replayed Gate~1 \code{Grid-Only} training steps (\code{cache\_hit=True}, $+0.338$ms manifest rounding delta) from 8,980 inference calls (6,460 actual $+$ 2,520 shared-\code{G} cache hits; CPAT imports \tcode{pred\_e2e\_G.jsonl} at \tcode{run\_stage6\_innovations.py:1022/:1023}, reads source costs at \tcode{:1032}, and logs replayed ledger records at \tcode{:1167}); Gate~2's 6,760 logged offline executor calls decompose exactly into $4{,}480\ \text{eval\_final} + 900\ \text{eval\_r1} + 990\ \text{eval\_in}$ (630 ctrl at \tcode{pipeline.py:597} $+$ 360 E2E at \tcode{pipeline.py:801}) $+ 210\ \text{eval} + 180\ \text{eval\_g}$ (CPU \code{wall\_ms=0.0} denotes unmeasured negligible latency; post-hoc scoring/bootstrap CPU calls are unbilled). \tcode{forbid\_online\_executor()} explicitly wraps standalone \code{verify} (\tcode{src/p6\_models/pipeline.py:248}), all \code{S}/\code{S+} verification and repair branches (\tcode{pipeline.py:345,431}; \tcode{run\_stage6\_innovations.py:537,637,650}), and \code{cross\_verifier} (\tcode{run\_stage6\_innovations.py:1492}); only standard \code{G} generation (\tcode{pipeline.py:668}) is outside that context manager (\tcode{HFModelRunner} has zero executor imports, and all ledgers record \code{executor\_calls\_online == 0}).
+
+\subsection{Efficiency Choices and Quality--Cost Trade-offs}
+
+\begin{enumerate}[topsep=2pt,itemsep=1.5pt,leftmargin=1.5em]
+  \item \textbf{Single Shared 77M Multitask \code{M3} vs.\ 3 Per-Task Models (\code{M0}) and 248M Scaling:} Consolidating three checkpoints into one 77M \code{Flan-T5-small M3} cuts checkpoint storage $3\times$ and matches \code{M0}'s training time (181.4s vs.\ 186.4s, 1,595 MiB VRAM) while leaping \code{Score\_dev} from $0.3169\to 0.6064$. Scaling $3.2\times$ to 248M \code{Flan-T5-base M3} doubles training wall-time (363.5s) and triples VRAM (4,778 MiB) for modest incremental gains ($+1.7$pp \code{test\_id} G, $+8.3$pp \code{test\_ood} G).
+  \item \textbf{Inference-Time CPAT vs.\ Representation Retraining (\code{Grid-Only}):} On \code{test\_ood} E2E, frozen \code{Coords-M3 + CPAT} yields \textbf{$+16.67$pp over \code{G}} ($45.0\%\to 61.7\%$) for just \textbf{3.50s (0.0010 GPU-h, 412 output tokens)} of incremental inference with zero retraining (Gate~2 per-call inference VRAM delta was not logged); Round~2 alone adds $+2$ rescues for 25 calls / 195 output tokens / 1.637s. By contrast, \code{Grid-Only M3} spends 188.8s retraining and $+59\%$ longer inputs (261 vs.\ 165 tokens) while trailing \code{Coords-M3} across all three splits on \code{G}, Verify F1/Loc, and \code{Ctrl S+} (tying \code{test\_id Ctrl E+} $K=1$ at 30/70 and slightly leading $K=2$ at 33/70 vs.\ 32/70).
+  \item \textbf{Token-Cost Penalty of Self-Verification (\code{S+}) vs.\ Symbolic Execution (\code{E+}):} Because ST-CoT verification generates $\sim 32$--35 tokens per check, \code{S+} costs $4\times$ more wall-time and $5\times$ more output tokens (13.0--15.6s for \code{Coords S+} baseline [12.98s \code{test\_id}, 15.02s \code{test\_ood}, 15.65s \code{dev}], 1,759--2,131 out tokens) than \code{E+} (2.4--4.3s, 286--402 out tokens) while achieving lower accuracy due to collision blindness---quantifying the exact cost penalty of neural self-verification when a fast symbolic checker exists.
+\end{enumerate}
+
+% ============================================================================
+\section{Conclusion and Limitations}
+\label{sec:conclusion}
+
+We built a contract-verified, environment-disjoint Generate--Verify--Repair benchmark on PPNL $6\times 6$ single-goal grids and established two complementary findings within \textbf{1.5251 GPU-hours} (7.63\% of the 20h budget across all accountable formal runs): (1)~combining \textbf{indexed ST-CoT} ($+40.00$pp localization from action numbering) with \textbf{multitask training} yields strong super-additivity ($+0.2072$ to $+0.2468$) in a single 77M model (\code{M3}), recovering 40.0\% of double-error OOD plans at $K=2$ with zero valid regressions; and (2)~in post-diagnostic exploration (Gate~1 training \code{Grid-Only M3} on \code{train/dev}; Gate~2 zero retraining on already-seen Stage~5 test environments), \textbf{CPAT} prefix-action tabu decoding eliminates greedy fixed-point collapse ($82$--$96\%\to 0.0\%$), delivering $+17.14$--$21.43$pp Controlled Repair $K=2$ gains over greedy \code{E+} (OOD $+21.43$pp), $+17.14$--$20.00$pp over \code{WholePath-Ban} (OOD $+20.00$pp), and $+11.67$pp $[+5.00,+20.00]$ E2E OOD gains ($p=0.0156$) over \code{WholePath-Ban}, while \code{Grid-Only} 2D serialization provides a clean negative control showing that under this 77M model and frozen training recipe, rewriting obstacle format into a 2D ASCII grid does not resolve collision blindness.
+
+\textbf{Limitations.} (i)~Stage~6.2 Gate~2 CPAT and \code{Grid-Only} evaluations reuse already-seen Stage~5 test environments on a single training seed (\code{405106}) with unadjusted multiple comparisons; (ii)~neural E2E planning (\code{Coords+CPAT} 31/39/37; \code{Grid+CPAT} 35/37/32) still trails an obstacle-blind Row-First Manhattan heuristic (36/41/39) and solves few obstacle-detour maps ($0\to 2 / 0\to 1 / 2\to 2$ for \code{Coords+CPAT}); (iii)~\code{S+ Soft-Tabu} gains are weak (CIs span 0) and confounded with grammar activation; and (iv)~scope is limited to $6\times 6$ single-goal grids ($7\times 7$/denser grids and larger models remain future work).
+
+\bibliographystyle{plainnat}
+\bibliography{reference}
+
+% ============================================================================
+\newpage
+\appendix
+
+\section{Complete Stage~6.1 and Stage~6.2 Verification Tables}
+\label{app:stage61}
+
+\begin{table}[h]
+\centering
+\caption{Stage~6.1 formal $2\times 2$ factor decomposition (\tcode{Flan-T5-small}, \tcode{seed=405106}). Super-additivity $\Delta(M_3-M_0)-[\Delta(M_1-M_0)+\Delta(M_2-M_0)]$ is $+0.2120$ (\tcode{dev}), $+0.2468$ (\tcode{test\_id}), and $+0.2072$ (\tcode{test\_ood}).}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccrrr@{}}
+\toprule
+Sys. & ST-CoT+State / MT & Ckpts & Train (s) & \tcode{dev} Comp (G / F1 / Ctrl E) & \tcode{test\_id} Comp (G / F1 / Ctrl E) & \tcode{test\_ood} Comp (G$^*$ / F1 / Loc / E K1$\to$K2) \\
+\midrule
+\tcode{M0} & No / No   & 3 & 186.4 & \textbf{0.3169} (3.3\% / 0.6317 / 28.6\%) & \textbf{0.3099} (5.0\% / 0.6513 / 22.9\%) & \textbf{0.2450} (3.3\% / 0.6445 / 25.7\% / 5.7$\to$5.7\%) \\
+\tcode{M1} & Yes / No  & 3 & 185.3 & \textbf{0.3868} (3.3\% / 0.8842 / 24.3\%) & \textbf{0.3799} (5.0\% / 0.7754 / 31.4\%) & \textbf{0.3294} (3.3\% / 0.8693 / 62.9\% / 8.6$\to$12.9\%) \\
+\tcode{M2} & No / Yes  & 1 & 177.7 & \textbf{0.3246} (1.7\% / 0.6856 / 27.1\%) & \textbf{0.2844} (0.0\% / 0.6246 / 22.9\%) & \textbf{0.2385} (0.0\% / 0.6728 / 25.7\% / 4.3$\to$7.1\%) \\
+\tcode{M3} & Yes / Yes & 1 & 181.4 & \textbf{0.6064} (45.0\% / 0.8693 / 50.0\%) & \textbf{0.6012} (58.3\% / 0.7917 / 42.9\%) & \textbf{0.5302} (45.0\% / 0.8693 / 65.7\% / 27.1$\to$40.0\%) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Stage~6.1 cross-architecture \tcode{M0}$\to$\tcode{M3} scaling frontier and 3-seed robustness (\tcode{Flan-T5-small M3}, \tcode{seeds=405106/405107/405108}).}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrccc@{}}
+\toprule
+Model (Params) & Sys. & Train (s) & VRAM Alc/Res & \tcode{dev} Comp & \tcode{test\_id} G / VerF1 / Ctrl E K1 & \tcode{test\_ood} G$^*$ / VerF1 / Loc / E K1$\to$K2 \\
+\midrule
+\tcode{flan-t5-small} (77.0M)  & \tcode{M0} & 186.4 & 1435 / 1654 & 0.3169 & 5.0\% / 0.6513 / 22.9\% & 3.3\% / 0.6445 / 25.7\% / 5.7$\to$5.7\% \\
+\tcode{flan-t5-small} (77.0M)  & \tcode{M3} & 181.4 & 1595 / 2176 & \textbf{0.6064} & 58.3\% / 0.7917 / 42.9\% & 45.0\% / 0.8693 / 65.7\% / 27.1$\to$40.0\% \\
+\tcode{bart-base} (139.4M)     & \tcode{M0} & 169.1 & 2431 / 2706 & 0.3072 & 0.0\% / 0.5691 / 20.0\% & 0.0\% / 0.5691 / 22.9\% / 5.7$\to$10.0\% \\
+\tcode{bart-base} (139.4M)     & \tcode{M3} & 172.8 & 2447 / 3534 & \textbf{0.6547} & 55.0\% / 0.9427 / 44.3\% & 45.0\% / 1.0000 / 71.4\% / 27.1$\to$35.7\% \\
+\tcode{flan-t5-base} (247.6M)  & \tcode{M0} & 352.0 & 4533 / 4896 & 0.2857 & 0.0\% / 0.5691 / 21.4\% & 0.0\% / 0.5691 / 25.7\% / 7.1$\to$14.3\% \\
+\tcode{flan-t5-base} (247.6M)  & \tcode{M3} & 363.5 & 4778 / 5296 & \textbf{0.6924} & 60.0\% / 0.8128 / 55.7\% & 53.3\% / 0.8900 / 65.7\% / 37.1$\to$50.0\% \\
+\midrule
+\multicolumn{7}{@{}l@{}}{\textbf{3-Seed \tcode{flan-t5-small M3}:} \tcode{test\_id} G=$54.44\%\pm 9.77$pp (43.3--61.7\%), VerF1=$0.8004\pm 0.0081$, Col Loc=$0.0\%$, Ctrl E+ K2=$46.19\%\pm 6.44$pp;} \\
+\multicolumn{7}{@{}l@{}}{\quad \tcode{test\_ood} G=$48.33\%\pm 5.77$pp, VerF1=$0.8836\pm 0.0534$, Ctrl E+ K2=$34.29\%\pm 7.56$pp.} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\label{app:stage62}
+\begin{table}[h]
+\centering
+\caption{Complete Stage~6.2 Gate~2 7-arm continuous comparison (E2E $N=60$) for both \tcode{Coords-M3 + CPAT} (top; E2E CPAT$-$WholePath $K=2$: $+4/{-}0\ p=0.1250$, $+4/{-}0\ p=0.1250$, $+7/{-}0\ p=0.0156$) and \tcode{Grid-Only M3 + CPAT} (bottom; $+8/{-}0\ p=0.0078$, $+7/{-}0\ p=0.0156$, $+4/{-}0\ p=0.1250$). Row-First Manhattan solves 36/60 (\tcode{dev}), 41/60 (\tcode{test\_id}), 39/60 (\tcode{test\_ood}) vs.\ \tcode{Coords+CPAT} 31/39/37 and \tcode{Grid+CPAT} 35/37/32. All 991 CPAT repair calls (889 with non-empty hard bans) record 0 violations and 0 infeasibilities.}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccccccc@{}}
+\toprule
+Split & Arm & K1 Succ & K1 Feas & K2 Succ & K2 Feas & $\Delta$ vs G (K2) & RF-Fail & R1 Ex./Pref.\ Rep. & Ban/Inf. & K$\le$2 Act/Std (s) \\
+\midrule
+\multicolumn{11}{@{}l@{}}{\textbf{Panel A: Frozen Stage~5 \tcode{Coords-M3 + CPAT} (0 Retraining)}} \\
+\tcode{dev} & \tcode{G} (shared) & 27/60 & 34/60 & --- & --- & 0.00pp & 0/24 & --- & --- & 0.00 / 2.89 \\
+\tcode{dev} & \tcode{arm0\_greedy\_E+} & 27/60 & 33/60 & 27/60 & 33/60 & +0.00pp & 0$\to$0 & 31/33 / 32/33 & 0 / 0 & 4.27 / 7.16 \\
+\tcode{dev} & \tcode{arm1\_grammar\_E+} & 27/60 & 33/60 & 27/60 & 33/60 & +0.00pp & 0$\to$0 & 31/33 / 32/33 & 0 / 0 & 3.43 / 6.32 \\
+\tcode{dev} & \tcode{arm2\_wholepath\_E+} & 27/60 & 29/60 & 27/60 & 27/60 & +0.00pp & 0$\to$0 & 0/33 / 26/33 & 80 / 0 & 4.25 / 7.14 \\
+\tcode{dev} & \textbf{\tcode{arm3\_cpat\_E+}} & 29/60 & 46/60 & \textbf{31/60} & 45/60 & +6.67pp [+1.67,+13.33] & 0$\to$2 & 0/33 / 0/33 & 69 / 0 & 3.68 / 6.57 \\
+\tcode{dev} & \tcode{arm4\_splus\_base} & 27/60 & 33/60 & 27/60 & 33/60 & +0.00pp & 0$\to$0 & 31/33 / 32/33 & 0 / 0 & 15.64 / 18.53 \\
+\tcode{dev} & \tcode{arm5\_splus\_soft} & 29/60 & 36/60 & 29/60 & 36/60 & +3.33pp [+0.00,+8.33] & 0$\to$0 & 27/33 / 29/33 & 0 / 0 & 14.96 / 17.84 \\
+\tcode{test\_id} & \tcode{G} (shared) & 35/60 & 40/60 & --- & --- & 0.00pp & 0/19 & --- & --- & 0.00 / 2.77 \\
+\tcode{test\_id} & \tcode{arm0/1\_greedy/gram} & 35/60 & 40/60 & 35/60 & 40/60 & +0.00pp & 0$\to$0 & 24/25 / 25/25 & 0 / 0 & 2.43 / 5.19 \\
+\tcode{test\_id} & \tcode{arm2\_wholepath\_E+} & 35/60 & 37/60 & 35/60 & 35/60 & +0.00pp & 0$\to$0 & 0/25 / 20/25 & 60 / 0 & 3.09 / 5.86 \\
+\tcode{test\_id} & \textbf{\tcode{arm3\_cpat\_E+}} & 37/60 & 52/60 & \textbf{39/60} & 50/60 & +6.67pp [+1.67,+13.33] & 0$\to$1 & 0/25 / 0/25 & 51 / 0 & 2.68 / 5.45 \\
+\tcode{test\_id} & \tcode{arm4/5\_splus\_b/s} & 35/36 & 40/41 & 35/36 & 40/41 & +0.00 / +1.67pp & 0$\to$0 & 25/24 / 25/24 & 0 / 0 & 12.98 / 12.81 \\
+\tcode{test\_ood} & \tcode{G} (shared) & 27/60 & 34/60 & --- & --- & 0.00pp & 0/21 & --- & --- & 0.00 / 3.00 \\
+\tcode{test\_ood} & \tcode{arm0/1\_greedy/gram} & 30/60 & 35/60 & 30/60 & 35/60 & +5.00pp [+0.00,+11.67] & 0$\to$0 & 27/33 / 30/33 & 0 / 0 & 3.33 / 6.32 \\
+\tcode{test\_ood} & \tcode{arm2\_wholepath\_E+} & 30/60 & 32/60 & 30/60 & 30/60 & +5.00pp [+0.00,+11.67] & 0$\to$0 & 0/33 / 25/33 & 68 / 0 & 4.08 / 7.08 \\
+\tcode{test\_ood} & \textbf{\tcode{arm3\_cpat\_E+}} & 35/60 & 54/60 & \textbf{37/60} & 49/60 & +16.67pp [+8.33,+26.67] & 2$\to$2 & 0/33 / 0/33 & 62 / 0 & 3.50 / 6.50 \\
+\tcode{test\_ood} & \tcode{arm4/5\_splus\_b/s} & 27/28 & 34/36 & 27/28 & 34/36 & +0.00 / +1.67pp & 0$\to$0 & 32/30 / 33/31 & 0 / 0 & 15.02 / 14.55 \\
+\midrule
+\multicolumn{11}{@{}l@{}}{\textbf{Panel B: Gate~1 \tcode{Grid-Only M3 + CPAT} Combination (0 Extra Retraining in Gate~2)}} \\
+\tcode{dev} & \tcode{G} / \tcode{arm0} / \tcode{arm2} & 26/27/27 & 33/34/31 & --/27/27 & --/34/31 & +1.67pp & 0$\to$0 & 32/0 / 33/26 & 0/80 & 3.36 / 4.26 \\
+\tcode{dev} & \textbf{\tcode{arm3\_cpat\_E+}} & 29/60 & 47/60 & \textbf{35/60} & 52/60 & +15.00pp [+6.67,+25.00] & 1$\to$6 & 0/34 / 0/34 & 68 / 0 & 3.71 / 6.64 \\
+\tcode{test\_id} & \tcode{G} / \tcode{arm0} / \tcode{arm2} & 29/30/30 & 34/35/34 & --/30/30 & --/35/31 & +1.67pp & 0$\to$0 & 28/0 / 30/25 & 0/74 & 2.93 / 3.69 \\
+\tcode{test\_id} & \textbf{\tcode{arm3\_cpat\_E+}} & 35/60 & 54/60 & \textbf{37/60} & 49/60 & +13.33pp [+5.00,+21.67] & 1$\to$2 & 0/31 / 0/31 & 60 / 0 & 3.13 / 5.93 \\
+\tcode{test\_ood} & \tcode{G} / \tcode{arm0} / \tcode{arm2} & 25/27/28 & 34/38/33 & --/27/28 & --/38/33 & +3.33 / +5.00pp & 0$\to$0 & 30/0 / 31/22 & 0/73 & 3.50 / 4.28 \\
+\tcode{test\_ood} & \textbf{\tcode{arm3\_cpat\_E+}} & 29/60 & 50/60 & \textbf{32/60} & 51/60 & +11.67pp [+5.00,+20.00] & 0$\to$1 & 0/35 / 0/35 & 65 / 0 & 3.92 / 6.96 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Additional Verified Case Studies and Provenance}
+\label{app:cases}
+
+\begin{itemize}[topsep=2pt,itemsep=2pt,leftmargin=1.4em]
+  \item \textbf{Case~2 --- Wrong Failure Step \& Reason Localization (\tcode{p6v22\_test\_ood\_repair\_00001}):} \code{start=[3,3]}, \code{goal=[0,4]}, obstacle \code{[2,3]}, double-error candidate \code{down up up left} (gold failure: step~3 \code{collision} at \code{[2,3]}). ST-CoT misses the obstacle and blames \code{step=5 | goal\_not\_reached}, misguiding repair into \code{up up up right} (step~1 collision).
+  \item \textbf{Case~4 --- Repair Introducing OOB Failure (\tcode{p6v22\_test\_ood\_generate\_00009}):} \code{start=[1,0]}, \code{goal=[5,2]}. In CPAT E2E, $K=1$ \code{down$\times$4 right$\times$4} is $\mathrm{feasible}=\mathrm{True},\ \mathrm{valid}=\mathrm{False}$ (\code{goal\_not\_reached} at \code{[5,4]}); banning \code{EOS} at $K=2$ forces step-9 \code{down} (\code{out\_of\_bounds} \code{[6,4]}), directly illustrating the $54\to 49$ Feasibility drop.
+  \item \textbf{Case~5 --- Repair Introducing a New Obstacle Collision (\tcode{p6v22\_test\_ood\_repair\_00020}):} \code{start=[1,0]}, \code{goal=[3,4]}, obstacle \code{[3,5]}. Stage~5 Ctrl \code{E+} fixes step-1 \code{out\_of\_bounds} (\code{left}) into \code{right right down right down right right}, colliding with \code{[3,5]} at step~7.
+  \item \textbf{Case~6 --- Valid \& Feasible but Non-Optimal Path (\tcode{p6v22\_dev\_repair\_00060}):} Lexicographically first valid non-optimal path in the \code{Coords-M3 dev} Controlled Repair CPAT panel (\code{start=[1,4]}, \code{goal=[5,4]}, $L^*=4$). Greedy \code{E+} repeats \code{left down$\times$4} verbatim; CPAT bans \code{EOS} (R1) and \code{down} (R2), finding valid 6-step path \code{left down$\times$4 right} (overhead $+2$; note \code{Grid+CPAT} E2E also yields an earlier non-optimal route \tcode{p6v22\_dev\_generate\_00027}, len=6, $L^*=4$).
+  \item \textbf{Case~9 --- Clean Executor-Free \code{S+} Rescue (\tcode{p6v22\_test\_id\_repair\_00019}):} \code{start=[0,2]}, \code{goal=[1,0]}, $L^*=3$. Input \code{up left left} fails step~1 \code{out\_of\_bounds} \code{[-1,2]}. ST-CoT emits \tcode{0:0,2 1:-1,2! || invalid | step=1 | reason=out\_of\_bounds} (passing all 5 gates) and repairs directly to optimal \code{down left left} with 0 executor calls.
+  \item \textbf{Case~10 --- \code{Coords G} Succeeds While \code{Grid-Only G} Fails (\tcode{p6v22\_test\_id\_generate\_00003}):} \code{start=[5,5]}, \code{goal=[4,1]}, $L^*=5$. \code{Coords-M3 G} outputs optimal \code{up left$\times$4}; \code{Grid-Only M3 G} drops \code{up} and terminates prematurely at \code{[5,1]}.
+\end{itemize}
+
+\textbf{Hardware, Software, and Artifact Provenance.} All experiments executed on $1\times$ NVIDIA GeForce RTX 4060 Ti 8GB (CC 8.9, \code{bf16=True}), Python 3.11.18, PyTorch 2.15.0+cu132, Transformers 5.24.1, Git commit \tcode{8315579} (\code{57 passed, 0 skipped}). Frozen checkpoints: \code{Coords-M3} SHA-256 \tcode{30ad583e...}, \code{Grid-Only M3} SHA-256 \tcode{ae2ce839...}, shared 210-sample mask SHA-256 \tcode{1949fd58...}. Pure-CPU exporter \tcode{scripts/export\_final\_deliverables.py} deterministically verifies and exports all tables and cases in $\sim 1.5$s without modifying any frozen archive.
+
+\end{document}

@@ -4,7 +4,7 @@
 
 | Case | Split | `sample_id` | Archetype | Key Lesson |
 | :--- | :--- | :--- | :--- | :--- |
-| **Case 1** | `test_id` | `p6v22_test_id_generate_00001` | Official Archetype 1 — Verifier False-Accept on Collision (Coords-M3 & Grid-Only M3) | Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and confidently ... |
+| **Case 1** | `test_id` | `p6v22_test_id_generate_00001` | Official Archetype 1 — Verifier False-Accept on Collision (Coords-M3 & Grid-Only M3) | Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and parse cleanl... |
 | **Case 2** | `test_ood` | `p6v22_test_ood_repair_00001` | Official Archetype 2 — Wrong Failure Step & Reason Localization (ST-CoT Misdiagnosis) | Gold first failure is step=3 (collision), but ST-CoT misses the obstacle at step 3 and instead blames step=5 (... |
 | **Case 3** | `test_ood` | `p6v22_test_ood_repair_00034` | Official Archetype 3 — Partial Repair of Double Error at K=1, Completed at K=2 | Double-error input fails first at step=1 (out_of_bounds); K=1 eliminates that failure and shifts first error t... |
 | **Case 4** | `test_ood` | `p6v22_test_ood_generate_00009` | Official Archetype 4a — Repair Introduces New Failure (`test_ood` CPAT K1→K2 Feasible Drop 54→49) | Early-stop protects `valid=True` routes (0 valid regressions), NOT `feasible=True, valid=False` (`goal_not_rea... |
@@ -39,7 +39,7 @@ r=5 . # . . . .
 - **Stage 5 `Coords-M3` `S+` R1 Verifier Output**: `0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid`
 - **Stage 6.2 `Grid-Only M3` Cross-Verifier Output**: `0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid` (parsed: `{'parse_ok': True, 'valid': True, 'step': None, 'reason': None, 'strict_parse_ok': True}`)
 - **Stage 5 `S+` Final Route**: `down left left left` → `valid=False`, `reason=collision` (early-stopped due to false-accept!)
-- **Diagnostic Takeaway**: Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and confidently output `valid` (0 parse errors), showing that under this 77M encoder-decoder, frozen training recipe, and 2D ASCII serialization, rewriting obstacle format does not resolve collision blindness.
+- **Diagnostic Takeaway**: Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and parse cleanly as `valid=True` (0 parse errors), showing that under this 77M encoder-decoder, frozen training recipe, and 2D ASCII serialization, rewriting obstacle format does not resolve collision blindness.
 
 ---
 ## Case 2: `p6v22_test_ood_repair_00001` (`test_ood` · Official Archetype 2 — Wrong Failure Step & Reason Localization (ST-CoT Misdiagnosis))

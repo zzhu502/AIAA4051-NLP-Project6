@@ -14,7 +14,7 @@
 - **Subtitle**: *AIAA 4051 NLP Project 6 · Single-Goal PPNL Generate–Verify–Repair Benchmark (`6×6` Env-Disjoint, Single-Error ID & Double-Error OOD)*
 - **Key Headline Strip (4 Highlight Badges)**:
   1. **`M0 → M3` Super-Additivity**: 1 shared 77M model lifts `G` SR `+41.7–53.3pp` (`3.3–5.0% → 45.0–58.3%`) & Verify F1 `+0.14–0.24` (`0.63–0.65 → 0.79–0.87`).
-  2. **Action Numbering (`1:act`)**: `+40.00pp` localization accuracy (`22.9% → 62.9%`) on `dev` with `+11` input tokens.
+  2. **Action Numbering (`1:act`)**: `+40.00pp` localization accuracy (`22.9% → 62.9%`) on `dev` with `+11.0` input tokens.
   3. **Post-Diagnostic CPAT (`0` Retraining)**: `+17.1–21.4pp` Controlled Repair K2 over Greedy `E+` (all 95% CIs > 0); eliminates `82–96% → 0.0%` fixed-point collapse.
   4. **Compute Efficiency**: Total accountable formal GPU = **`1.5251 GPU-h`** (`7.63%` of 20h cap; `1.4324 GPU-h` across 5 primary ledgers) on `1× RTX 4060 Ti 8GB` (`bf16`).
 
@@ -58,7 +58,7 @@ flowchart LR
 
 - **Stage 5 Main Method (`M3`, 1 Shared 77M Checkpoint)**:
   1. **Indexed Action Serialization**: `1:down 2:right ...` anchors step indices cleanly.
-  2. **Structured State-Tracking CoT (`ST-CoT`)**: `0:r0,c0 1:r1,c1 ... || invalid | step=t | reason=r` verified online by **5 deterministic self-consistency gates** (format, start coordinate, 1-step Manhattan dynamics, step-index alignment, verdict consistency) inside `forbid_online_executor()`; failed gates fall back to `state_null` coordinates.
+  2. **Structured State-Tracking CoT (`ST-CoT`)**: `0:r0,c0 1:r1,c1 ... || invalid | step=t | reason=r` inside `forbid_online_executor()` (`pipeline.py:379-397`): verdict parse errors (`parse_ok=False`) keep the current route and stop; predicted `valid=True` early-stops; **only parsed-`invalid` outputs** run 5 public-input online consistency gates (format, start coord, 1-step Manhattan dynamics, step alignment, verdict consistency) and fall back to `state_null` coordinates for repair if a trace gate fails.
   3. **Multitask Joint Training + 15% Deterministic `coord_null` Mask (`210/1,400`)**: Trains a single 77M model on `G + V + R` so trajectory-simulation representations transfer across tasks while calibrating graceful degradation when coordinates are unavailable.
 - **Stage 6.2 Post-Diagnostic Innovation A (`CPAT` — 0 Retraining)**:
   - **Root Diagnosis from Stage 5**: Greedy `E+` repair repeated the exact failed `G` route **`81.8%–96.0%`** of the time (fixed-point collapse!).
@@ -72,7 +72,7 @@ flowchart LR
 ## Panel 3: Sealed Main Results & Post-Diagnostic Exploration (Base Content — 20 pts)
 
 ### A. Stage 5 Sealed Formal Main Results (`Flan-T5-small`, 77M, `K=1` unless noted)
-| Split | System | `G` SR (Feas) | Verify F1 / Loc (N=35) | Ctrl `S/S+` K1 | Ctrl `E/E+` K1 → K2 | E2E `E/E+` K1 |
+| Split | System | `G` SR (Feas) | Verify F1 (N=70) / Loc (N=35) | Ctrl `S/S+` K1 | Ctrl `E/E+` K1 → K2 | E2E `E/E+` K1 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | `test_id` (`m=1`) | `M0` (3 models) | 5.0% (15/60) | 0.6513 / 34.3% | 12.9% | 22.9% → 22.9% | 5.0% |
 | `test_id` (`m=1`) | **`M3` (1 model)** | **58.3%** (40/60) | **0.7917 / 57.1%** | **28.6%** | **42.9% → 45.7%** | **58.3%** |
@@ -91,8 +91,8 @@ flowchart LR
     - R1 error-prefix repeat: `WholePath` `26/33, 20/25, 25/33` → **`CPAT` `0/33, 0/25, 0/33`**!
   - **Honest Ceiling**: Obstacle-blind **Row-First Manhattan** (`36 / 41 / 39`) still exceeds BOTH neural `Coords+CPAT K=2` (`31 / 39 / 37`) and `Grid+CPAT K=2` (`35 / 37 / 32`), confirming CPAT is a local frozen-model repair accelerator rather than general detour planning.
 - **Innovation B — `Grid-Only` 2D ASCII Serialization (Mechanistic Negative Result)**:
-  - Underperforms `Coords-M3` across all 3 splits (`G`: `48.3% vs 58.3%` on `test_id`); on fixed Stage 5 collision failures, `Grid-Only` detects **`0/19` (`test_id`)** and **`0/24` (`test_ood`)** (0 parse errors — 100% confident false-accept, matching `Coords S+` R1 `0/19, 1/24`).
-  - Dev lead of `Grid+CPAT` (`35 vs 31`) **did not replicate** on `test_id` (`37 vs 39`) or `test_ood` (`32 vs 37`).
+  - Trails `Coords-M3` across all 3 splits on `G` (`48.3% vs 58.3%` on `test_id`), `Verify F1`, `Verify Loc`, and `Ctrl S+` (ties `test_id Ctrl E+` K1 at `30/70` and slightly leads K2 at `33/70` vs `32/70`); on fixed Stage 5 collision failures, `Grid-Only` detects **`0/19` (`test_id`)** and **`0/24` (`test_ood`)** — all `43` test collision misses parsed cleanly as `valid=True` (`0` parse errors), vs `Coords S+` R1 `0/19, 1/24`.
+  - Although `Grid+CPAT` beats its own `WholePath-Ban` (`dev` `+8/−0, p=0.0078`; `test_id` `+7/−0, p=0.0156`; `test_ood` `+4/−0, p=0.1250`), its `dev` lead over `Coords+CPAT` (`35 vs 31`) **did not replicate** on `test_id` (`37 vs 39`) or `test_ood` (`32 vs 37`).
 - **`S+ Soft-Tabu` (Exploratory Weak Signal)**: `+2 / +1 / +1` over `S+` baseline (all CIs touch 0; confounded with 4-action grammar activation), confirming verifier collision blindness remains the binding constraint for executor-free `S+`.
 
 ---
@@ -123,7 +123,7 @@ flowchart LR
    For accumulated tabu edge set $H = \{(\pi_j, a_j)\}_{j=1}^k$, subword-trie masking over canonical 4-action sequences guarantees every decoded sequence $y \notin \bigcup_{(\pi,a)\in H} \{\pi \cdot a \cdot \Sigma^*\}$ (or explicit `cpat_infeasible` flag if the allowed set becomes empty). Hence fixed-point repetition and error-prefix recurrence drop identically to **0%** without weight updates. **Empirical Audit**: `0` violations across `889` non-empty hard-ban decodings (`0` infeasibilities).
 3. **Theorem 3 — Self-Verification Bottleneck Bound (`S+`)**:
    $$\Delta \mathrm{SR}_{S+} \le P(\text{fail}) \cdot \mathrm{Recall}_{\text{ver}}(\text{fail}) \cdot P(\text{fix} \mid \text{self-fb}) - P(\text{valid}) \cdot \mathrm{FPR}_{\text{ver}}(\text{valid}) \cdot P(\text{break})$$
-   On Stage 5 `G` failures, `70%–76%` are collisions where verifier recall is `0%–9%`, upper-bounding `S+` E2E gain near zero regardless of repair quality (`S+` vs `G` = `+0.00pp` on all 3 splits).
+   On Stage 5 `G` failures, `70%–76%` are collisions where verifier recall is `0%–9%`, upper-bounding `S+` E2E gain near zero regardless of repair quality: Stage 5 `M3 S+` Round-1 triggers repair on only `6/60` (`dev`), `1/60` (`test_id`), and `3/60` (`test_ood`) routes — capping maximum possible net gain at those exact trigger rates (actual `S+` vs `G` = `+0.00pp` on all 3 splits).
 
 ---
 
@@ -134,7 +134,7 @@ flowchart LR
 1. **Case 1 (`p6v22_test_id_generate_00001`) — Collision Blindness Across BOTH Serializations**:
    - `start=[1,4]`, `goal=[2,1]`, obstacle at `[2,4]`. Candidate `down left left left` hits `[2,4]` at step 1.
    - **Coords-M3 S+ R1**: `0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid` (false-accept!).
-   - **Grid-Only M3 Cross-Verifier**: `0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid` (identical false-accept!).
+   - **Grid-Only M3 Cross-Verifier**: `0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid` (parsed cleanly as `valid=True`, `0` parse errors!).
 2. **Case 3 (`p6v22_test_ood_repair_00034`) — Double-Error `K=1` Partial Fix → `K=2` Optimal Rescue**:
    - `start=[5,5]`, `goal=[5,0]`, `L*=5`. Double-error input `right left left left` → step 1 `out_of_bounds` `[5,6]`.
    - **K=1 `E+`**: `left left left left` (fixes error #1, exposes error #2: step 5 `goal_not_reached` `[5,1]`).
