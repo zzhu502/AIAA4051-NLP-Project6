@@ -3,8 +3,8 @@
 > **Experimental Hygiene & Scope Separation**:
 > - **Tables 1–4 (Stage 5 Sealed Main Line, `artifacts/formal/run_formal_v22/`)**: One-shot formal test evaluation under frozen v2.2 contract (`seed=405106`, `4,000/200/200/200` env-disjoint split, `≤3.0 epochs`).
 > - **Table 5 (Stage 6.1 Isolated Tier-2 Appendix, `artifacts/formal/tier2_stage6/`)**: Cross-architecture M3, 3-seed sensitivity (`405106/405107/405108`), and formal 2×2 factor decomposition (`M0/M1/M2/M3`).
-> - **Tables 6A–6C (Stage 6.2 Post-Diagnostic Exploration, `artifacts/formal/tier2_stage6_innovations_gate2/`, commit `8315579`)**: Designed post-diagnostically from failure traces, developed/gated on `train/dev`, and evaluated once on already-seen test environments with **0 retraining** (`Coords-M3=30ad583e...`, `Grid-Only M3=ae2ce839...`, shared 210-mask `1949fd58...`).
-> - **Table 7 (Project-Wide Computational Efficiency)**: All runs executed on `1× NVIDIA GeForce RTX 4060 Ti 8GB` (CC `8.9`, `bf16=True`, instructor-authorized 2026-12-01), with Training Steps strictly separated from Inference Calls, Actual vs Standalone-Equivalent spend separated, and exact offline `execute()` breakdown disclosed.
+> - **Tables 6A–6C (Stage 6.2 Post-Diagnostic Exploration, commit `8315579`)**: Designed post-diagnostically from Stage 5 failure traces. **Gate 1** (`artifacts/formal/tier2_stage6_innovations/`) trained `Grid-Only M3` on `train/dev` and ran the `dev` gate; **Gate 2** (`artifacts/formal/tier2_stage6_innovations_gate2/`) performed **0 retraining** and evaluated once across `dev / test_id / test_ood` using the already-seen Stage 5 test environments (`Coords-M3=30ad583e...`, `Grid-Only M3=ae2ce839...`, shared 210-mask `1949fd58...`).
+> - **Table 7 (Project-Wide Computational Efficiency)**: All runs executed on `1× NVIDIA GeForce RTX 4060 Ti 8GB` (CC `8.9`, `bf16=True`, instructor-authorized 2026-12-01), separating Training Steps from Inference Calls, Actual vs Standalone-Equivalent spend, Selected Final Ledgers Subtotal vs All Accountable Formal GPU Total, and exact offline `execute()` breakdown.
 
 ## Table 1. Stage 5 Three-Baseline `M0` Selection & Quality–Cost Pareto (`K=1`, Selected Strictly on `dev`)
 
@@ -18,17 +18,17 @@
 
 > Note: On `test_ood`, `Verify (N=70)` and `Controlled Repair (N=70)` evaluate **controlled double-error OOD**, while `End-to-End Generate (N=60)` is a **holdout-environment E2E control**. All Stage 5 valid outputs achieved `Opt-Given-Success = 100.0%` (`n_optimal == n_success`).
 
-| Split | System | `G` Succ / Feas / Opt (N=60) | Verify Macro-F1 (Strict) | Verify Loc (N=35) | Ctrl `S/S+` K1 (Succ/Feas, N=70) | Ctrl `E/E+` K1 (Succ/Feas, N=70) | Ctrl `E/E+` K2 (Succ/Feas, N=70) | E2E `S/S+` K1 (N=60) | E2E `E/E+` K1 (N=60) |
+| Split | System | `G` Succ/Feas/Opt (N=60) | Verify Macro-F1 (Strict) | Verify Loc (N=35) | Ctrl `S/S+` K1 (Succ/Feas/Opt, N=70) | Ctrl `E/E+` K1 (Succ/Feas/Opt, N=70) | Ctrl `E/E+` K2 (Succ/Feas/Opt, N=70) | E2E `S/S+` K1 (N=60) | E2E `E/E+` K1 (N=60) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `dev` | `Zero-shot G` | 0/0/0 (0.0%) | — | — | — | — | — | — | — |
-| `dev` | `M0 (Per-Task Baseline)` | 2/10/2 (3.3%) | 0.6317 (N/A) | 10/35 (28.6%) | 11/31 (15.7%) | 20/46 (28.6%) | 20/47 (28.6%) | 2/60 (3.3%) | 2/60 (3.3%) |
-| `dev` | `M3 (ST-CoT+State+MT)` | 27/34/27 (45.0%) | 0.8693 (0.8604) | 21/35 (60.0%) | 28/47 (40.0%) | 35/46 (50.0%) | 37/48 (52.9%) | 27/60 (45.0%) | 27/60 (45.0%) |
+| `dev` | `M0 (Per-Task Baseline)` | 2/10/2 (3.3%) | 0.6317 (N/A) | 10/35 (28.6%) | 11/31/11 (15.7%) | 20/46/20 (28.6%) | 20/47/20 (28.6%) | 2/60 (3.3%) | 2/60 (3.3%) |
+| `dev` | `M3 (ST-CoT+State+MT)` | 27/34/27 (45.0%) | 0.8693 (0.8604) | 21/35 (60.0%) | 28/47/28 (40.0%) | 35/46/35 (50.0%) | 37/48/37 (52.9%) | 27/60 (45.0%) | 27/60 (45.0%) |
 | `test_id (ID, m=1)` | `Zero-shot G` | 0/0/0 (0.0%) | — | — | — | — | — | — | — |
-| `test_id (ID, m=1)` | `M0 (Per-Task Baseline)` | 3/15/3 (5.0%) | 0.6513 (N/A) | 12/35 (34.3%) | 9/33 (12.9%) | 16/46 (22.9%) | 16/45 (22.9%) | 3/60 (5.0%) | 3/60 (5.0%) |
-| `test_id (ID, m=1)` | `M3 (ST-CoT+State+MT)` | 35/40/35 (58.3%) | 0.7917 (0.7814) | 20/35 (57.1%) | 20/38 (28.6%) | 30/42 (42.9%) | 32/42 (45.7%) | 35/60 (58.3%) | 35/60 (58.3%) |
+| `test_id (ID, m=1)` | `M0 (Per-Task Baseline)` | 3/15/3 (5.0%) | 0.6513 (N/A) | 12/35 (34.3%) | 9/33/9 (12.9%) | 16/46/16 (22.9%) | 16/45/16 (22.9%) | 3/60 (5.0%) | 3/60 (5.0%) |
+| `test_id (ID, m=1)` | `M3 (ST-CoT+State+MT)` | 35/40/35 (58.3%) | 0.7917 (0.7814) | 20/35 (57.1%) | 20/38/20 (28.6%) | 30/42/30 (42.9%) | 32/42/32 (45.7%) | 35/60 (58.3%) | 35/60 (58.3%) |
 | `test_ood (OOD, m=2 ver/rep)` | `Zero-shot G` | 0/0/0 (0.0%) | — | — | — | — | — | — | — |
-| `test_ood (OOD, m=2 ver/rep)` | `M0 (Per-Task Baseline)` | 2/13/2 (3.3%) | 0.6445 (N/A) | 9/35 (25.7%) | 3/31 (4.3%) | 4/37 (5.7%) | 4/38 (5.7%) | 2/60 (3.3%) | 2/60 (3.3%) |
-| `test_ood (OOD, m=2 ver/rep)` | `M3 (ST-CoT+State+MT)` | 27/34/27 (45.0%) | 0.8693 (0.8356) | 23/35 (65.7%) | 12/38 (17.1%) | 19/40 (27.1%) | 28/42 (40.0%) | 27/60 (45.0%) | 30/60 (50.0%) |
+| `test_ood (OOD, m=2 ver/rep)` | `M0 (Per-Task Baseline)` | 2/13/2 (3.3%) | 0.6445 (N/A) | 9/35 (25.7%) | 3/31/3 (4.3%) | 4/37/4 (5.7%) | 4/38/4 (5.7%) | 2/60 (3.3%) | 2/60 (3.3%) |
+| `test_ood (OOD, m=2 ver/rep)` | `M3 (ST-CoT+State+MT)` | 27/34/27 (45.0%) | 0.8693 (0.8356) | 23/35 (65.7%) | 12/38/12 (17.1%) | 19/40/19 (27.1%) | 28/42/28 (40.0%) | 27/60 (45.0%) | 30/60 (50.0%) |
 
 ## Table 3. Per-Failure-Type Breakdown on BOTH `test_id` (m=1) and `test_ood` (m=2) — Verification & Controlled Repair
 
@@ -75,7 +75,7 @@
 
 ## Table 6A. Stage 6.2 Post-Diagnostic Innovation A — Frozen Stage 5 `Coords-M3 + CPAT` (4 E+ Arms + 2 S+ Arms, 0 Retraining)
 
-> Cost columns cover the **full `K≤2` chain** (`Actual Incr.` excludes shared `G`; `Standalone Equiv.` includes exact per-sample shared `G` cost from the source ledger). Obstacle-blind **Row-First Manhattan baseline** solves `36/60` (`dev`), `41/60` (`test_id`), and `39/60` (`test_ood`) — still above neural E2E CPAT `K=2` (`31`, `39`, `37`).
+> Cost columns cover the **full `K≤2` chain** (`Actual Incr.` excludes shared `G`; `Standalone Equiv.` includes exact per-sample shared `G` cost from the source ledger). Obstacle-blind **Row-First Manhattan baseline** solves `36/60` (`dev`), `41/60` (`test_id`), and `39/60` (`test_ood`) — still above neural E2E `Coords-M3 + CPAT` `K=2` (`31`, `39`, `37`).
 
 | Split | Arm | E2E `K=1` Succ (N=60) | E2E `K=1` Feas (N=60) | E2E `K=2` Succ (N=60) | E2E `K=2` Feas (N=60) | `Δ vs G` (`K=1`, 95% CI) | `Δ vs G` (`K=2`, 95% CI) | `RF-Fail Detours` (`K1→K2`) | `R1` Exact / Err-Prefix Rep | Hard-Ban Fired / Infeas | K≤2 Actual Wall / Out Toks | K≤2 Standalone Wall / Out Toks |
 | :--- | :--- | :---: | :---: | :---: | :---: | ---: | ---: | :---: | :---: | :---: | :---: | :---: |
@@ -106,11 +106,11 @@
 - **`dev`**: E2E `CPAT − WholePath (K2)` = +6.67pp [+1.67, +13.33] (`+4/−0`, exact sign `p=0.1250`); Ctrl `CPAT − WholePath (K2)` = +17.14pp [+8.96, +26.76] | E2E `SoftTabu − Base S+ (K1)` = +3.33pp [+0.00, +8.33] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 35/46→37/48, `WholePath` 35/44→37/41, **`CPAT` 42/54→49/57** (`CPAT − Greedy K1`: +10.00pp [+2.94, +19.44], `K2`: +17.14pp [+8.96, +26.76])
 - **`test_id`**: E2E `CPAT − WholePath (K2)` = +6.67pp [+1.67, +13.33] (`+4/−0`, exact sign `p=0.1250`); Ctrl `CPAT − WholePath (K2)` = +20.00pp [+10.77, +29.17] | E2E `SoftTabu − Base S+ (K1)` = +1.67pp [+0.00, +5.00] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 30/42→32/42, `WholePath` 30/40→32/34, **`CPAT` 39/53→46/56** (`CPAT − Greedy K1`: +12.86pp [+5.71, +21.54], `K2`: +20.00pp [+10.77, +29.17])
 - **`test_ood`**: E2E `CPAT − WholePath (K2)` = +11.67pp [+5.00, +20.00] (`+7/−0`, exact sign `p=0.0156`); Ctrl `CPAT − WholePath (K2)` = +20.00pp [+11.11, +28.99] | E2E `SoftTabu − Base S+ (K1)` = +1.67pp [+0.00, +5.00] *(confounded with 4-action grammar activation)* | Ctrl Repair (N=70, Succ/Feas): `Greedy` 19/40→28/42, `WholePath` 20/39→29/36, **`CPAT` 25/51→43/59** (`CPAT − Greedy K1`: +8.57pp [+2.86, +15.15], `K2`: +21.43pp [+12.86, +30.00])
-- **`test_ood` E2E `arm3_cpat_E+` K1→K2 Feasibility Accounting (`54→49/60` while Valid rises `35→37/60`, 0 valid regressions)**: `True→True=47`, `True→False=7` (all `{'out_of_bounds': 7}` after EOS-ban forced extension of safe `goal_not_reached` routes), `False→True=2`, `False→False=4`.
+- **`test_ood` E2E `arm3_cpat_E+` K1→K2 Feasibility Accounting (`54→49/60` while Valid rises `35→37/60`, 0 valid regressions)**: `True→True=47`, `True→False=7` (all `{'out_of_bounds': 7}`: `6` directly extending their K=1 `goal_not_reached` prefix after EOS-ban, and `1` rewriting an earlier step `p6v22_test_ood_generate_00050`), `False→True=2`, `False→False=4`.
 
 ## Table 6C. Stage 6.2 Post-Diagnostic Combination — `Grid-Only M3 + CPAT` (4 E+ Arms + 2 S+ Arms, 0 Extra Retraining)
 
-> Cost columns cover the **full `K≤2` chain** (`Actual Incr.` excludes shared `G`; `Standalone Equiv.` includes exact per-sample shared `G` cost from the source ledger). Obstacle-blind **Row-First Manhattan baseline** solves `36/60` (`dev`), `41/60` (`test_id`), and `39/60` (`test_ood`) — still above neural E2E CPAT `K=2` (`31`, `39`, `37`).
+> Cost columns cover the **full `K≤2` chain** (`Actual Incr.` excludes shared `G`; `Standalone Equiv.` includes exact per-sample shared `G` cost from the source ledger). Obstacle-blind **Row-First Manhattan baseline** solves `36/60` (`dev`), `41/60` (`test_id`), and `39/60` (`test_ood`) — still above neural E2E `Grid-Only M3 + CPAT` `K=2` (`35`, `37`, `32`).
 
 | Split | Arm | E2E `K=1` Succ (N=60) | E2E `K=1` Feas (N=60) | E2E `K=2` Succ (N=60) | E2E `K=2` Feas (N=60) | `Δ vs G` (`K=1`, 95% CI) | `Δ vs G` (`K=2`, 95% CI) | `RF-Fail Detours` (`K1→K2`) | `R1` Exact / Err-Prefix Rep | Hard-Ban Fired / Infeas | K≤2 Actual Wall / Out Toks | K≤2 Standalone Wall / Out Toks |
 | :--- | :--- | :---: | :---: | :---: | :---: | ---: | ---: | :---: | :---: | :---: | :---: | :---: |
@@ -167,14 +167,19 @@
 | Stage / Ledger | Scope | Actual GPU Train Steps | Actual GPU Infer Calls | Standalone GPU Train Steps / Infer Calls | Actual GPU In / Out Toks | Actual GPU Wall (s) / GPU-h | Standalone GPU Wall (s) / GPU-h | Peak VRAM Act / Std (MiB) | CPU Exec Online / Offline |
 | :--- | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `data_build` | Stage 1 Data Build (CPU only) | 0 | 0 | 0 / 0 | 0 / 0 | 0.00s / 0.0000 (CPU 3.52s) | 0.00s / 0.0000 | — / — | 0 / 6,912 |
-| `stage5_main` | Stage 5 Sealed Main Line (`run_formal_v22`) | 14,100 | 6,534 | 14,100 / 7,734 | 9,762,243 / 812,038 | 1502.40s / 0.4173 | 1569.77s / 0.4360 | 4533/4896 / 4533/4896 | 2,732 / 7,311 |
+| `stage5_main` | Stage 5 Sealed Main Line (`run_formal_v22/cost_ledger.jsonl`) | 14,100 | 6,534 | 14,100 / 7,734 | 9,762,243 / 812,038 | 1502.40s / 0.4173 | 1569.77s / 0.4360 | 4533/4896 / 4533/4896 | 2,732 / 7,311 |
 | `stage61_appendix` | Stage 6.1 Isolated Appendix (`tier2_stage6`) | 16,050 | 14,403 | 16,050 / 16,803 | 12,676,577 / 1,118,729 | 2615.99s / 0.7267 | 2744.46s / 0.7623 | 4778/5296 / 4778/5296 | 6,155 / 15,423 |
 | `stage62_gate1_dev` | Stage 6.2 Gate 1 (`dev` + Grid-Only Train) | 3,000 | 2,432 | 3,000 / 2,552 | 3,705,999 / 225,065 | 417.23s / 0.1159 | 423.25s / 0.1176 | 1753/2338 / 1753/2338 | 2,172 / 2,345 |
 | `stage62_gate2_all` | Stage 6.2 Gate 2 (`dev/test_id/test_ood`, 0 Retrain) | 0 | 6,460 | 3,000 / 8,980 | 1,549,328 / 79,681 | 620.88s / 0.1725 | 931.79s / 0.2588 | — / 1753/2338 | 5,704 / 6,760 |
-| **TOTAL (Actual Formal GPU)** | **All Formal Stages Combined** | **33,150** | **29,829** | — | — | **5156.51s / 1.4324 GPU-h** (7.16% of 20h cap) | — | **4778 / 5296** | **16,763 / 38,751** |
+| **SUBTOTAL (Selected Final Ledgers)** | **Above 5 Primary Ledgers Only** | **33,150** | **29,829** | — | — | **5156.51s / 1.4324 GPU-h** (7.16% of 20h cap) | — | **4778 / 5296** | **16,763 / 38,751** |
+| `stage5_phase_a_dev_infer` | Stage 5 Gate A `dev` Infer Only (train counted once in `stage5_main`) | 0 | 2,023 | 0 / 2,383 | 290,983 / 11,589 | 97.40s / 0.0271 | 119.95s / 0.0333 | — / — | 986 / 2,175 |
+| `stage5_phase_b_dev_infer` | Stage 5 Gate B `dev` Infer Only (train counted once in `stage5_main`) | 0 | 2,981 | 0 / 3,461 | 455,645 / 28,583 | 221.91s / 0.0616 | 249.08s / 0.0692 | — / — | 1,359 / 3,101 |
+| `stage5_pilots_decode` | 4 Option A Pilots Decode Benchmarks (`4×30`; 160 train steps in `stage5_main`) | 0 | 120 | — | — / 2,088 | 14.62s / 0.0041 | — | 1474/1478 / 1474/1478 | 0 / 0 |
+| **TOTAL (All Accountable Formal GPU)** | **Full Formal Track (Training Counted Once)** | **33,150** | **34,953** | — | — | **5490.44s / 1.5251 GPU-h** (7.63% of 20h cap) | — | **4778 / 5296** | **19,108 / 44,027** |
 
-> **精确记账与代码守卫口径 (Corrected Per External Audit)**:
-> 1. **训练步数与推理调用严格分列**：Stage 6.2 Gate 2 的 Standalone 原始汇总 `11,980` 实为 `3,000` 历史 Grid-Only 训练步（`cache_hit=True` 回放，因 manifest 秒数保留三位小数较 Gate 1 原始计时多 `0.338 ms`）+ `8,980` 推理调用（其中 `6,460` 实际增量 + `2,520` 共享 `G` 缓存回放：`2,160` 来自 36 组 CPAT 臂×60 样本 + `360` 来自 `grid_only` 常规评估 `S+/E+` 共享 `G`）。Gate 2 实际推理显存峰值未逐调用记录（故 Actual VRAM 栏记 `—`）。
-> 2. **Gate 2 执行器明细**：在线 `5,704` 次、已记账离线 `6,760` 次 = `eval_final` `4480` + `eval_r1` `900` + `eval_in`（`pipeline.py:801` 案例输入路线回放）`990` + `eval`（重生成评估）`210` + `eval_g`（`G` 评估）`180`；后处理评分/曼哈顿绕障/自助法内的纯 CPU 复算不另记账，账面 CPU `wall_ms=0.0` 表示未计时。
-> 3. **执行器代码守卫准确边界**：`S` / `S+` 验证与自反馈分支以及固定候选 `cross_verifier` 显式运行在 `forbid_online_executor()` 守卫内；常规 `G`（`pipeline.py:664`）与独立 `verify` 入口未显式包裹该上下文管理器，但全量账本实测 `executor_calls_online == 0`。
-> 4. **Option A 可续训 Pilot 零浪费核算**：正式轨全部 4 个 40 步 Pilot（`flan_t5_small:pt_generate` 4.30s、`flan_t5_base:pt_generate` 8.05s、`bart_base:pt_generate` 4.47s、`flan_t5_small:M3` 4.41s，共 21.22s / 160 步）均无缝续训并已完整计入 `stage5_main` 账本，全项目正式轨实耗 `1.4324 GPU-h`（仅占 20 GPU-h 规划上限的 `7.16%`）。
+> **精确记账、上游核验与代码守卫口径 (Verified Full Formal Audit)**:
+> 1. **主账本小计 vs 全正式轨可核算总计**：上方 5 份主账本小计为 `33,150` 训练步、`29,829` 推理调用、`5156.51s / 1.4324 GPU-h`（占 20h 额度 `7.16%`）。因 Stage 5 人工分阶段闸门（`--stop-after phase_a / phase_b / all`）虽复用已训权重（训练步仅计一次）但在 Phase A 与 Phase B 实际执行了 `2,023` 次（`97.40s`）与 `2,981` 次（`221.91s`）`dev` GPU 推理，且 4 个 Option A Pilot 另执行了 `120` 次（`4×30`，`14.62s`）解码基准测试（`decode_pilot`），将上述实际 GPU 推理全部纳入后，**全正式轨可核算合计为 `33,150` 训练步、`34,953` 次推理、`5490.44s / 1.5251 GPU-h`（占 20h 额度 `7.63%`）**。4 个 Option A Pilot 的 `160` 个训练步（`21.22s`）均无缝续训并已完整计入 `stage5_main`（0 浪费梯度步）。
+> 2. **训练步数与推理调用严格分列**：Stage 6.2 Gate 2 的 Standalone 原始汇总 `11,980` 实为 `3,000` 历史 Grid-Only 训练步（`cache_hit=True` 回放，因 manifest 秒数保留三位小数较 Gate 1 原始计时多 `0.338 ms`）+ `8,980` 推理调用（其中 `6,460` 实际增量 + `2,520` 共享 `G` 缓存回放：`2,160` 来自 36 组 CPAT 臂×60 样本 + `360` 来自 `grid_only` 常规评估 `S+/E+` 共享 `G`）。Gate 2 实际推理显存峰值未逐调用记录（故 Actual VRAM 栏记 `—`，未对 Gate 2 推理显存增量作无实测宣称）。
+> 3. **Gate 2 执行器明细**：在线 `5,704` 次、已记账离线 `6,760` 次 = `eval_final` `4480` + `eval_r1` `900` + `eval_in`（`pipeline.py:801` 案例输入路线回放：受控修复 `630` + E2E `360`）`990` + `eval`（重生成评估）`210` + `eval_g`（`G` 评估）`180`；后处理评分/曼哈顿绕障/自助法内的纯 CPU 复算不另记账，账面 CPU `wall_ms=0.0` 表示未计时。
+> 4. **执行器代码守卫准确边界**：独立 `verify` 入口（`src/p6_models/pipeline.py:248`）、全部 `S` / `S+` 验证与自反馈/修复分支（`pipeline.py:345,431`、`run_stage6_innovations.py:537,637,650`）以及固定候选 `cross_verifier`（`run_stage6_innovations.py:1492`）均显式运行在 `forbid_online_executor()` 守卫内；仅常规 `G` 生成调用（`pipeline.py:668`）未包裹该上下文管理器（`HFModelRunner` 无执行器依赖，且全量账本实测 `executor_calls_online == 0`，其后 `:723` 的 `execute()` 为离线评估 `online=False`）。
+> 5. **正式数据集上游 Layer 2 执行器核验（`data_manifest.json`）**：共核验 `6,912` 个唯一 `(task, route)` 对（`7,820` 次出现），其中 **`6,305` 个规范 4 动作 `(task, route)` 对与上游 `executor-point-sg.py` 的 `is_goal` 返回码 0 失配（100% 一致）**；**`607` 个含非规范动作（如 `jump`）的对中有 `370` 个返回码存在预期分歧**（上游宽松解析跳过未知词元，本项目严格执行器将其判为 `illegal_action` 并给出首错步与原因）。

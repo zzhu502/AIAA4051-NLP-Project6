@@ -16,7 +16,7 @@
   1. **`M0 → M3` Super-Additivity**: 1 shared 77M model lifts `G` SR `+41.7–53.3pp` (`3.3–5.0% → 45.0–58.3%`) & Verify F1 `+0.14–0.24` (`0.63–0.65 → 0.79–0.87`).
   2. **Action Numbering (`1:act`)**: `+40.00pp` localization accuracy (`22.9% → 62.9%`) on `dev` with `+11` input tokens.
   3. **Post-Diagnostic CPAT (`0` Retraining)**: `+17.1–21.4pp` Controlled Repair K2 over Greedy `E+` (all 95% CIs > 0); eliminates `82–96% → 0.0%` fixed-point collapse.
-  4. **Compute Efficiency**: Total formal project = **`1.4324 GPU-h`** (`7.16%` of 20h cap) on `1× RTX 4060 Ti 8GB` (`bf16`).
+  4. **Compute Efficiency**: Total accountable formal GPU = **`1.5251 GPU-h`** (`7.63%` of 20h cap; `1.4324 GPU-h` across 5 primary ledgers) on `1× RTX 4060 Ti 8GB` (`bf16`).
 
 ---
 
@@ -37,7 +37,7 @@
 - **Benchmark Hygiene (`formal-v2.2`, `seed=405106`)**:
   - Official PPNL `6×6` single-goal environments partitioned strictly by `env_hash` (**0 environment overlap** across `train / dev / test_id / test_ood`: `637 / 60 / 60 / 60` unique maps).
   - Budgets: `4,000` train (`1,200 G / 1,400 V / 1,400 R`), `200` each for `dev`, `test_id` (`m=1` single error), and `test_ood` (`m=2` double error for Verify/Repair; held-out env E2E control for Generate).
-  - Exact executor contract verified against official PPNL `executor-point-sg.py` (`1,504` unique canonical 4-action routes: **100% parity**; `jump` explicitly classified `illegal_action`).
+  - Exact executor contract verified against official PPNL `executor-point-sg.py` (`data_manifest.json`: **`6,305` canonical 4-action `(task, route)` pairs with `0` upstream `is_goal` return-code mismatches**; `607` non-canonical pairs have `370` expected return-code divergences, while our strict executor supplies exact first-error step and failure reason including `illegal_action`).
 
 ---
 
@@ -81,15 +81,15 @@ flowchart LR
 
 *\*On `test_ood`, Verify & Ctrl Repair are controlled double-error OOD; `G`/E2E is held-out env control. All Stage 5 valid routes achieved `Opt-Given-Success = 100%`.*
 
-### B. Stage 6.2 Post-Diagnostic Exploration (Already-Seen Test Envs, 0 Retraining)
+### B. Stage 6.2 Post-Diagnostic Exploration (Gate 1 Trained `Grid-Only` on `train/dev`; Gate 2 Zero Retraining on Already-Seen Stage 5 Test Envs)
 - **Innovation A — Frozen `Coords-M3 + CPAT` (`K=2`)**:
   - **Controlled Repair (`N=70`, strongest evidence)**:
     - `test_id`: Greedy `32/70` → WholePath `32/70` → **`CPAT 46/70`** (`+20.00pp [+10.77, +29.17]` vs both!)
-    - `test_ood`: Greedy `28/70` → WholePath `29/70` → **`CPAT 43/70`** (`+21.43pp` vs Greedy, **`+20.00pp [+11.11, +28.99]`** vs WholePath!)
+    - `test_ood`: Greedy `28/70` → WholePath `29/70` → **`CPAT 43/70`** (`+21.43pp [+12.86, +30.00]` vs Greedy, **`+20.00pp [+11.11, +28.99]`** vs WholePath!)
   - **E2E (`N=60`, `K=2`, 0 hard-ban violations, 0 infeasibilities)**:
-    - `dev` `27→31/60` (`+6.67pp`, `+4/−0`, `p=0.125`), `test_id` `35→39/60` (`+6.67pp`, `+4/−0`, `p=0.125`), `test_ood` **`30→37/60`** (`+11.67pp [+5.00, +20.00]` vs WholePath, `+7/−0`, `p=0.0156`; `+16.67pp [+8.33, +26.67]` vs `G`).
+    - Paired `CPAT − WholePath-Ban` (`K=2`): `dev` `27→31/60` (`+6.67pp [+1.67, +13.33]`, `+4/−0`, `p=0.1250`), `test_id` `35→39/60` (`+6.67pp [+1.67, +13.33]`, `+4/−0`, `p=0.1250`), `test_ood` **`30→37/60`** (`+11.67pp [+5.00, +20.00]`, `+7/−0`, `p=0.0156`; `+16.67pp [+8.33, +26.67]` vs `G`).
     - R1 error-prefix repeat: `WholePath` `26/33, 20/25, 25/33` → **`CPAT` `0/33, 0/25, 0/33`**!
-  - **Honest Ceiling**: Obstacle-blind **Row-First Manhattan** (`36 / 41 / 39`) still exceeds neural E2E CPAT `K=2` (`31 / 39 / 37`), confirming CPAT is a local frozen-model repair accelerator rather than general detour planning.
+  - **Honest Ceiling**: Obstacle-blind **Row-First Manhattan** (`36 / 41 / 39`) still exceeds BOTH neural `Coords+CPAT K=2` (`31 / 39 / 37`) and `Grid+CPAT K=2` (`35 / 37 / 32`), confirming CPAT is a local frozen-model repair accelerator rather than general detour planning.
 - **Innovation B — `Grid-Only` 2D ASCII Serialization (Mechanistic Negative Result)**:
   - Underperforms `Coords-M3` across all 3 splits (`G`: `48.3% vs 58.3%` on `test_id`); on fixed Stage 5 collision failures, `Grid-Only` detects **`0/19` (`test_id`)** and **`0/24` (`test_ood`)** (0 parse errors — 100% confident false-accept, matching `Coords S+` R1 `0/19, 1/24`).
   - Dev lead of `Grid+CPAT` (`35 vs 31`) **did not replicate** on `test_id` (`37 vs 39`) or `test_ood` (`32 vs 37`).
@@ -109,6 +109,7 @@ flowchart LR
 3. **Targeted Ablations**:
    - **Action Numbering (`1:act` vs plain `act`, `dev` Verify)**: Macro-F1 `0.8842 vs 0.5489` (**`+0.3353`**), Loc Acc **`62.9% vs 22.9%` (`+40.00pp`)**.
    - **Same-Checkpoint 15% Coord-Null (`E+` vs `E+_null`)**: `+1.43pp / +1.43pp / 0.00pp` (honest near-null effect; step/reason + multitask ST-CoT drive most gain).
+   - **Gate 1 `dev` Feedback Attribution Micro-Probe (`N=70`, K=1)**: `real_state` `35/70` vs `uninformative_state` (still supplies `invalid` verdict) `31/70` vs step-upper-bound-constrained permutation (`step ≤ L+1`, `0` OOR, `51/70` donor `failed_action` mismatches with receptor step) `25/70` (`+14.29pp [+4.41, +23.61]`).
    - **Per-Failure-Type (`test_ood` Verify Loc)**: `out_of_bounds` **`9/9 (100%)`**, `illegal_action` **`9/9 (100%)`**, `goal_not_reached` `5/8 (62.5%)`, **`collision` `0/9 (0%)`** (seed-invariant `0.0% ± 0.0` across 3 seeds on `test_id`!).
 
 ---
@@ -117,7 +118,7 @@ flowchart LR
 
 1. **Theorem 1 — Iterative `K=1 → K=2` Accounting Identity & Executor Zero-Regression**:
    $$\Delta \mathrm{SR} = \mathrm{SR}_{K=2} - \mathrm{SR}_{K=1} = \frac{N_{\text{rescued}} - N_{\text{regressed}}}{N}$$
-   Under executor-guided early stopping (`E`/`E+`), any route valid at `K=1` halts immediately, guaranteeing $N_{\text{regressed}} \equiv 0$ and $\Delta \mathrm{SR} \ge 0$. **Empirical Audit**: `0` valid regressions across all 16 Stage 5 panels AND all 42 Stage 6.2 `E+` panels (enforced via `E+__...` + `ContractError`). *(Subtle boundary: `Feasible` is NOT monotonic when `EOS`-banning extends `feasible=True, valid=False` routes — e.g., `test_ood` `54→49` while Valid strictly rises `35→37`.)*
+   Under executor-guided early stopping (`E`/`E+`), any route valid at `K=1` halts immediately, guaranteeing $N_{\text{regressed}} \equiv 0$ and $\Delta \mathrm{SR} \ge 0$. **Empirical Audit**: `0` valid regressions across all 16 Stage 5 panels AND all 42 Stage 6.2 `E+` panels (enforced via `E+__...` + `ContractError`). *(Subtle boundary: `Feasible` is NOT monotonic when `EOS`-banning extends `feasible=True, valid=False` routes — e.g., `test_ood` `54→49` via 7 `out_of_bounds` transitions [6 extending K1 prefix, 1 rewriting an earlier step] vs 2 gained, while Valid strictly rises `35→37`.)*
 2. **Theorem 2 — CPAT Counterfactual Prefix-Automaton Guarantee**:
    For accumulated tabu edge set $H = \{(\pi_j, a_j)\}_{j=1}^k$, subword-trie masking over canonical 4-action sequences guarantees every decoded sequence $y \notin \bigcup_{(\pi,a)\in H} \{\pi \cdot a \cdot \Sigma^*\}$ (or explicit `cpat_infeasible` flag if the allowed set becomes empty). Hence fixed-point repetition and error-prefix recurrence drop identically to **0%** without weight updates. **Empirical Audit**: `0` violations across `889` non-empty hard-ban decodings (`0` infeasibilities).
 3. **Theorem 3 — Self-Verification Bottleneck Bound (`S+`)**:
@@ -152,14 +153,14 @@ flowchart LR
 
 ## Poster Footer Strip: Resource Efficiency & Reproducibility
 
-- **Total Actual Formal GPU Spend**: **`1.4324 GPU-h`** (`5,156.5s`, **`7.16%`** of 20 GPU-h cap) across Stage 5 (`0.4173h`, incl. 4 Option A resumable pilots with 0 wasted steps), Stage 6.1 (`0.7267h`), Stage 6.2 Gate 1 (`0.1159h`), and Gate 2 (`0.1725h`, 0 retrain) on `1× RTX 4060 Ti 8GB` (peak VRAM `4,778 / 5,296 MiB`).
+- **Total Accountable Formal GPU Spend (Training Counted Once)**: **`1.5251 GPU-h`** (`5,490.44s`, **`7.63%`** of 20 GPU-h cap; `33,150` train steps, `34,953` infer calls) on `1× RTX 4060 Ti 8GB` (peak VRAM `4,778 / 5,296 MiB`): **`1.4324 GPU-h`** (`29,829` infer calls) across the 5 primary final ledgers (Stage 5 `0.4173h` incl. 4 Option A pilot training segments with 0 wasted gradient steps, Stage 6.1 `0.7267h`, Stage 6.2 Gate 1 `0.1159h`, Gate 2 `0.1725h` 0 retrain) **plus `0.0928 GPU-h`** (`5,124` infer calls) across Stage 5 Phase A/B gate `dev` evaluations (`2,023 + 2,981` calls) and 4 Pilot decode benchmarks (`120` calls).
 - **Software Quality**: `src/p6_core/` 100% pure Python stdlib · `57 passed, 0 skipped` regression tests · Commit `8315579`.
 
 ---
 
 ## 3-Minute Oral Presentation Script (Participation — 10 pts)
 
-- **0:00–0:35 (Motivation & Setup)**: Direct zero-shot planning on 77M `Flan-T5-small` gets 0% on PPNL `6×6` grids, and even per-task fine-tuning (`M0`) solves only 3–5% of maps and 5.7% of double-error OOD repairs. We built a strict environment-disjoint benchmark (`4,000/200/200/200`, 100% verified against the official PPNL executor) and selected `Flan-T5-small` (77M) strictly on `dev` ahead of `BART-base` and `Flan-T5-base`.
+- **0:00–0:35 (Motivation & Setup)**: Direct zero-shot planning on 77M `Flan-T5-small` gets 0% on PPNL `6×6` grids, and even per-task fine-tuning (`M0`) solves only 3–5% of maps and 5.7% of double-error OOD repairs. We built a strict environment-disjoint benchmark (`4,000/200/200/200`, 100% upstream `is_goal` parity across all `6,305` canonical pairs) and selected `Flan-T5-small` (77M) strictly on `dev` ahead of `BART-base` and `Flan-T5-base`.
 - **0:35–1:25 (Stage 5 Main Finding — ST-CoT + Multitask Super-Additivity)**: Unifying generation, indexed state-tracking CoT verification (guarded by 5 online self-consistency checks inside `forbid_online_executor()`), and state-conditioned repair into a single 77M multitask model (`M3`) leaps `G` from 5% to 58.3% (`test_id`) and double-error OOD repair from 5.7% to 40.0% at `K=2` with 0 regressions. Our formal 2×2 decomposition proves strong super-additivity (`+0.21–0.25`): neither ST-CoT alone nor multitask alone unlocks planning, and action numbering alone adds `+40pp` localization accuracy.
-- **1:25–2:25 (Failure Diagnosis & Post-Diagnostic CPAT vs. Grid-Only)**: Deep error analysis uncovered two bottlenecks: (1) `82–96%` fixed-point repetition in greedy `E+` repair, and (2) `0/9` collision localization even when boundary and illegal-action localization hit 100%. Post-diagnostically (explicitly labeled on already-seen test envs, 0 retraining), our **CPAT** prefix-trie tabu decoder drops error-prefix repeat to **0%**, boosting Controlled Repair K2 by `+17–21pp` over Greedy and `+20pp` over WholePath-Ban on `test_ood`, and E2E K2 by `+11.7pp` on `test_ood` (0 violations, 0 regressions). Meanwhile, our **Grid-Only** 2D ASCII serialization gave a crisp negative result (`0/19` and `0/24` collision detection on test splits), proving collision blindness is a 77M spatial-tracking capacity limit rather than a formatting bug.
-- **2:25–3:00 (Honest Limits & Efficiency)**: We explicitly report our ceilings — an obstacle-blind Row-First heuristic still scores `36/41/39` vs CPAT `31/39/37`, and `dev`'s `Grid+CPAT` lead did not replicate on test splits. Everything ran in **`1.43 GPU-hours`** (`7.2%` of the 20h budget) on a single 8GB RTX 4060 Ti with 57 passing unit tests.
+- **1:25–2:25 (Failure Diagnosis & Post-Diagnostic CPAT vs. Grid-Only)**: Deep error analysis uncovered two bottlenecks: (1) `82–96%` fixed-point repetition in greedy `E+` repair, and (2) `0/9` collision localization even when boundary and illegal-action localization hit 100%. Post-diagnostically (Gate 1 trained `Grid-Only` on `train/dev`; Gate 2 ran zero retraining on the already-seen Stage 5 test environments), our **CPAT** prefix-trie tabu decoder drops error-prefix repeat to **0%**, boosting Controlled Repair K2 by `+17–21pp` over Greedy and `+20pp` over WholePath-Ban on `test_ood`, and E2E K2 by `+11.67pp [+5.00, +20.00]` (`p=0.0156`) on `test_ood` (0 violations, 0 regressions). Meanwhile, our **Grid-Only** 2D ASCII serialization gave a crisp negative result (`0/19` and `0/24` collision detection on test splits), showing that under this 77M model and training recipe, ASCII grid serialization does not resolve collision blindness.
+- **2:25–3:00 (Honest Limits & Efficiency)**: We explicitly report our ceilings — an obstacle-blind Row-First heuristic still scores `36/41/39` vs `Coords+CPAT` `31/39/37` and `Grid+CPAT` `35/37/32`, and `dev`'s `Grid+CPAT` lead did not replicate on test splits. The full accountable formal study ran in **`1.53 GPU-hours`** (`7.6%` of the 20h budget) on a single 8GB RTX 4060 Ti with 57 passing unit tests.

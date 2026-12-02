@@ -1,6 +1,8 @@
 {
-  "schema_version": "final-deliverables-v1.0",
+  "schema_version": "final-deliverables-v1.1",
   "provenance": {
+    "dataset_dir": "artifacts/formal/data_formal_v22",
+    "pilots_dir": "artifacts/formal/pilots",
     "stage5_dir": "artifacts/formal/run_formal_v22",
     "stage61_dir": "artifacts/formal/tier2_stage6",
     "stage62_gate1_dir": "artifacts/formal/tier2_stage6_innovations",
@@ -9,6 +11,21 @@
     "coords_m3_checkpoint_hash": "30ad583e4c71b7e48b3fbaa2322e075e55b66b9a94faf9357e4236b4d3631add",
     "grid_only_checkpoint_hash": "ae2ce8391045a4f22d4019ebb4a1280c2ec8e8c58d307da1ec4b49dd8e153997",
     "coord_null_ids_hash": "1949fd58a3d042a6368bf021be655cb985f93cd4780e8bb12430b93b011b985a"
+  },
+  "data_layer2_parity_audit": {
+    "layer": "layer2_real_file_ast",
+    "executor_file_name": "executor-point-sg.py",
+    "executor_sha256": "375462625e1c133d5b469037c03a18cbc33160a31b2ba88a0da89a127364a6e4",
+    "canonical_checked": 6305,
+    "canonical_mismatches": 0,
+    "non_canonical_checked": 607,
+    "non_canonical_divergence_count": 370,
+    "route_coverage": {
+      "total_route_occurrences": 7820,
+      "unique_task_route_pairs": 6912,
+      "reference_route_occurrences": 4600,
+      "candidate_route_occurrences": 3220
+    }
   },
   "stage5_primary_selection": {
     "schema_version": "2.0",
@@ -19297,7 +19314,12 @@
       "coords_cpat_k1_to_k2_feasible_lost_reasons": {
         "out_of_bounds": 11,
         "collision": 1
-      }
+      },
+      "coords_cpat_k1_to_k2_feasible_lost_extends_k1_prefix": 10,
+      "coords_cpat_k1_to_k2_feasible_lost_rewrote_earlier_ids": [
+        "p6v22_dev_generate_00032",
+        "p6v22_dev_generate_00054"
+      ]
     },
     "test_id": {
       "e2e_k2_cpat_vs_wholepath_discordant": {
@@ -19398,7 +19420,9 @@
       },
       "coords_cpat_k1_to_k2_feasible_lost_reasons": {
         "out_of_bounds": 5
-      }
+      },
+      "coords_cpat_k1_to_k2_feasible_lost_extends_k1_prefix": 5,
+      "coords_cpat_k1_to_k2_feasible_lost_rewrote_earlier_ids": []
     },
     "test_ood": {
       "e2e_k2_cpat_vs_wholepath_discordant": {
@@ -19506,12 +19530,17 @@
       },
       "coords_cpat_k1_to_k2_feasible_lost_reasons": {
         "out_of_bounds": 7
-      }
+      },
+      "coords_cpat_k1_to_k2_feasible_lost_extends_k1_prefix": 6,
+      "coords_cpat_k1_to_k2_feasible_lost_rewrote_earlier_ids": [
+        "p6v22_test_ood_generate_00050"
+      ]
     }
   },
   "project_ledgers": {
     "data_build": {
       "source_path": "artifacts/formal/data_formal_v22/build_cost_ledger.jsonl",
+      "phase_filter": null,
       "total_records": 1,
       "by_bucket": {
         "cpu": {
@@ -19553,6 +19582,7 @@
     },
     "stage5_main": {
       "source_path": "artifacts/formal/run_formal_v22/cost_ledger.jsonl",
+      "phase_filter": null,
       "total_records": 17793,
       "by_bucket": {
         "gpu_4060ti_formal": {
@@ -19630,6 +19660,7 @@
     },
     "stage61_appendix": {
       "source_path": "artifacts/formal/tier2_stage6/cost_ledger_tier2.jsonl",
+      "phase_filter": null,
       "total_records": 38387,
       "by_bucket": {
         "gpu_4060ti_formal": {
@@ -19707,6 +19738,7 @@
     },
     "stage62_gate1_dev": {
       "source_path": "artifacts/formal/tier2_stage6_innovations/cost_ledger_stage62.jsonl",
+      "phase_filter": null,
       "total_records": 7070,
       "by_bucket": {
         "cpu": {
@@ -19784,6 +19816,7 @@
     },
     "stage62_gate2_all": {
       "source_path": "artifacts/formal/tier2_stage6_innovations_gate2/cost_ledger_stage62.jsonl",
+      "phase_filter": null,
       "total_records": 21445,
       "by_bucket": {
         "gpu_4060ti_formal": {
@@ -19858,6 +19891,269 @@
         "eval_in": 990,
         "eval_r1": 900
       }
+    },
+    "stage5_phase_a_dev_infer": {
+      "source_path": "artifacts/formal/run_formal_v22/cost_ledger_phase_a.jsonl",
+      "phase_filter": "infer",
+      "total_records": 5544,
+      "by_bucket": {
+        "gpu_4060ti_formal": {
+          "actual": {
+            "n_records": 2023,
+            "train_steps": 0,
+            "infer_calls": 2023,
+            "total_model_calls_raw": 2023,
+            "input_tokens": 290983,
+            "output_tokens": 11589,
+            "wall_ms": 97403.14842987573,
+            "executor_calls_online": 0,
+            "executor_calls_offline": 0,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 97.403,
+            "gpu_hours": 0.02706
+          },
+          "standalone": {
+            "n_records": 2383,
+            "train_steps": 0,
+            "infer_calls": 2383,
+            "total_model_calls_raw": 2383,
+            "input_tokens": 329793,
+            "output_tokens": 14375,
+            "wall_ms": 119947.9392565554,
+            "executor_calls_online": 0,
+            "executor_calls_offline": 0,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 119.948,
+            "gpu_hours": 0.03332
+          }
+        },
+        "cpu": {
+          "actual": {
+            "n_records": 3161,
+            "train_steps": 0,
+            "infer_calls": 0,
+            "total_model_calls_raw": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "wall_ms": 0.0,
+            "executor_calls_online": 986,
+            "executor_calls_offline": 2175,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 0.0,
+            "gpu_hours": 0.0
+          },
+          "standalone": {
+            "n_records": 3161,
+            "train_steps": 0,
+            "infer_calls": 0,
+            "total_model_calls_raw": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "wall_ms": 0.0,
+            "executor_calls_online": 986,
+            "executor_calls_offline": 2175,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 0.0,
+            "gpu_hours": 0.0
+          }
+        }
+      },
+      "offline_executor_breakdown": {
+        "eval": 210,
+        "eval_final": 990,
+        "eval_g": 180,
+        "eval_in": 780,
+        "eval_r1": 15
+      }
+    },
+    "stage5_phase_b_dev_infer": {
+      "source_path": "artifacts/formal/run_formal_v22/cost_ledger_phase_b.jsonl",
+      "phase_filter": "infer",
+      "total_records": 7921,
+      "by_bucket": {
+        "gpu_4060ti_formal": {
+          "actual": {
+            "n_records": 2981,
+            "train_steps": 0,
+            "infer_calls": 2981,
+            "total_model_calls_raw": 2981,
+            "input_tokens": 455645,
+            "output_tokens": 28583,
+            "wall_ms": 221908.5647117463,
+            "executor_calls_online": 0,
+            "executor_calls_offline": 0,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 221.909,
+            "gpu_hours": 0.06164
+          },
+          "standalone": {
+            "n_records": 3461,
+            "train_steps": 0,
+            "infer_calls": 3461,
+            "total_model_calls_raw": 3461,
+            "input_tokens": 507205,
+            "output_tokens": 32065,
+            "wall_ms": 249082.10634760326,
+            "executor_calls_online": 0,
+            "executor_calls_offline": 0,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 249.082,
+            "gpu_hours": 0.06919
+          }
+        },
+        "cpu": {
+          "actual": {
+            "n_records": 4460,
+            "train_steps": 0,
+            "infer_calls": 0,
+            "total_model_calls_raw": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "wall_ms": 0.0,
+            "executor_calls_online": 1359,
+            "executor_calls_offline": 3101,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 0.0,
+            "gpu_hours": 0.0
+          },
+          "standalone": {
+            "n_records": 4460,
+            "train_steps": 0,
+            "infer_calls": 0,
+            "total_model_calls_raw": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "wall_ms": 0.0,
+            "executor_calls_online": 1359,
+            "executor_calls_offline": 3101,
+            "peak_vram_allocated_mb": null,
+            "peak_vram_reserved_mb": null,
+            "wall_seconds": 0.0,
+            "gpu_hours": 0.0
+          }
+        }
+      },
+      "offline_executor_breakdown": {
+        "eval": 280,
+        "eval_final": 1390,
+        "eval_g": 300,
+        "eval_in": 1110,
+        "eval_r1": 21
+      }
+    },
+    "stage5_pilots_decode": {
+      "source_path": "artifacts/formal/pilots",
+      "per_pilot": {
+        "bart_base_pt_generate": {
+          "infer_calls": 30,
+          "wall_ms": 1405.05,
+          "wall_seconds": 1.405,
+          "output_tokens_est_exact": 402
+        },
+        "flan_t5_base_pt_generate": {
+          "infer_calls": 30,
+          "wall_ms": 1888.57,
+          "wall_seconds": 1.889,
+          "output_tokens_est_exact": 147
+        },
+        "flan_t5_small_pt_generate": {
+          "infer_calls": 30,
+          "wall_ms": 1848.46,
+          "wall_seconds": 1.848,
+          "output_tokens_est_exact": 214
+        },
+        "primary_M3": {
+          "infer_calls": 30,
+          "wall_ms": 9480.23,
+          "wall_seconds": 9.48,
+          "output_tokens_est_exact": 1325
+        }
+      },
+      "by_bucket": {
+        "gpu_4060ti_formal": {
+          "actual": {
+            "n_records": 120,
+            "train_steps": 0,
+            "infer_calls": 120,
+            "total_model_calls_raw": 120,
+            "input_tokens": null,
+            "output_tokens": 2088,
+            "wall_ms": 14622.31,
+            "wall_seconds": 14.622,
+            "gpu_hours": 0.00406,
+            "executor_calls_online": 0,
+            "executor_calls_offline": 0,
+            "peak_vram_allocated_mb": 1473.88,
+            "peak_vram_reserved_mb": 1478.0
+          },
+          "standalone": {
+            "n_records": 120,
+            "train_steps": 0,
+            "infer_calls": 120,
+            "total_model_calls_raw": 120,
+            "input_tokens": null,
+            "output_tokens": 2088,
+            "wall_ms": 14622.31,
+            "wall_seconds": 14.622,
+            "gpu_hours": 0.00406,
+            "executor_calls_online": 0,
+            "executor_calls_offline": 0,
+            "peak_vram_allocated_mb": 1473.88,
+            "peak_vram_reserved_mb": 1478.0
+          }
+        }
+      },
+      "offline_executor_breakdown": {}
+    }
+  },
+  "project_gpu_totals": {
+    "selected_ledgers_subtotal": {
+      "ledger_keys": [
+        "data_build",
+        "stage5_main",
+        "stage61_appendix",
+        "stage62_gate1_dev",
+        "stage62_gate2_all"
+      ],
+      "train_steps": 33150,
+      "infer_calls": 29829,
+      "wall_ms": 5156507.077,
+      "wall_seconds": 5156.51,
+      "gpu_hours": 1.4324,
+      "cap_20h_pct": 7.16,
+      "peak_vram_allocated_mb": 4777.94,
+      "peak_vram_reserved_mb": 5296.0,
+      "cpu_executor_calls_online": 16763,
+      "cpu_executor_calls_offline": 38751
+    },
+    "accountable_formal_grand_total": {
+      "ledger_keys": [
+        "data_build",
+        "stage5_main",
+        "stage61_appendix",
+        "stage62_gate1_dev",
+        "stage62_gate2_all",
+        "stage5_phase_a_dev_infer",
+        "stage5_phase_b_dev_infer",
+        "stage5_pilots_decode"
+      ],
+      "train_steps": 33150,
+      "infer_calls": 34953,
+      "wall_ms": 5490441.1,
+      "wall_seconds": 5490.44,
+      "gpu_hours": 1.5251,
+      "cap_20h_pct": 7.63,
+      "peak_vram_allocated_mb": 4777.94,
+      "peak_vram_reserved_mb": 5296.0,
+      "cpu_executor_calls_online": 19108,
+      "cpu_executor_calls_offline": 44027
     }
   },
   "case_library_ids": [

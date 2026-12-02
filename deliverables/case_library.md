@@ -39,7 +39,7 @@ r=5 . # . . . .
 - **Stage 5 `Coords-M3` `S+` R1 Verifier Output**: `0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid`
 - **Stage 6.2 `Grid-Only M3` Cross-Verifier Output**: `0:1,4 1:2,4 2:2,3 3:2,2 4:2,1=G || valid` (parsed: `{'parse_ok': True, 'valid': True, 'step': None, 'reason': None, 'strict_parse_ok': True}`)
 - **Stage 5 `S+` Final Route**: `down left left left` → `valid=False`, `reason=collision` (early-stopped due to false-accept!)
-- **Diagnostic Takeaway**: Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and confidently output `valid` (0 parse errors), proving collision blindness is a spatial-tracking capacity bottleneck rather than obstacle-list formatting.
+- **Diagnostic Takeaway**: Both coordinate-list and 2D ASCII-grid 77M verifiers trace straight through the obstacle cell and confidently output `valid` (0 parse errors), showing that under this 77M encoder-decoder, frozen training recipe, and 2D ASCII serialization, rewriting obstacle format does not resolve collision blindness.
 
 ---
 ## Case 2: `p6v22_test_ood_repair_00001` (`test_ood` · Official Archetype 2 — Wrong Failure Step & Reason Localization (ST-CoT Misdiagnosis))
@@ -162,7 +162,7 @@ r=5 . . . . . #
 ## Case 6: `p6v22_dev_repair_00060` (`dev` · Official Archetype 5 — Valid & Feasible but Unnecessarily Long (Non-Optimal) Path)
 
 - **Provenance**: Stage 6.2 Gate 2 Post-Diagnostic (`tier2_stage6_innovations_gate2/cpat_coords_m3/dev/pred_ctrl_arm3_cpat_E+.jsonl`)
-- **Selection Rule**: Lexicographically first `valid=True, len > L*` path across all formal Stage 5 / 6.1 / 6.2 runs (all Stage 5 M0/M3 valid outputs had 100% Opt-Succ; CPAT tabu decoding produces the first genuine valid non-optimal detour).
+- **Selection Rule**: Lexicographically first `valid=True, len > L*` path in the `Coords-M3` `dev` Controlled Repair CPAT panel (`cpat_coords_m3/dev/pred_ctrl_arm3_cpat_E+.jsonl`); all Stage 5 `M0/M3` valid outputs achieved 100% `Opt-Given-Success`, while `Grid-Only M3 + CPAT` also produces an earlier E2E non-optimal route (`p6v22_dev_generate_00027`, len=6, L*=4).
 - **Identifiers**: `env_hash=5407fe8c858fcbfb...`, `task_hash=db6e767af87b265b...`, `candidate_kind=single_error`
 - **Task Spec**: Grid `6×6`, `start=[1, 4]`, `goal=[5, 4]`, `obstacles=[[3, 5], [5, 2]]`, `L*=4`, `ref=down down down down`
 - **Edit Log**: `insert@1([]->['left'], req=goal_not_reached)`
