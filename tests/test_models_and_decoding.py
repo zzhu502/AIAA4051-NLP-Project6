@@ -583,3 +583,139 @@ def test_sealed_test_lock_fake_dense_overlap_shortfall_and_resume(small_dataset_
     assert "Standalone Compute Ledger" in md
     assert "RF_reorder" in md and "Coll Loc" in md
     assert "Deterministic Repair Case Traces" in md
+
+
+def test_p1_p2_regressions_s_k1_decoupled_eval_integrity_max_steps_and_ga_tail(
+    small_dataset_dir: Path, tmp_path: Path
+) -> None:
+    # 1) P1 #1: S-panel K=1 extraction MUST evaluate Round 1 offline and detect K=1 -> K=2 regression!
+    tv = make_task_view(obstacles=((0, 1),), start=(0, 0), goal=(2, 1))
+    eh = compute_env_hash(6, 6, tv.cells)
+    th = compute_task_hash(eh, tv.start, tv.goal)
+    bad_init = ["right", "down", "down"]
+    good_r1 = ["down", "down", "right"]
+    bad_r2 = ["up", "right", "down"]
+    rep_samples = [
+        {"sample_id": "s_reg", "env_hash": eh, "task_hash": th, "candidate_actions": bad_init},
+        {"sample_id": "s_stop", "env_hash": eh, "task_hash": th, "candidate_actions": bad_init},
+    ]
+    targets = {
+        "s_reg": {"shortest_length": 3, "reference_actions": good_r1, "gold_execution": execute(tv, bad_init).to_dict()},
+        "s_stop": {"shortest_length": 3, "reference_actions": good_r1, "gold_execution": execute(tv, bad_init).to_dict()},
+    }
+    # S-panel predictions have NO output_execution inside rounds!
+    s_preds = [
+        {
+            "sample_id": "s_reg", "status": "ok", "initial_actions": bad_init,
+            "final_actions": bad_r2, "final_execution": execute(tv, bad_r2).to_dict(),
+            "rounds": [
+                {"round": 1, "input_actions": bad_init, "output_actions": good_r1},
+                {"round": 2, "input_actions": good_r1, "output_actions": bad_r2},
+            ],
+        },
+        {
+            "sample_id": "s_stop", "status": "ok", "initial_actions": bad_init,
+            "final_actions": bad_init, "final_execution": execute(tv, bad_init).to_dict(),
+            "rounds": [
+                {"round": 1, "input_actions": bad_init, "stop": "predicted_valid_early_stop"},
+            ],
+        },
+    ]
+    k1_sc, r1_map, r2_map = run_mod._extract_ctrl_k1_sr(rep_samples, s_preds, targets, {th: tv})
+    assert k1_sc["n_success"] == 1  # s_reg succeeded at R1!
+    assert r1_map == {"s_reg": True, "s_stop": False}
+    assert r2_map == {"s_reg": False, "s_stop": False}
+    from p6_core import compute_k1_to_k2_transitions
+    tr = compute_k1_to_k2_transitions(r1_map, r2_map, condition="S_s_greedy", enforce_e_zero_regression=False)
+    assert tr["n_regressed"] == 1 and tr["n_rescued"] == 0
+
+    # 2) P1 #2 & #3: Single-factor config separation + decoupled train vs eval dirs
+    cfg_real = json.loads((Path(__file__).resolve().parent.parent / "configs" / "experiments.json").read_text())
+    exps = cfg_real["experiments"]
+    assert exps["m3_std_stcot"]["loss_mode"] == "token_mean" and exps["m3_std_stcot"]["rf_fail_weight"] == 1.0
+    assert exps["m3_std_sample_mean"]["loss_mode"] == "sample_mean" and exps["m3_std_sample_mean"]["rf_fail_weight"] == 1.0
+    assert exps["m3_std_rf_weighted"]["loss_mode"] == "sample_mean" and exps["m3_std_rf_weighted"]["rf_fail_weight"] == 3.0
+    assert exps["m3_std_verdict_weighted"]["verdict_token_weight"] == 3.0 and exps["m3_std_verdict_weighted"]["rf_fail_weight"] == 1.0
+    assert exps["m3_aug_swap_4k"]["data_profile"] == "aug_swap_4k"
+    assert cfg_real["data_profiles"]["standard"] == "artifacts/data/standard"
+
+    # 3) P2 #6a: max_steps > 3 epochs MUST raise ContractError BEFORE trainer.train()
+    model_dir = build_tiny_seq2seq_model_dir(tmp_path / "tiny_p2", arch="t5", seed=11)
+    with pytest.raises(ContractError, match="3.0-epoch cap"):
+        train_one(
+            TrainConfig(
+                model_id=str(model_dir), training_regime="multitask", task_subset="all",
+                train_split="train_sub", eval_split="inner_val", max_steps=999999,
+                per_device_train_batch_size=4, bf16=False, save_checkpoint=False,
+            ),
+            dataset_dir=small_dataset_dir, output_dir=tmp_path / "bad_steps",
+            allowed_splits=ALLOWED_SPLITS_BY_MODE["inner_val"],
+        )
+
+    # 4) P1 #5: augmented dataset with different train_sub env digest MUST be rejected by train_one!
+    from p6_core import build_standard_dataset, SplitQuota
+    alt_envs, alt_tasks = make_synthetic_pool(48, seed=8888, tasks_per_env=10)
+    quotas = {
+        "train": SplitQuota(None, 60, 40, 40, (20, 20, 20, 20), (32, 32, 32, 32), False, False, True),
+        "dev": SplitQuota(6, 6, 3, 3, (2, 2, 2, 2), (3, 3, 3, 3), False, True, False),
+        "test_id": SplitQuota(6, 6, 3, 3, (2, 2, 2, 2), (3, 3, 3, 3), False, True, False),
+        "test_ood": SplitQuota(6, 6, 3, 3, (2, 2, 2, 2), (3, 3, 3, 3), True, True, False),
+    }
+    inner_q = SplitQuota(6, 6, 2, 2, (1, 1, 1, 1), (2, 2, 2, 2), False, False, False)
+    bad_aug_dir = tmp_path / "bad_aug"
+    build_standard_dataset(
+        envs_by_hash=alt_envs, tasks_by_env_hash=alt_tasks, output_dir=bad_aug_dir,
+        dataset_version="bad-aug", base_seed=405106, quotas=quotas, inner_val_quota=inner_q,
+    )
+    with pytest.raises(ContractError, match="env_member_digest"):
+        train_one(
+            TrainConfig(
+                model_id=str(model_dir), training_regime="multitask", task_subset="all",
+                train_split="train_sub", eval_split="inner_val", max_steps=2,
+                per_device_train_batch_size=4, bf16=False, save_checkpoint=False,
+            ),
+            dataset_dir=bad_aug_dir, eval_dataset_dir=small_dataset_dir, output_dir=tmp_path / "bad_aug_run",
+            allowed_splits=ALLOWED_SPLITS_BY_MODE["inner_val"],
+        )
+
+    # 5) P2 #6b: sample_mean exact GA equivalence EVEN on an UNEVEN tail window (6 samples: BS=4+2 vs BS=6)!
+    from p6_models.trainer import _WeightedSeq2SeqCollator, _WeightedSeq2SeqTrainer
+    tok = AutoTokenizer.from_pretrained(str(model_dir))
+    coll = _WeightedSeq2SeqCollator(tok)
+    feats6 = [
+        {
+            "input_ids": tok.encode(f"Task: GENERATE Grid: 6x6 {i}", add_special_tokens=True),
+            "attention_mask": [1] * len(tok.encode(f"Task: GENERATE Grid: 6x6 {i}", add_special_tokens=True)),
+            "labels": tok.encode("down right" if i % 2 == 0 else "up left down", add_special_tokens=True),
+            "task_id": 0, "sample_weight": 3.0 if i == 5 else 1.0, "verdict_start_pos": -1,
+        }
+        for i in range(6)
+    ]
+    m_f = AutoModelForSeq2SeqLM.from_pretrained(str(model_dir))
+    m_g = AutoModelForSeq2SeqLM.from_pretrained(str(model_dir))
+    # Disable dropout (both nn.Dropout and T5 functional attention dropout) for deterministic training-mode comparison
+    for mod in (m_f, m_g):
+        mod.train()
+        for sub in mod.modules():
+            if isinstance(sub, torch.nn.Dropout):
+                sub.p = 0.0
+            if hasattr(sub, "dropout") and isinstance(sub.dropout, float):
+                sub.dropout = 0.0
+    a_f = Seq2SeqTrainingArguments(output_dir=str(tmp_path / "u_f"), per_device_train_batch_size=6, gradient_accumulation_steps=1, report_to="none", use_cpu=True)
+    a_g = Seq2SeqTrainingArguments(output_dir=str(tmp_path / "u_g"), per_device_train_batch_size=4, gradient_accumulation_steps=2, report_to="none", use_cpu=True)
+    tr_f = _WeightedSeq2SeqTrainer(model=m_f, args=a_f, loss_mode="sample_mean")
+    tr_g = _WeightedSeq2SeqTrainer(model=m_g, args=a_g, loss_mode="sample_mean")
+
+    # Simulate exact Trainer.get_batch_samples window of 6 samples split as [4, 2]
+    b_full = coll(feats6)
+    b_mb1, b_mb2 = coll(feats6[:4]), coll(feats6[4:])
+    tr_f._current_ga_window_samples = 6
+    tr_g._current_ga_window_samples = 6
+    tr_f.compute_loss(m_f, b_full).backward()
+    assert tr_f.loss_is_scaled_for_ga is True
+    tr_g.compute_loss(m_g, b_mb1).backward()
+    tr_g.compute_loss(m_g, b_mb2).backward()
+    for (n1, p1), (n2, p2) in zip(m_f.named_parameters(), m_g.named_parameters()):
+        if p1.grad is not None:
+            assert torch.allclose(p1.grad, p2.grad, atol=1e-5, rtol=1e-4), f"Uneven GA tail mismatch on {n1}"
+

@@ -45,7 +45,7 @@ from transformers import (
     set_seed,
 )
 
-from p6_core.data import SplitBundle, load_split_bundle
+from p6_core.data import SplitBundle, compute_bundle_content_fingerprints, load_split_bundle
 from p6_core.executor import (
     ContractError,
     CostRecord,
@@ -235,6 +235,14 @@ class _WeightedSeq2SeqTrainer(Seq2SeqTrainer):
         self._verdict_token_weight = float(verdict_token_weight)
         self._grad_norms_pre_clip: List[float] = []
         self._non_finite_grad_steps: int = 0
+        self._current_ga_window_samples: Optional[int] = None
+
+    def get_batch_samples(self, epoch_iterator: Any, num_batches: int, device: Any) -> Tuple[List[Any], Any]:
+        batch_samples, num_items_in_batch = super().get_batch_samples(epoch_iterator, num_batches, device)
+        self._current_ga_window_samples = sum(
+            int(b["labels"].shape[0]) for b in batch_samples if isinstance(b, Mapping) and "labels" in b
+        )
+        return batch_samples, num_items_in_batch
 
     def compute_loss(
         self,
@@ -287,12 +295,17 @@ class _WeightedSeq2SeqTrainer(Seq2SeqTrainer):
                 denom = (tok_weights * sw.unsqueeze(1)).sum().clamp(min=1.0)
                 loss = weighted_tok.sum() / denom
         elif self._custom_loss_mode == "sample_mean":
-            self.loss_is_scaled_for_ga = False
             per_sample_denom = tok_weights.sum(dim=1).clamp(min=1.0)
             per_sample_loss = (per_tok * tok_weights).sum(dim=1) / per_sample_denom
-            # Divide by microbatch size B (not sw.sum()) so BS=2,GA=2 is mathematically
-            # identical to BS=4,GA=1 even under non-uniform sample weights (rf_fail_weight > 1)!
-            loss = (per_sample_loss * sw).mean()
+            # Exact GA-window sample normalization: when inside Trainer.train() with
+            # get_batch_samples(), divide by exact total samples across the GA window
+            # (handles even uneven tail windows identically to full-batch updates!).
+            if model.training and self._current_ga_window_samples is not None and self._current_ga_window_samples > 0:
+                self.loss_is_scaled_for_ga = True
+                loss = (per_sample_loss * sw).sum() / float(self._current_ga_window_samples)
+            else:
+                self.loss_is_scaled_for_ga = False
+                loss = (per_sample_loss * sw).mean()
         elif self._custom_loss_mode == "task_balanced":
             self.loss_is_scaled_for_ga = False
             per_sample_denom = tok_weights.sum(dim=1).clamp(min=1.0)
@@ -741,6 +754,75 @@ def _git_commit_or_none() -> Optional[str]:
         return None
 
 
+def _verify_train_bundle_integrity(
+    *,
+    ds_root: Path,
+    eval_ds_root: Path,
+    train_bundle: SplitBundle,
+    train_split: str,
+) -> Dict[str, Any]:
+    """Verify train split file SHA-256, <=4000 quota, content fingerprints, and standard env membership."""
+    tr_manifest = json.loads((ds_root / "data_manifest.json").read_text(encoding="utf-8"))
+    expected_hashes = tr_manifest.get("file_sha256", {})
+    rel_files = [
+        f"environments/{train_split}.jsonl",
+        f"tasks/{train_split}.jsonl",
+        f"samples/generate_{train_split}.jsonl",
+        f"samples/verify_{train_split}.jsonl",
+        f"samples/repair_{train_split}.jsonl",
+        f"private/targets/{train_split}.jsonl",
+    ]
+    for rel in rel_files:
+        if rel in expected_hashes:
+            actual_sha = file_sha256(ds_root / rel)
+            if actual_sha != expected_hashes[rel]:
+                raise ContractError(f"Train split SHA-256 mismatch on {ds_root / rel}: {actual_sha} != {expected_hashes[rel]}")
+
+    # Verify exact environment membership digest matches manifest AND (for aug profiles) standard reference!
+    actual_env_digest = sha256_canon(sorted(train_bundle.envs_by_hash.keys()))
+    manifest_env_digest = tr_manifest.get("env_member_digests", {}).get(train_split)
+    if manifest_env_digest is not None and actual_env_digest != manifest_env_digest:
+        raise ContractError(
+            f"Train env_member_digest mismatch for {train_split} in {ds_root}: "
+            f"{actual_env_digest} != {manifest_env_digest}"
+        )
+    verified_against_std = False
+    if ds_root.resolve() != eval_ds_root.resolve():
+        std_manifest = json.loads((eval_ds_root / "data_manifest.json").read_text(encoding="utf-8"))
+        std_env_digest = std_manifest.get("env_member_digests", {}).get(train_split)
+        if std_env_digest is None or actual_env_digest != std_env_digest:
+            raise ContractError(
+                f"Augmented profile {ds_root} env_member_digest for {train_split} "
+                f"({actual_env_digest}) does not match standard reference ({std_env_digest})!"
+            )
+        verified_against_std = True
+
+    # Verify actual row counts match manifest and hard <= 4,000 budget cap
+    actual_counts = {t: len(train_bundle.samples_by_task[t]) for t in VALID_TASKS}
+    actual_total = sum(actual_counts.values())
+    if actual_total > 4000:
+        raise ContractError(f"Train split {train_split} in {ds_root} exceeds hard 4,000 budget cap: {actual_total}")
+    sp_meta = tr_manifest.get("splits", {}).get(train_split, {}).get("n_task_records")
+    if sp_meta is not None:
+        for t in VALID_TASKS:
+            if int(sp_meta.get(t, -1)) != actual_counts[t]:
+                raise ContractError(
+                    f"Train task count mismatch for {t} in {train_split}: actual={actual_counts[t]} != manifest={sp_meta.get(t)}"
+                )
+
+    fps = compute_bundle_content_fingerprints(train_bundle)
+    return {
+        "train_split": train_split,
+        "n_unique_envs": len(train_bundle.envs_by_hash),
+        "env_member_digest": actual_env_digest,
+        "verified_against_standard_envs": verified_against_std,
+        "actual_task_counts": actual_counts,
+        "actual_total_records": actual_total,
+        "n_unique_content_fingerprints": len(set(fps)),
+        "content_fingerprints_sha256": sha256_canon(sorted(fps)),
+    }
+
+
 def train_one(
     cfg: TrainConfig,
     *,
@@ -758,8 +840,12 @@ def train_one(
     out_root = assert_safe_output_path(output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
     data_manifest_sha = file_sha256(ds_root / "data_manifest.json")
+    eval_data_manifest_sha = file_sha256(eval_ds_root / "data_manifest.json")
 
     train_bundle = load_split_bundle(ds_root, cfg.train_split, allowed_splits=allowed_splits, include_private_targets=True)
+    train_integrity = _verify_train_bundle_integrity(
+        ds_root=ds_root, eval_ds_root=eval_ds_root, train_bundle=train_bundle, train_split=cfg.train_split
+    )
     eval_bundle = (
         load_split_bundle(eval_ds_root, cfg.eval_split, allowed_splits=allowed_splits, include_private_targets=True)
         if cfg.eval_split is not None
@@ -798,6 +884,12 @@ def train_one(
     n_params = sum(p.numel() for p in model.parameters())
     eff_bs = cfg.per_device_train_batch_size * cfg.gradient_accumulation_steps
     steps_per_epoch = max(1, math.ceil(len(train_ds) / eff_bs))
+    max_allowed_steps = int(math.ceil(steps_per_epoch * 3.0))
+    if cfg.max_steps > 0 and cfg.max_steps > max_allowed_steps:
+        raise ContractError(
+            f"Hard 3.0-epoch cap violated before training start: max_steps={cfg.max_steps} > "
+            f"max_allowed_steps={max_allowed_steps} (n={len(train_ds)}, eff_bs={eff_bs})."
+        )
     planned_total_steps = cfg.max_steps if cfg.max_steps > 0 else int(math.ceil(steps_per_epoch * cfg.num_train_epochs))
     warmup_steps = int(round(planned_total_steps * cfg.warmup_fraction))
 
@@ -985,6 +1077,8 @@ def train_one(
     manifest = {
         "git_commit": _git_commit_or_none(),
         "data_manifest_sha256": data_manifest_sha,
+        "eval_data_manifest_sha256": eval_data_manifest_sha,
+        "train_bundle_integrity": train_integrity,
         "template_bundle_hash": pb.template_bundle_hash,
         "hardware": hw_profile,
         "model_revision": getattr(model.config, "_commit_hash", None),

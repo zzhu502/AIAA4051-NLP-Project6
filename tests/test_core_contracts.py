@@ -234,6 +234,28 @@ def test_dataset_mother_pool_b3_isolation_whitelist_and_audit(tmp_path: Path) ->
     audit = audit_dataset(out1, allowed_splits=("train", "train_sub", "inner_val", "dev", "test_id", "test_ood"))
     assert audit["audit_passed"] is True
 
+    # P1 #4: randomize_shortest_path=True MUST ONLY affect train splits, NEVER dev/test_id/test_ood!
+    for ev_sp in ("dev", "test_id", "test_ood"):
+        eb = load_split_bundle(out1, ev_sp, include_private_targets=True)
+        assert eb.targets_by_id is not None
+        for srow in eb.samples_by_task["generate"]:
+            tv = eb.tasks_by_hash[srow["task_hash"]]
+            assert eb.targets_by_id[srow["sample_id"]]["reference_actions"] == shortest_path(tv)
+
+    # Direct call to _build_one_split with randomize_shortest_path=True on eval quota MUST raise ContractError
+    from p6_core.data import _build_one_split
+    with pytest.raises(ContractError):
+        _build_one_split(
+            split="dev", env_hashes_in_split=list(envs.keys())[:6], envs_by_hash=envs,
+            tasks_by_env_hash=tasks, quota=quotas["dev"], target_bin_ratios={"3-4": 0.4, "5-6": 0.4, "7+": 0.2},
+            dataset_version="t", base_seed=1, randomize_shortest_path=True,
+        )
+
+    # P1 #5: restricted-split audit MUST work strictly from perturbations/{split}.jsonl without global file!
+    (out1 / "perturbations.jsonl").unlink()
+    audit_restricted = audit_dataset(out1, allowed_splits=("train_sub", "inner_val"))
+    assert audit_restricted["audit_passed"] is True
+
     budget = json.loads((out1 / "training_budget_manifest.json").read_text(encoding="utf-8"))
     assert budget["train_sub_inner_val_env_overlap"] == 0
     assert budget["inner_val_is_strict_subset_of_mother"] is True
@@ -267,6 +289,12 @@ def test_dataset_mother_pool_b3_isolation_whitelist_and_audit(tmp_path: Path) ->
         randomize_shortest_path=True,
     )
     assert m2["target_length_bin_ratios"] == m1["target_length_bin_ratios"]
+
+    # Cross-profile content-fingerprint budget audit
+    from p6_core import compute_cross_profile_budget_audit
+    cp = compute_cross_profile_budget_audit({"ds1": out1, "ds2": out2}, split="train_sub")
+    assert cp["per_arm"]["ds1"]["within_4000_cap"] is True
+    assert cp["project_wide_union_unique_content"] >= cp["per_arm"]["ds1"]["unique_content_fingerprints"]
 
     for bad_dir in ("artifacts/formal/foo", "artifacts/practice/bar", "logs/baz"):
         with pytest.raises(ContractError):

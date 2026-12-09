@@ -754,6 +754,10 @@ def _build_one_split(
     randomize_shortest_path: bool = False,
 ) -> Dict[str, Any]:
     """Construct environments, tasks, generate/verify/repair samples, targets, and audit stats for one split."""
+    if randomize_shortest_path and not quota.is_train_split:
+        raise ContractError(
+            f"randomize_shortest_path=True is strictly forbidden on non-training split {split!r}."
+        )
     env_rows: List[Dict[str, Any]] = []
     task_rows: List[Dict[str, Any]] = []
     split_tasks: List[RawTaskRecord] = []
@@ -1120,6 +1124,8 @@ def _slice_mother_to_train_sub_and_inner_val(
         "derived_strictly_from_mother": True,
         "backfilled_records": 0,
     }
+    sub_cids = {r["candidate_id"] for r in sub_ver + sub_rep if "candidate_id" in r}
+    sub_perts = [p for p in train_built.get("perturbations", []) if p["candidate_id"] in sub_cids]
     train_sub_built = {
         "env_rows": sub_env_rows,
         "task_rows": sub_task_rows,
@@ -1127,6 +1133,7 @@ def _slice_mother_to_train_sub_and_inner_val(
         "ver_samples": sub_ver,
         "rep_samples": sub_rep,
         "targets": sub_tg_g + sub_tg_v + sub_tg_r,
+        "perturbations": sub_perts,
         "stats": sub_stats,
     }
 
@@ -1215,6 +1222,8 @@ def _slice_mother_to_train_sub_and_inner_val(
         "derived_strictly_from_mother": True,
         "newly_minted_records": 0,
     }
+    iv_cids = {r["candidate_id"] for r in iv_ver + iv_rep if "candidate_id" in r}
+    iv_perts = [p for p in train_built.get("perturbations", []) if p["candidate_id"] in iv_cids]
     inner_val_built = {
         "env_rows": iv_env_rows,
         "task_rows": iv_task_rows,
@@ -1222,6 +1231,7 @@ def _slice_mother_to_train_sub_and_inner_val(
         "ver_samples": iv_ver,
         "rep_samples": iv_rep,
         "targets": iv_tg_g + iv_tg_v + iv_tg_r,
+        "perturbations": iv_perts,
         "stats": iv_stats,
     }
     return train_sub_built, inner_val_built
@@ -1288,7 +1298,8 @@ def build_standard_dataset(
             target_bin_ratios=target_bin_ratios,
             dataset_version=dataset_version,
             base_seed=base_seed,
-            randomize_shortest_path=randomize_shortest_path,
+            # P1 invariant: randomize_shortest_path ONLY applies to training splits, NEVER dev/test!
+            randomize_shortest_path=bool(randomize_shortest_path and quotas[split].is_train_split),
         )
         built_by_split[split] = built
         all_perturbations.extend(built["perturbations"])
@@ -1320,6 +1331,7 @@ def build_standard_dataset(
             (out_root / "samples" / f"verify_{split}.jsonl", b["ver_samples"]),
             (out_root / "samples" / f"repair_{split}.jsonl", b["rep_samples"]),
             (out_root / "private" / "targets" / f"{split}.jsonl", b["targets"]),
+            (out_root / "perturbations" / f"{split}.jsonl", b.get("perturbations", [])),
         ]
         for p, rows in paths:
             write_jsonl(p, rows)
@@ -1498,7 +1510,7 @@ def build_sealed_dense_split(
         (ds_root / "samples" / "verify_test_dense.jsonl", built["ver_samples"]),
         (ds_root / "samples" / "repair_test_dense.jsonl", built["rep_samples"]),
         (ds_root / "private" / "targets" / "test_dense.jsonl", built["targets"]),
-        (ds_root / "perturbations_test_dense.jsonl", built["perturbations"]),
+        (ds_root / "perturbations" / "test_dense.jsonl", built["perturbations"]),
     ):
         write_jsonl(p, rows)
         written.append(p)
@@ -1602,10 +1614,14 @@ def audit_dataset(
     manifest = json.loads((root / "data_manifest.json").read_text(encoding="utf-8"))
     splits_to_audit = tuple(allowed_splits) if allowed_splits is not None else STANDARD_SPLITS
 
-    # 1. File SHA-256 verification scoped ONLY to permitted splits + global manifests
+    # 1. File SHA-256 verification scoped ONLY to permitted splits + safe manifests
+    #    When allowed_splits restricts splits, NEVER open global multi-split files
+    #    (perturbations.jsonl / private/valid_construction.jsonl) that contain dev/test_* rows!
+    all_standard_present = set(STANDARD_SPLITS).issubset(set(splits_to_audit))
     for rel_path, expected_sha in manifest["file_sha256"].items():
         if allowed_splits is not None:
-            # Skip files belonging to disallowed splits
+            if not all_standard_present and rel_path in ("perturbations.jsonl", "private/valid_construction.jsonl"):
+                continue
             if any(
                 rel_path.endswith(f"/{s}.jsonl") or rel_path.endswith(f"_{s}.jsonl")
                 for s in ("train", "train_sub", "inner_val", "dev", "test_id", "test_ood", "test_dense")
@@ -1616,19 +1632,25 @@ def audit_dataset(
         if actual != expected_sha:
             raise ContractError(f"SHA-256 mismatch for {rel_path}: {actual} != {expected_sha}")
 
-    # 2. Load perturbations
-    pert_by_cid: Dict[str, List[EditOp]] = {}
-    for prow in read_jsonl(root / "perturbations.jsonl"):
-        op = EditOp(
-            prow["edit_id"], prow["edit_type"], prow["anchor_original"],
-            tuple(prow["old_tokens"]), tuple(prow["new_tokens"]), tuple(prow["removed_suffix"]),
-            prow["proposal_seed"], prow["edit_order"], prow["requested_reason"], prow["solo_execution"],
-        )
-        pert_by_cid.setdefault(prow["candidate_id"], []).append(op)
-
+    # 2. Audit each permitted split strictly against its own perturbations/{split}.jsonl
     envs_by_split: Dict[str, Set[str]] = {}
     total_checked = 0
     for split in splits_to_audit:
+        sp_pert_path = root / "perturbations" / f"{split}.jsonl"
+        if not sp_pert_path.is_file():
+            raise ContractError(
+                f"Missing split-scoped perturbation manifest {sp_pert_path}; "
+                "restricted audit refuses to read global multi-split perturbations.jsonl."
+            )
+        pert_by_cid: Dict[str, List[EditOp]] = {}
+        for prow in read_jsonl(sp_pert_path):
+            op = EditOp(
+                prow["edit_id"], prow["edit_type"], prow["anchor_original"],
+                tuple(prow["old_tokens"]), tuple(prow["new_tokens"]), tuple(prow["removed_suffix"]),
+                prow["proposal_seed"], prow["edit_order"], prow["requested_reason"], prow["solo_execution"],
+            )
+            pert_by_cid.setdefault(prow["candidate_id"], []).append(op)
+
         bundle = load_split_bundle(root, split, allowed_splits=set(splits_to_audit), include_private_targets=True)
         assert bundle.targets_by_id is not None
         envs_by_split[split] = set(bundle.envs_by_hash.keys())
@@ -1704,4 +1726,96 @@ def audit_dataset(
         "splits_audited": list(splits_to_audit),
         "total_samples_audited": total_checked,
         "dataset_version": manifest["dataset_version"],
+    }
+
+
+def compute_record_content_fingerprint(
+    *,
+    task: str,
+    task_view: TaskView,
+    candidate_actions: Optional[Sequence[str]],
+    target_text: str,
+) -> str:
+    """Canonical SHA-256 content fingerprint over (task, task_content, candidate, target) for cross-profile dedup."""
+    return sha256_canon(
+        {
+            "task": task,
+            "height": task_view.height,
+            "width": task_view.width,
+            "cells": [list(row) for row in task_view.cells],
+            "start": [task_view.start[0], task_view.start[1]],
+            "goal": [task_view.goal[0], task_view.goal[1]],
+            "candidate_actions": None if candidate_actions is None else list(candidate_actions),
+            "target_text": target_text,
+        }
+    )
+
+
+def compute_bundle_content_fingerprints(bundle: SplitBundle) -> List[str]:
+    """Compute canonical content fingerprints for all G/V/R rows in a loaded SplitBundle."""
+    if bundle.targets_by_id is None:
+        raise ContractError("compute_bundle_content_fingerprints requires include_private_targets=True.")
+    fps: List[str] = []
+    for task_name in VALID_TASKS:
+        for srow in bundle.samples_by_task[task_name]:
+            sid = srow["sample_id"]
+            tv = bundle.tasks_by_hash[srow["task_hash"]]
+            tgt = bundle.targets_by_id[sid]
+            fps.append(
+                compute_record_content_fingerprint(
+                    task=task_name,
+                    task_view=tv,
+                    candidate_actions=srow.get("candidate_actions"),
+                    target_text=str(tgt["target_text"]),
+                )
+            )
+    return fps
+
+
+def compute_cross_profile_budget_audit(
+    profile_dirs: Mapping[str, Path | str],
+    *,
+    split: str = "train",
+    allowed_splits: Optional[AbstractSet[str]] = None,
+) -> Dict[str, Any]:
+    """Audit per-arm, pairwise, and project-wide deduplicated training record counts by content fingerprint."""
+    per_arm_sets: Dict[str, Set[str]] = {}
+    per_arm_raw: Dict[str, int] = {}
+    per_arm_by_task: Dict[str, Dict[str, int]] = {}
+    for name, dpath in profile_dirs.items():
+        b = load_split_bundle(dpath, split, allowed_splits=allowed_splits, include_private_targets=True)
+        fps = compute_bundle_content_fingerprints(b)
+        per_arm_raw[name] = len(fps)
+        per_arm_sets[name] = set(fps)
+        per_arm_by_task[name] = {t: len(b.samples_by_task[t]) for t in VALID_TASKS}
+
+    names = sorted(per_arm_sets.keys())
+    paired_unions: Dict[str, Dict[str, Any]] = {}
+    for i, a in enumerate(names):
+        for b in names[i + 1 :]:
+            u = per_arm_sets[a] | per_arm_sets[b]
+            inter = per_arm_sets[a] & per_arm_sets[b]
+            paired_unions[f"{a}__vs__{b}"] = {
+                "sum_raw": per_arm_raw[a] + per_arm_raw[b],
+                "union_unique_content": len(u),
+                "shared_unique_content": len(inter),
+                "within_4000_sum_cap": (per_arm_raw[a] + per_arm_raw[b]) <= 4000,
+                "within_4000_union_cap": len(u) <= 4000,
+            }
+
+    all_union: Set[str] = set().union(*per_arm_sets.values()) if per_arm_sets else set()
+    return {
+        "split": split,
+        "per_arm": {
+            name: {
+                "raw_records": per_arm_raw[name],
+                "unique_content_fingerprints": len(per_arm_sets[name]),
+                "by_task": per_arm_by_task[name],
+                "within_4000_cap": per_arm_raw[name] <= 4000,
+            }
+            for name in names
+        },
+        "paired": paired_unions,
+        "project_wide_union_unique_content": len(all_union),
+        "project_wide_sum_raw": sum(per_arm_raw.values()),
     }

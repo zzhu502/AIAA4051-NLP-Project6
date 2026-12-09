@@ -36,6 +36,7 @@ from p6_core import (
     assert_safe_output_path,
     build_sealed_dense_split,
     compute_k1_to_k2_transitions,
+    execute,
     file_sha256,
     load_split_bundle,
     read_jsonl,
@@ -139,16 +140,36 @@ def _extract_ctrl_k1_sr(
     targets_by_id: Mapping[str, Mapping[str, Any]],
     task_lookup: Mapping[str, Any],
 ) -> Tuple[Dict[str, Any], Dict[str, bool], Dict[str, bool]]:
-    """Derive exact K=1 controlled repair score from Round 1 of a K<=2 prediction log (0 extra calls)."""
+    """Derive exact K=1 controlled repair score from Round 1 of a K<=2 prediction log (0 extra model calls).
+
+    - E-panel rounds record `output_execution` directly.
+    - S-panel rounds NEVER call `execute()` online, so `output_execution` is absent:
+      we evaluate Round 1 offline using `rounds[0]['output_actions']` (when R1 ran repair)
+      or `rounds[0]['input_actions']` (when R1 early-stopped before repairing).
+    """
+    task_by_sid = {s["sample_id"]: task_lookup[s["task_hash"]] for s in rep_samples}
     k1_preds: List[Dict[str, Any]] = []
     r1_valid: Dict[str, bool] = {}
     r2_valid: Dict[str, bool] = {}
     for rec in preds:
         sid = rec["sample_id"]
         rounds = rec.get("rounds", [])
-        if rounds and rounds[0].get("output_execution") is not None:
-            r1_acts = rounds[0].get("output_actions")
-            r1_exec = rounds[0].get("output_execution")
+        if rounds:
+            r0 = rounds[0]
+            if r0.get("output_execution") is not None:
+                r1_acts = r0.get("output_actions")
+                r1_exec = r0.get("output_execution")
+            else:
+                # S-panel offline Round-1 evaluation (strictly outside forbid_online_executor)
+                if r0.get("output_actions") is not None:
+                    r1_acts = r0["output_actions"]
+                else:
+                    r1_acts = r0.get("input_actions", rec.get("initial_actions"))
+                r1_exec = (
+                    execute(task_by_sid[sid], r1_acts).to_dict()
+                    if (r1_acts is not None and sid in task_by_sid)
+                    else None
+                )
         else:
             r1_acts = rec.get("final_actions")
             r1_exec = rec.get("final_execution")
@@ -173,6 +194,46 @@ def _extract_ctrl_k1_sr(
         expected_denominator=len(rep_samples),
     )
     return k1_score, r1_valid, r2_valid
+
+
+def recompute_run_dir_ctrl_k1(
+    *,
+    dataset_dir: Path | str,
+    run_dir: Path | str,
+) -> Dict[str, Any]:
+    """Offline repair helper: recompute exact K=1 and K=1->K=2 transitions from frozen pred_ctrl_*.jsonl."""
+    rdir = Path(run_dir)
+    s_path = rdir / "eval_summary.json"
+    summary = _load_json(s_path)
+    split = summary["split"]
+    mode = summary["mode"]
+    allowed = ALLOWED_SPLITS_BY_MODE[mode]
+    bundle = load_split_bundle(dataset_dir, split, allowed_splits=allowed, include_private_targets=True)
+    assert bundle.targets_by_id is not None
+
+    ctrl_k1_scores: Dict[str, Any] = {}
+    ctrl_transitions: Dict[str, Any] = {}
+    for pfile in sorted(rdir.glob("pred_ctrl_*.jsonl")):
+        c_name = pfile.stem[len("pred_ctrl_") :]
+        c_preds = read_jsonl(pfile)
+        k1_sc, r1_map, r2_map = _extract_ctrl_k1_sr(
+            bundle.samples_by_task["repair"], c_preds, bundle.targets_by_id, bundle.tasks_by_hash
+        )
+        ctrl_k1_scores[c_name] = {
+            "n_total": k1_sc["n_total"],
+            "n_success": k1_sc["n_success"],
+            "repair_success_rate": k1_sc["repair_success_rate"],
+            "feasibility": k1_sc["feasibility"],
+        }
+        ctrl_transitions[c_name] = compute_k1_to_k2_transitions(
+            r1_map, r2_map, condition=c_name, enforce_e_zero_regression=c_name.startswith("E_")
+        )
+    summary["scores"]["controlled_repair_k1"] = ctrl_k1_scores
+    summary["scores"]["controlled_repair_k1_to_k2"] = ctrl_transitions
+    summary["eval_dataset_dir"] = str(dataset_dir)
+    summary["eval_data_manifest_sha256"] = file_sha256(Path(dataset_dir) / "data_manifest.json")
+    _write_json(s_path, summary)
+    return summary
 
 
 def evaluate_runner_on_split(
@@ -426,6 +487,9 @@ def evaluate_runner_on_split(
         "exp_id": exp_id,
         "exp_name": exp_name,
         "data_profile": spec.get("data_profile", "standard"),
+        "train_dataset_dir": spec.get("train_dataset_dir"),
+        "eval_dataset_dir": str(dataset_dir),
+        "eval_data_manifest_sha256": file_sha256(Path(dataset_dir) / "data_manifest.json"),
         "model_key": spec["model_key"],
         "model_id": spec["model_id"],
         "n_params": resolved_n_params,
@@ -804,7 +868,8 @@ def main() -> None:
     parser.add_argument("--config", default="configs/experiments.json")
     parser.add_argument("--exp", default=None, help="Experiment key from configs/experiments.json.")
     parser.add_argument("--mode", choices=("inner_val", "dev", "test_once"), default="inner_val")
-    parser.add_argument("--dataset-dir", default=None)
+    parser.add_argument("--dataset-dir", default=None, help="Training dataset root override (NEVER overrides standard eval root).")
+    parser.add_argument("--eval-dataset-dir", default=None, help="Explicit standard evaluation dataset root override.")
     parser.add_argument("--ledger-path", default=None)
     parser.add_argument("--run-name", default=None)
     parser.add_argument("--output-dir", default=None)
@@ -914,7 +979,9 @@ def main() -> None:
         run_name=run_name,
     )
     train_dataset_dir = args.dataset_dir or spec["train_dataset_dir"]
-    eval_dataset_dir = args.dataset_dir or spec["eval_dataset_dir"]
+    eval_dataset_dir = args.eval_dataset_dir or spec["eval_dataset_dir"]
+    spec["train_dataset_dir"] = str(train_dataset_dir)
+    spec["eval_dataset_dir"] = str(eval_dataset_dir)
     run_dir = Path(args.output_dir) if args.output_dir else Path(cfg_data["runs_dir"]) / args.mode / run_name
     eval_split = "inner_val" if args.mode == "inner_val" else "dev"
     phase_label = args.phase_label or ("tune" if args.mode == "inner_val" else "train")
