@@ -21,9 +21,186 @@ from p6_core import (
     CostLedger,
     VALID_REASONS,
     assert_safe_output_path,
+    assert_sealed_test_lock_valid,
     file_sha256,
+    load_split_bundle,
+    paired_cluster_bootstrap_ci,
+    paired_cluster_bootstrap_macro_f1_ci,
+    parse_cot_verdict,
+    parse_verdict,
     read_jsonl,
 )
+
+SEALED_TEST_SPLITS = frozenset({"test_id", "test_ood", "test_dense"})
+
+
+def _load_route_binary_scores(
+    pred_path: Path, sample_ids: Sequence[str]
+) -> Dict[str, float]:
+    preds = {p["sample_id"]: p for p in read_jsonl(pred_path)}
+    out: Dict[str, float] = {}
+    for sid in sample_ids:
+        rec = preds.get(sid)
+        ok = (
+            rec is not None
+            and rec.get("status") == "ok"
+            and bool((rec.get("final_execution") or {}).get("valid", False))
+        )
+        out[sid] = 1.0 if ok else 0.0
+    return out
+
+
+def _load_verify_label_pairs(
+    pred_path: Path,
+    ver_samples: Sequence[Mapping[str, Any]],
+    targets_by_id: Mapping[str, Mapping[str, Any]],
+    *,
+    cot_style: Optional[str],
+) -> Dict[str, tuple[str, str]]:
+    preds = {p["sample_id"]: p for p in read_jsonl(pred_path)}
+    out: Dict[str, tuple[str, str]] = {}
+    for srow in ver_samples:
+        sid = srow["sample_id"]
+        gold = "valid" if bool(targets_by_id[sid]["gold_execution"]["valid"]) else "invalid"
+        rec = preds.get(sid)
+        if rec is None or rec.get("status") != "ok" or not isinstance(rec.get("raw_text"), str):
+            out[sid] = (gold, "abstain")
+            continue
+        clen = len(srow["candidate_actions"])
+        if cot_style is not None:
+            pv = parse_cot_verdict(rec["raw_text"], clen, style=cot_style).verdict
+        else:
+            pv = parse_verdict(rec["raw_text"], clen)
+        if not pv.parse_ok or pv.valid is None:
+            out[sid] = (gold, "abstain")
+        else:
+            out[sid] = (gold, "valid" if pv.valid else "invalid")
+    return out
+
+
+def _compute_preregistered_bootstrap(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    dataset_dir: Path | str,
+    lock_path: Path | str,
+    eval_manifest_path: Optional[Path | str],
+    n_resamples: int = 2000,
+    base_seed: int = 405106,
+) -> List[Dict[str, Any]]:
+    """Compute pre-registered env_hash paired cluster bootstrap 95% CIs (2,000 resamples)."""
+    by_split: Dict[str, List[Mapping[str, Any]]] = {}
+    for r in rows:
+        by_split.setdefault(str(r["split"]), []).append(r)
+
+    results: List[Dict[str, Any]] = []
+    for split, split_rows in sorted(by_split.items()):
+        if split in SEALED_TEST_SPLITS:
+            assert_sealed_test_lock_valid(lock_path, eval_manifest_path=eval_manifest_path)
+        bundle = load_split_bundle(
+            dataset_dir, split, allowed_splits={split}, include_private_targets=True
+        )
+        assert bundle.targets_by_id is not None
+        gen_ids = [s["sample_id"] for s in bundle.samples_by_task["generate"]]
+        rep_ids = [s["sample_id"] for s in bundle.samples_by_task["repair"]]
+        env_gen = {s["sample_id"]: s["env_hash"] for s in bundle.samples_by_task["generate"]}
+        env_ver = {s["sample_id"]: s["env_hash"] for s in bundle.samples_by_task["verify"]}
+        env_rep = {s["sample_id"]: s["env_hash"] for s in bundle.samples_by_task["repair"]}
+
+        # 1. Within-arm pre-registered decoding & panel contrasts (for every M3 run with E_cpat)
+        for r in split_rows:
+            rdir = Path(r["run_dir"])
+            eid = str(r["exp_id"])
+            cpat_e2e = rdir / "pred_e2e_E_cpat.jsonl"
+            cpat_ctrl = rdir / "pred_ctrl_E_cpat.jsonl"
+            g_file = rdir / "pred_G.jsonl"
+            if cpat_e2e.is_file() and g_file.is_file():
+                s_cpat = _load_route_binary_scores(cpat_e2e, gen_ids)
+                for label, other_p in (
+                    ("E_cpat vs Direct G (E2E SR)", g_file),
+                    ("E_cpat vs E_grammar (E2E SR)", rdir / "pred_e2e_E_grammar.jsonl"),
+                    ("E_cpat vs E_greedy (E2E SR)", rdir / "pred_e2e_E_greedy.jsonl"),
+                    ("E_cpat vs S_s_soft_tabu (E2E SR)", rdir / "pred_e2e_S_s_soft_tabu.jsonl"),
+                ):
+                    if other_p.is_file():
+                        ci = paired_cluster_bootstrap_ci(
+                            s_cpat, _load_route_binary_scores(other_p, gen_ids), env_gen,
+                            n_resamples=n_resamples, base_seed=base_seed,
+                        )
+                        results.append({"split": split, "group": "within_arm", "comparison": f"{eid}: {label}", "metric": "E2E SR", **ci})
+            if cpat_ctrl.is_file():
+                s_cpat_c = _load_route_binary_scores(cpat_ctrl, rep_ids)
+                for label, other_p in (
+                    ("E_cpat vs E_grammar (Ctrl K2 SR)", rdir / "pred_ctrl_E_grammar.jsonl"),
+                    ("E_cpat vs E_greedy (Ctrl K2 SR)", rdir / "pred_ctrl_E_greedy.jsonl"),
+                ):
+                    if other_p.is_file():
+                        ci = paired_cluster_bootstrap_ci(
+                            s_cpat_c, _load_route_binary_scores(other_p, rep_ids), env_rep,
+                            n_resamples=n_resamples, base_seed=base_seed,
+                        )
+                        results.append({"split": split, "group": "within_arm", "comparison": f"{eid}: {label}", "metric": "Ctrl K2 SR", **ci})
+
+        # 2. Cross-arm pre-registered contrasts (matched cleanly by exp_id or exp_name)
+        def _find_row(target_key: str) -> Optional[Mapping[str, Any]]:
+            for r in split_rows:
+                if r["exp_id"] == target_key:
+                    return r
+            cands = [r for r in split_rows if r["exp_name"] == target_key]
+            return cands[0] if len(cands) == 1 else None
+
+        cross_pairs = (
+            ("m3_std_sample_mean", "m0_flan_t5_base", "m3_std_sample_mean vs m0_flan_t5_base"),
+            ("m3_std_sample_mean", "m3_std_stcot", "m3_std_sample_mean vs m3_std_stcot (loss ablation)"),
+            ("m3_aug_noswap_2k", "m3_std_2k", "m3_aug_noswap_2k vs m3_std_2k (strict 2k pair)"),
+            ("m3_aug_noswap_4k", "m3_std_sample_mean", "m3_aug_noswap_4k vs m3_std_sample_mean (4k aug)"),
+        )
+        for key_a, key_b, cname in cross_pairs:
+            ra, rb = _find_row(key_a), _find_row(key_b)
+            if ra is None or rb is None:
+                continue
+            da, db = Path(ra["run_dir"]), Path(rb["run_dir"])
+            # Direct G SR
+            if (da / "pred_G.jsonl").is_file() and (db / "pred_G.jsonl").is_file():
+                ci = paired_cluster_bootstrap_ci(
+                    _load_route_binary_scores(da / "pred_G.jsonl", gen_ids),
+                    _load_route_binary_scores(db / "pred_G.jsonl", gen_ids),
+                    env_gen, n_resamples=n_resamples, base_seed=base_seed,
+                )
+                results.append({"split": split, "group": "cross_arm", "comparison": cname, "metric": "Direct G SR", **ci})
+            # Verify Macro-F1 (recomputed inside every cluster resample!)
+            if (da / "pred_verify.jsonl").is_file() and (db / "pred_verify.jsonl").is_file():
+                la = _load_verify_label_pairs(
+                    da / "pred_verify.jsonl", bundle.samples_by_task["verify"], bundle.targets_by_id,
+                    cot_style=ra.get("verify_cot_style"),
+                )
+                lb = _load_verify_label_pairs(
+                    db / "pred_verify.jsonl", bundle.samples_by_task["verify"], bundle.targets_by_id,
+                    cot_style=rb.get("verify_cot_style"),
+                )
+                ci = paired_cluster_bootstrap_macro_f1_ci(
+                    la, lb, env_ver, n_resamples=n_resamples, base_seed=base_seed,
+                )
+                results.append({"split": split, "group": "cross_arm", "comparison": cname, "metric": "Verify Macro-F1", **ci})
+            # Primary E Ctrl K2 SR & E2E SR
+            pa, pb = ra.get("primary_e_arm"), rb.get("primary_e_arm")
+            if pa and pb:
+                ca, cb = da / f"pred_ctrl_{pa}.jsonl", db / f"pred_ctrl_{pb}.jsonl"
+                if ca.is_file() and cb.is_file():
+                    ci = paired_cluster_bootstrap_ci(
+                        _load_route_binary_scores(ca, rep_ids),
+                        _load_route_binary_scores(cb, rep_ids),
+                        env_rep, n_resamples=n_resamples, base_seed=base_seed,
+                    )
+                    results.append({"split": split, "group": "cross_arm", "comparison": cname, "metric": f"Primary E Ctrl K2 ({pa} vs {pb})", **ci})
+                ea, eb = da / f"pred_e2e_{pa}.jsonl", db / f"pred_e2e_{pb}.jsonl"
+                if ea.is_file() and eb.is_file():
+                    ci = paired_cluster_bootstrap_ci(
+                        _load_route_binary_scores(ea, gen_ids),
+                        _load_route_binary_scores(eb, gen_ids),
+                        env_gen, n_resamples=n_resamples, base_seed=base_seed,
+                    )
+                    results.append({"split": split, "group": "cross_arm", "comparison": cname, "metric": f"Primary E E2E ({pa} vs {pb})", **ci})
+    return results
 
 
 def _fmt_pct(val: Optional[float]) -> str:
@@ -101,6 +278,9 @@ def build_summary_bundle(
     exclude_exp_prefixes: Sequence[str] = (),
     eval_manifest_path: Optional[Path | str] = None,
     strict: bool = False,
+    dataset_dir: Optional[Path | str] = None,
+    lock_path: Path | str = "artifacts/runs/sealed_test_opened.lock",
+    bootstrap_resamples: int = 2000,
 ) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     cases_by_run: Dict[str, List[Dict[str, Any]]] = {}
@@ -120,6 +300,7 @@ def build_summary_bundle(
         verified_cells: List[str] = []
         missing_cells: List[str] = []
         manifest_dirs: List[Path] = []
+        n_pred_files_verified = 0
         for arm in em.get("arms", []):
             aid = str(arm["arm_id"])
             if exclude_exp_prefixes and any(aid.startswith(pfx) for pfx in exclude_exp_prefixes):
@@ -141,10 +322,30 @@ def build_summary_bundle(
                     raise ContractError(f"eval_manifest integrity failure on {cell}: missing {dp_file}")
                 if cinfo.get("diagnostics_sha256") and file_sha256(dp_file) != cinfo["diagnostics_sha256"]:
                     raise ContractError(f"eval_manifest integrity failure on {cell}: diagnostics_sha256 mismatch.")
+                # Verify per-sample prediction JSONL SHA-256 digests recorded in eval_manifest!
+                pred_shas = cinfo.get("pred_files_sha256")
+                if pred_shas is not None:
+                    for fname, exp_sha in pred_shas.items():
+                        pf = sp_file.parent / fname
+                        if not pf.is_file() or file_sha256(pf) != exp_sha:
+                            raise ContractError(
+                                f"eval_manifest integrity failure on {cell}: {pf} missing or pred_files_sha256 mismatch."
+                            )
+                        n_pred_files_verified += 1
                 verified_cells.append(cell)
                 manifest_dirs.append(sp_file.parent)
         if missing_cells:
             raise ContractError(f"eval_manifest missing expected completed cells: {missing_cells}")
+        # [P2 #4] When eval_manifest_path is given, strictly forbid exporting directories outside the audited set!
+        if effective_run_dirs:
+            audited_resolved = {d.resolve() for d in manifest_dirs}
+            outside = [str(d) for d in effective_run_dirs if d.resolve() not in audited_resolved]
+            if outside:
+                raise ContractError(
+                    f"Strict eval_manifest export refused directories outside audited manifest set: {outside}"
+                )
+        else:
+            effective_run_dirs = manifest_dirs
         eval_manifest_audit = {
             "eval_manifest_path": str(em_p),
             "status": em.get("status"),
@@ -154,9 +355,8 @@ def build_summary_bundle(
             "skipped_splits": skipped,
             "n_expected_cells": len(expected_cells),
             "n_verified_cells": len(verified_cells),
+            "n_pred_files_verified": n_pred_files_verified,
         }
-        if not effective_run_dirs:
-            effective_run_dirs = manifest_dirs
 
     for rdir in effective_run_dirs:
         s_path = rdir / "eval_summary.json"
@@ -200,6 +400,7 @@ def build_summary_bundle(
                 "n_params": summary.get("n_params"),
                 "checkpoint_hash": summary.get("checkpoint_hash"),
                 "config_hash": summary.get("config_hash"),
+                "verify_cot_style": (summary.get("spec") or {}).get("verify_cot_style"),
                 "primary_e_arm": primary_e_arm,
                 "primary_s_arm": primary_s_arm,
                 "g_n_total": g["n_total"],
@@ -260,11 +461,22 @@ def build_summary_bundle(
     if primary_selection_path and Path(primary_selection_path).is_file():
         primary_sel = json.loads(Path(primary_selection_path).read_text(encoding="utf-8"))
 
+    paired_bootstrap: List[Dict[str, Any]] = []
+    if dataset_dir is not None and rows:
+        paired_bootstrap = _compute_preregistered_bootstrap(
+            rows,
+            dataset_dir=dataset_dir,
+            lock_path=lock_path,
+            eval_manifest_path=eval_manifest_path,
+            n_resamples=bootstrap_resamples,
+        )
+
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "eval_manifest_audit": eval_manifest_audit,
         "primary_selection": primary_sel,
         "runs": rows,
+        "paired_bootstrap": paired_bootstrap,
         "cost_summary": cost_summary,
         "case_library": cases_by_run,
     }
@@ -407,6 +619,23 @@ def render_markdown_tables(bundle: Mapping[str, Any]) -> str:
         )
     lines.append("")
 
+    # 3d. Pre-Registered Paired Cluster Bootstrap 95% CIs (by env_hash)
+    pb_rows = bundle.get("paired_bootstrap") or []
+    if pb_rows:
+        lines.append("## 3d. Pre-Registered Paired Cluster Bootstrap 95% CIs (`env_hash`, Macro-F1 Recomputed per Resample)")
+        lines.append("")
+        lines.append("| Split | Group | Comparison | Metric | Point Diff (A - B) | 95% CI | N Samples | N Envs | Resamples |")
+        lines.append("|---|---|---|---|---:|---|---:|---:|---:|")
+        for b in pb_rows:
+            pd_pp = b["point_diff"] * 100.0
+            lo_pp = b["ci_low"] * 100.0
+            hi_pp = b["ci_high"] * 100.0
+            lines.append(
+                f"| `{b['split']}` | `{b['group']}` | {b['comparison']} | `{b['metric']}` | "
+                f"{pd_pp:+.2f} pp | [{lo_pp:+.2f}, {hi_pp:+.2f}] pp | {b['n_samples']} | {b['n_clusters']} | {b['n_resamples']} |"
+            )
+        lines.append("")
+
     # 4. Quality-Cost K=1 -> K=2 Round Transitions
     lines.append("## 4. Controlled Repair Round-1 → Round-2 Marginal Gains")
     lines.append("")
@@ -461,6 +690,9 @@ def main() -> None:
     parser.add_argument("--run-dirs", nargs="*", default=[], help="Directories containing eval_summary.json.")
     parser.add_argument("--eval-manifest", default=None, help="Sealed eval_manifest.json for strict cell & SHA-256 verification.")
     parser.add_argument("--strict", action="store_true", help="Fail if any eval_summary.json or diagnostics.json is missing.")
+    parser.add_argument("--dataset-dir", default=None, help="Standard dataset dir for env_hash paired cluster bootstrap CIs.")
+    parser.add_argument("--lock-path", default="artifacts/runs/sealed_test_opened.lock")
+    parser.add_argument("--bootstrap-resamples", type=int, default=2000)
     parser.add_argument("--ledger-path", default="artifacts/runs/cost_ledger.jsonl")
     parser.add_argument("--primary-selection", default="artifacts/runs/primary_selection.json")
     parser.add_argument("--out-dir", default="artifacts/runs/reports")
@@ -483,6 +715,9 @@ def main() -> None:
         exclude_exp_prefixes=args.exclude_exp_prefix,
         eval_manifest_path=args.eval_manifest,
         strict=args.strict,
+        dataset_dir=args.dataset_dir,
+        lock_path=args.lock_path,
+        bootstrap_resamples=args.bootstrap_resamples,
     )
     md = render_markdown_tables(bundle)
     (out_dir / "summary_bundle.json").write_text(

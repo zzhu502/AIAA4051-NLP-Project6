@@ -57,21 +57,30 @@ def diagnose_run_dir(
     rdir = Path(run_dir)
     report: Dict[str, Any] = {"split": split, "run_dir": str(rdir)}
 
-    # 5. Row-First Manhattan baseline on generate panel
+    # 5. Row-First Manhattan baseline on generate panel (explicitly split reorder vs true detour!)
     gen_samples = bundle.samples_by_task["generate"]
     rf_valid_ids = set()
     rf_fail_ids = set()
+    rf_fail_reorder_ids = set()
+    rf_fail_detour_ids = set()
     for s in gen_samples:
         tv = bundle.tasks_by_hash[s["task_hash"]]
-        if execute(tv, row_first_manhattan(tv)).valid:
+        stratum = classify_rf_stratum(tv)
+        if stratum == "rf_valid":
             rf_valid_ids.add(s["sample_id"])
         else:
             rf_fail_ids.add(s["sample_id"])
+            if stratum == "rf_fail_reorder":
+                rf_fail_reorder_ids.add(s["sample_id"])
+            elif stratum == "rf_fail_detour":
+                rf_fail_detour_ids.add(s["sample_id"])
     report["row_first_baseline"] = {
         "n_total": len(gen_samples),
         "n_rf_valid": len(rf_valid_ids),
         "rf_success_rate": len(rf_valid_ids) / max(len(gen_samples), 1),
         "n_rf_fail": len(rf_fail_ids),
+        "n_rf_fail_reorder": len(rf_fail_reorder_ids),
+        "n_rf_fail_detour": len(rf_fail_detour_ids),
     }
 
     # 1. Direct G
@@ -89,7 +98,7 @@ def diagnose_run_dir(
             if g_preds_by_id.get(s["sample_id"], {}).get("final_actions")
             == row_first_manhattan(bundle.tasks_by_hash[s["task_hash"]])
         )
-        rf_fail_detours = sum(1 for sid in g_score["indices"]["success_ids"] if sid in rf_fail_ids)
+        succ_g_ids = set(g_score["indices"]["success_ids"])
         report["direct_G"] = {
             "n_total": g_score["n_total"],
             "n_success": g_score["n_success"],
@@ -98,7 +107,9 @@ def diagnose_run_dir(
             "success_rate": g_score["success_rate"],
             "feasibility": g_score["feasibility"],
             "exact_matches_row_first": exact_rf,
-            "rf_fail_detours_solved": rf_fail_detours,
+            "rf_fail_all_solved": len(succ_g_ids & rf_fail_ids),
+            "rf_fail_reorder_solved": len(succ_g_ids & rf_fail_reorder_ids),
+            "rf_fail_detour_solved": len(succ_g_ids & rf_fail_detour_ids),
             "by_rf_stratum": g_score.get("by_rf_stratum"),
             "failure_reasons": g_score["failure_reason_distribution"],
             "gnr_dist_to_goal": g_score["goal_not_reached_dist_to_goal"],
@@ -174,6 +185,7 @@ def diagnose_run_dir(
                         if rds[0]["output_actions"] == init_a:
                             n_r1_exact_rep += 1
             pool_mode = preds[0].get("candidate_pool_mode", "none") if preds else "none"
+            succ_e_ids = set(sc["indices"]["success_ids"])
             e2e_reports[name] = {
                 "n_total": sc["n_total"],
                 "candidate_pool_mode": pool_mode,
@@ -182,7 +194,9 @@ def diagnose_run_dir(
                 "n_optimal": sc["n_optimal"],
                 "success_rate": sc["success_rate"],
                 "feasibility": sc["feasibility"],
-                "rf_fail_detours_solved": sum(1 for sid in sc["indices"]["success_ids"] if sid in rf_fail_ids),
+                "rf_fail_all_solved": len(succ_e_ids & rf_fail_ids),
+                "rf_fail_reorder_solved": len(succ_e_ids & rf_fail_reorder_ids),
+                "rf_fail_detour_solved": len(succ_e_ids & rf_fail_detour_ids),
                 "by_rf_stratum": sc.get("by_rf_stratum"),
                 "gnr_dist_to_goal": sc["goal_not_reached_dist_to_goal"],
                 "failed_g_count": n_g_fail,

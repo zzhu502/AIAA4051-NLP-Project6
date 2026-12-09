@@ -788,6 +788,7 @@ def test_step4_step5_p1_p2_freeze_lock_and_export_guards(small_dataset_dir: Path
     """Comprehensive regression suite covering all 8 [P1] and 1 [P2] Step 4/5 audit fixes."""
     import fcntl
     import diagnose as diag_mod
+    from p6_core import file_sha256
     from tests.conftest import make_synthetic_pool, write_fake_ppnl_json
 
     ledger = CostLedger(tmp_path / "runs" / "cost_ledger.jsonl")
@@ -1002,6 +1003,135 @@ def test_step4_step5_p1_p2_freeze_lock_and_export_guards(small_dataset_dir: Path
             unlock_sealed_test=True, confirm_once=True,
         )
     assert not lk_tamper.exists(), "Tampered checkpoint must fail BEFORE creating lock!"
+
+
+def test_lock_without_manifest_resume_pred_hashes_strict_scope_and_bootstrap(
+    small_dataset_dir: Path, tmp_path: Path
+) -> None:
+    """Verify lock-without-manifest crash-window resume, pred_*.jsonl SHA-256 verification,
+    strict export directory scope, explicit rf_fail split in diagnose, and paired cluster bootstrap."""
+    import diagnose as diag_mod
+    from p6_core import file_sha256
+
+    ledger = CostLedger(tmp_path / "runs" / "cost_ledger.jsonl")
+    cfg_data = {
+        "seed": 405106,
+        "dataset_dir": str(small_dataset_dir),
+        "runs_dir": str(tmp_path / "runs"),
+        "ledger_path": str(tmp_path / "runs" / "cost_ledger.jsonl"),
+        "ppnl_single_goal_dir": str(tmp_path),
+        "models": {"flan_t5_small": {"model_id": "mock/small", "default_lr": 1e-3}},
+        "experiments": {
+            "m3_std_sample_mean": {
+                "model_key": "flan_t5_small",
+                "training_regime": "multitask",
+                "eval_arms_e": ["greedy", "grammar", "cpat"],
+                "eval_arms_s": ["s_greedy", "s_soft_tabu"],
+                "max_rounds": 1,
+            },
+            "m3_std_stcot": {
+                "model_key": "flan_t5_small",
+                "training_regime": "multitask",
+                "eval_arms_e": ["greedy", "grammar", "cpat"],
+                "eval_arms_s": ["s_greedy", "s_soft_tabu"],
+                "max_rounds": 1,
+            },
+        },
+    }
+    freeze_p = tmp_path / "fm_boot.json"
+    freeze_p.write_text(
+        json.dumps({
+            "seed": 405106,
+            "splits": ["test_id"],
+            "arms": [
+                {"arm_id": "m3_std_sample_mean", "exp_name": "m3_std_sample_mean", "checkpoint_dir": "mock"},
+                {"arm_id": "m3_std_stcot", "exp_name": "m3_std_stcot", "checkpoint_dir": "mock"},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    freeze_sha = file_sha256(freeze_p)
+
+    # 1) Simulate crash right after writing permanent lock BEFORE eval_manifest.json exists!
+    lk = tmp_path / "crash_window.lock"
+    lk.write_text(
+        json.dumps({"freeze_manifest_sha256": freeze_sha, "opened_at_utc": "2026-12-10T00:00:00+00:00"}),
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out_crash_window"
+    # Mismatched freeze_sha must still be rejected!
+    other_fm = tmp_path / "fm_other.json"
+    other_fm.write_text(
+        json.dumps({"seed": 999, "splits": ["test_id"], "arms": [{"arm_id": "a", "exp_name": "m3_std_stcot", "checkpoint_dir": "mock"}]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ContractError, match="freeze_manifest_sha256 mismatch"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=other_fm,
+            lock_path=lk, output_dir=out_dir, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, resume_interrupted=True,
+            runner_factory=lambda a, s, d: ScriptedMockRunner(),
+        )
+
+    # Same freeze_sha cleanly initializes eval_manifest and completes all cells!
+    em = run_mod.run_sealed_test_once(
+        cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_p,
+        lock_path=lk, output_dir=out_dir, ledger=ledger,
+        unlock_sealed_test=True, confirm_once=True, resume_interrupted=True,
+        runner_factory=lambda a, s, d: ScriptedMockRunner(),
+    )
+    assert em["status"] == "completed"
+    cell_info = em["completed"]["m3_std_sample_mean:test_id"]
+    assert "pred_G.jsonl" in cell_info["pred_files_sha256"]
+    assert "pred_e2e_E_cpat.jsonl" in cell_info["pred_files_sha256"]
+
+    # 2) Explicit rf_fail_all_solved / rf_fail_reorder_solved / rf_fail_detour_solved in diagnostics.json
+    diag_obj = json.loads((out_dir / "m3_std_sample_mean" / "test_id" / "diagnostics.json").read_text())
+    assert "rf_fail_all_solved" in diag_obj["direct_G"]
+    assert "rf_fail_reorder_solved" in diag_obj["direct_G"]
+    assert "rf_fail_detour_solved" in diag_obj["direct_G"]
+    assert "rf_fail_detours_solved" not in diag_obj["direct_G"]
+    assert "rf_fail_all_solved" in diag_obj["e2e_arms"]["pred_e2e_E_cpat"]
+
+    # 3) Export with eval_manifest + dataset_dir runs paired cluster bootstrap & rejects outside run_dirs!
+    em_path = out_dir / "eval_manifest.json"
+    outside_dir = tmp_path / "un_audited_dir"
+    outside_dir.mkdir()
+    with pytest.raises(ContractError, match="outside audited manifest set"):
+        export_mod.build_summary_bundle(
+            run_dirs=[outside_dir],
+            ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
+            eval_manifest_path=em_path,
+        )
+
+    bundle = export_mod.build_summary_bundle(
+        ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
+        eval_manifest_path=em_path,
+        dataset_dir=small_dataset_dir,
+        lock_path=lk,
+        bootstrap_resamples=200,
+    )
+    assert bundle["eval_manifest_audit"]["n_pred_files_verified"] > 0
+    assert len(bundle["paired_bootstrap"]) >= 8
+    md = export_mod.render_markdown_tables(bundle)
+    assert "Pre-Registered Paired Cluster Bootstrap 95% CIs" in md
+
+    # 4) Tampering pred_G.jsonl MUST fail BOTH resume AND strict export!
+    pred_g = out_dir / "m3_std_sample_mean" / "test_id" / "pred_G.jsonl"
+    pred_g.write_text(pred_g.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    with pytest.raises(ContractError, match="pred_files_sha256 mismatch"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_p,
+            lock_path=lk, output_dir=out_dir, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, resume_interrupted=True,
+            runner_factory=lambda a, s, d: ScriptedMockRunner(),
+        )
+    with pytest.raises(ContractError, match="pred_files_sha256 mismatch"):
+        export_mod.build_summary_bundle(
+            ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
+            eval_manifest_path=em_path,
+        )
+
 
 
 

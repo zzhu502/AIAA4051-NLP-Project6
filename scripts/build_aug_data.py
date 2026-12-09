@@ -918,7 +918,8 @@ def main() -> None:
             "executor_path": str(exec_path),
             "profiles": {},
         }
-        total_checked = 0
+        total_canonical = 0
+        total_non_canonical = 0
         for pname in ("aug_noswap_4k", "aug_noswap_2k"):
             pdir = out_base / pname
             if not (pdir / "data_manifest.json").is_file():
@@ -938,7 +939,9 @@ def main() -> None:
             if par["canonical_mismatches"] != 0:
                 raise DatasetError(f"Layer-2 upstream parity failed for {pname}: {par}")
             report["profiles"][pname] = par
-            total_checked += int(par["canonical_checked"])
+            total_canonical += int(par["canonical_checked"])
+            total_non_canonical += int(par["non_canonical_checked"])
+        total_executed = total_canonical + total_non_canonical
         out_p = out_base / "aug_noswap_layer2_parity_audit.json"
         out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         wall_ms = (time.perf_counter() - t0) * 1000.0
@@ -950,8 +953,14 @@ def main() -> None:
                 phase="data_build",
                 condition="data_build_aug_noswap_layer2_parity",
                 wall_ms=wall_ms,
-                executor_calls_offline=total_checked,
-                metadata={"profiles": list(report["profiles"].keys()), "canonical_checked": total_checked, "canonical_mismatches": 0},
+                executor_calls_offline=total_executed,
+                metadata={
+                    "profiles": list(report["profiles"].keys()),
+                    "canonical_checked": total_canonical,
+                    "non_canonical_checked": total_non_canonical,
+                    "total_checked": total_executed,
+                    "canonical_mismatches": 0,
+                },
             )
         )
         print(f"Audited aug_noswap Layer-2 upstream parity in {wall_ms/1000.0:.2f}s (0 dev/test reads):")

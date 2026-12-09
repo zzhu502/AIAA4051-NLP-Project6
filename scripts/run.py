@@ -124,6 +124,40 @@ def _compute_dir_file_hashes(ckpt_dir: Path | str) -> Dict[str, str]:
     return hashes
 
 
+def _expected_pred_filenames(spec: Mapping[str, Any]) -> List[str]:
+    names = ["pred_G.jsonl", "pred_verify.jsonl"]
+    for arm in spec.get("eval_arms_e", ["greedy"]):
+        names.append(f"pred_ctrl_E_{arm}.jsonl")
+        names.append(f"pred_e2e_E_{arm}.jsonl")
+    for arm in spec.get("eval_arms_s", ["s_greedy"]):
+        names.append(f"pred_ctrl_S_{arm}.jsonl")
+        names.append(f"pred_e2e_S_{arm}.jsonl")
+    return sorted(names)
+
+
+def _run_dense_layer2_parity(ds_root: Path, exec_cfg_path: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not exec_cfg_path or not Path(exec_cfg_path).is_file():
+        return None
+    b_d = load_split_bundle(
+        ds_root, "test_dense", allowed_splits={"test_dense"}, include_private_targets=True
+    )
+    assert b_d.targets_by_id is not None
+    cases = []
+    for srow in b_d.samples_by_task["generate"]:
+        tv = b_d.tasks_by_hash[srow["task_hash"]]
+        cases.append((tv, b_d.targets_by_id[srow["sample_id"]]["reference_actions"]))
+    for task_n in ("verify", "repair"):
+        for srow in b_d.samples_by_task[task_n]:
+            tv = b_d.tasks_by_hash[srow["task_hash"]]
+            cases.append((tv, srow["candidate_actions"]))
+    dense_parity = check_parity_batch(
+        cases, executor_path=Path(exec_cfg_path), require_real_file=True
+    )
+    if dense_parity["canonical_mismatches"] != 0:
+        raise ContractError(f"test_dense Layer-2 upstream parity failed: {dense_parity}")
+    return dense_parity
+
+
 def _is_dense_build_complete(ds_root: Path) -> Tuple[bool, Optional[Dict[str, Any]]]:
     dm_path = ds_root / "test_dense_manifest.json"
     if not dm_path.is_file():
@@ -1172,19 +1206,22 @@ def run_sealed_test_once(
                 raise ContractError(
                     f"Sealed test lock already exists at {lk_path}! Double-open is strictly forbidden."
                 )
-            if not eval_manifest_path.is_file():
-                raise ContractError(
-                    f"Cannot resume sealed test: lock exists at {lk_path}, but no immutable eval_manifest.json at {eval_manifest_path}."
+            if eval_manifest_path.is_file():
+                assert_sealed_test_lock_valid(
+                    lk_path, expected_freeze_sha256=freeze_sha, eval_manifest_path=eval_manifest_path
                 )
-            assert_sealed_test_lock_valid(
-                lk_path, expected_freeze_sha256=freeze_sha, eval_manifest_path=eval_manifest_path
-            )
-            lock_sha = file_sha256(lk_path)
-            resumed = True
+                lock_sha = file_sha256(lk_path)
+                resumed = True
+            else:
+                # Crash window recovery: permanent lock was written and bound to THIS exact freeze_sha
+                # before the initial eval_manifest.json could be persisted -> safely initialize manifest!
+                assert_sealed_test_lock_valid(lk_path, expected_freeze_sha256=freeze_sha)
+                lock_sha = file_sha256(lk_path)
+                resumed = False
 
         if resumed:
             eval_manifest = _load_json(eval_manifest_path)
-            # [P1 #4] Verify every previously completed artifact still exists & matches its SHA-256!
+            # [P1 #4 & pred_files_sha256] Verify EVERY completed summary, diagnostics, AND pred_*.jsonl!
             for cell_key, cinfo in list((eval_manifest.get("completed") or {}).items()):
                 sp_file = Path(cinfo["summary_path"])
                 if not sp_file.is_file() or file_sha256(sp_file) != cinfo["summary_sha256"]:
@@ -1197,6 +1234,21 @@ def run_sealed_test_once(
                         raise ContractError(
                             f"Resume integrity failure for {cell_key}: {dp_file} missing or diagnostics_sha256 mismatch."
                         )
+                arm_id_k = cell_key.split(":", 1)[0]
+                expected_preds = _expected_pred_filenames(resolved_specs[arm_id_k]) if arm_id_k in resolved_specs else []
+                recorded_preds = cinfo.get("pred_files_sha256")
+                if recorded_preds is not None:
+                    for fname in expected_preds:
+                        if fname not in recorded_preds:
+                            raise ContractError(
+                                f"Resume integrity failure for {cell_key}: missing recorded pred hash for {fname}."
+                            )
+                    for fname, exp_sha in recorded_preds.items():
+                        pf = sp_file.parent / fname
+                        if not pf.is_file() or file_sha256(pf) != exp_sha:
+                            raise ContractError(
+                                f"Resume integrity failure for {cell_key}: {pf} missing or pred_files_sha256 mismatch."
+                            )
         else:
             # [P1 #2] Atomically persist initial immutable eval_manifest IMMEDIATELY after lock creation (BEFORE dense build)!
             eval_manifest = {
@@ -1232,27 +1284,7 @@ def run_sealed_test_once(
                             lock_path=lk_path,
                             base_seed=int(freeze.get("seed", cfg_data.get("seed", 405106))),
                         )
-                        # Optional Layer-2 real upstream parity audit strictly AFTER lock!
-                        dense_parity = None
-                        exec_cfg_path = cfg_data.get("ppnl_executor_path")
-                        if exec_cfg_path and Path(exec_cfg_path).is_file():
-                            b_d = load_split_bundle(
-                                ds_root, "test_dense", allowed_splits={"test_dense"}, include_private_targets=True
-                            )
-                            assert b_d.targets_by_id is not None
-                            cases = []
-                            for srow in b_d.samples_by_task["generate"]:
-                                tv = b_d.tasks_by_hash[srow["task_hash"]]
-                                cases.append((tv, b_d.targets_by_id[srow["sample_id"]]["reference_actions"]))
-                            for task_n in ("verify", "repair"):
-                                for srow in b_d.samples_by_task[task_n]:
-                                    tv = b_d.tasks_by_hash[srow["task_hash"]]
-                                    cases.append((tv, srow["candidate_actions"]))
-                            dense_parity = check_parity_batch(
-                                cases, executor_path=Path(exec_cfg_path), require_real_file=True
-                            )
-                            if dense_parity["canonical_mismatches"] != 0:
-                                raise ContractError(f"test_dense Layer-2 upstream parity failed: {dense_parity}")
+                        dense_parity = _run_dense_layer2_parity(ds_root, cfg_data.get("ppnl_executor_path"))
                         eval_manifest["dense_unseal_status"] = "completed"
                         eval_manifest["dense_unseal_meta"] = dense_meta
                         eval_manifest["dense_layer2_parity"] = dense_parity
@@ -1284,6 +1316,10 @@ def run_sealed_test_once(
                 else:
                     if eval_manifest.get("dense_unseal_meta") is None:
                         eval_manifest["dense_unseal_meta"] = existing_dm
+                    if eval_manifest.get("dense_layer2_parity") is None:
+                        eval_manifest["dense_layer2_parity"] = _run_dense_layer2_parity(
+                            ds_root, cfg_data.get("ppnl_executor_path")
+                        )
                     eval_manifest["dense_unseal_status"] = "completed"
                     eval_manifest["status"] = "in_progress"
                     _write_json(eval_manifest_path, eval_manifest)
@@ -1342,11 +1378,18 @@ def run_sealed_test_once(
                         lock_path=lk_path,
                         eval_manifest_path=eval_manifest_path,
                     )
+                    pred_hashes: Dict[str, str] = {}
+                    for fname in _expected_pred_filenames(spec):
+                        pf = arm_out / fname
+                        if not pf.is_file():
+                            raise ContractError(f"Missing expected prediction file {pf} after evaluating {arm_id}:{sp}")
+                        pred_hashes[fname] = file_sha256(pf)
                     eval_manifest["completed"][f"{arm_id}:{sp}"] = {
                         "summary_path": str(arm_out / "eval_summary.json"),
                         "summary_sha256": file_sha256(arm_out / "eval_summary.json"),
                         "diagnostics_path": str(arm_out / "diagnostics.json"),
                         "diagnostics_sha256": file_sha256(arm_out / "diagnostics.json"),
+                        "pred_files_sha256": pred_hashes,
                         "checkpoint_hash": summary["checkpoint_hash"],
                         "completed_at_utc": datetime.now(timezone.utc).isoformat(),
                     }
