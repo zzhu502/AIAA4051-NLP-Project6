@@ -135,6 +135,7 @@ class TrainConfig:
     loss_mode: str = "token_mean"
     rf_fail_weight: float = 1.0
     verdict_token_weight: float = 1.0
+    verify_task_weight: float = 1.0
     seed: int = 405106
     phase_label: str = "train"
     condition_label: str = "train"
@@ -160,6 +161,8 @@ class TrainConfig:
             raise ContractError(f"Invalid loss_mode: {self.loss_mode!r}")
         if self.rf_fail_weight < 1.0 or self.verdict_token_weight < 1.0:
             raise ContractError("Loss weights rf_fail_weight and verdict_token_weight must be >= 1.0.")
+        if self.verify_task_weight <= 0.0:
+            raise ContractError(f"verify_task_weight must be > 0.0, got {self.verify_task_weight}")
         if self.pilot_at_update is not None and self.pilot_at_update < 1:
             raise ContractError(f"pilot_at_update must be >= 1, got {self.pilot_at_update}")
 
@@ -711,7 +714,12 @@ def _tokenize_and_precheck(
             raise ContractError(f"Silent truncation forbidden ({split_label} {sid}): tgt {len(tgt_ids)} > {cfg.max_target_tokens}")
         if unk_id is not None and (unk_id in in_ids or unk_id in tgt_ids):
             raise ContractError(f"<unk> detected in {split_label} {sid}")
-        sw = cfg.rf_fail_weight if (ex["task"] == "generate" and ex.get("rf_stratum") in ("rf_fail_reorder", "rf_fail_detour")) else 1.0
+        if ex["task"] == "generate" and ex.get("rf_stratum") in ("rf_fail_reorder", "rf_fail_detour"):
+            sw = float(cfg.rf_fail_weight)
+        elif ex["task"] == "verify":
+            sw = float(cfg.verify_task_weight)
+        else:
+            sw = 1.0
         vpos = _find_verdict_start_pos(tokenizer, ex["target_text"], tgt_ids) if ex["task"] == "verify" else -1
         in_lens.append(len(in_ids))
         tgt_lens.append(len(tgt_ids))

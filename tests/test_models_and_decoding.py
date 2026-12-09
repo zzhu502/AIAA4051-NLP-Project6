@@ -719,3 +719,66 @@ def test_p1_p2_regressions_s_k1_decoupled_eval_integrity_max_steps_and_ga_tail(
         if p1.grad is not None:
             assert torch.allclose(p1.grad, p2.grad, atol=1e-5, rtol=1e-4), f"Uneven GA tail mismatch on {n1}"
 
+
+def test_verify_task_weight_propagation_and_ga_equivalence(tmp_path: Path) -> None:
+    """Verify `verify_task_weight` propagates strictly to verify records and preserves exact GA equivalence."""
+    from p6_models.trainer import _WeightedSeq2SeqCollator, _WeightedSeq2SeqTrainer, _tokenize_and_precheck
+
+    model_dir = build_tiny_seq2seq_model_dir(tmp_path / "tiny_vw", arch="t5", seed=17)
+    tok = AutoTokenizer.from_pretrained(str(model_dir))
+    cfg = TrainConfig(
+        model_id=str(model_dir),
+        training_regime="multitask",
+        task_subset="all",
+        loss_mode="sample_mean",
+        rf_fail_weight=1.0,
+        verdict_token_weight=1.0,
+        verify_task_weight=2.0,
+        bf16=False,
+        save_checkpoint=False,
+    )
+    examples = [
+        {"sample_id": "g_v", "task": "generate", "rf_stratum": "rf_valid", "input_text": "Task: GENERATE 0", "target_text": "down right"},
+        {"sample_id": "g_f", "task": "generate", "rf_stratum": "rf_fail_reorder", "input_text": "Task: GENERATE 1", "target_text": "right down"},
+        {"sample_id": "v_0", "task": "verify", "rf_stratum": None, "input_text": "Task: VERIFY 0", "target_text": "0:0,0 1:1,0=G || valid"},
+        {"sample_id": "v_1", "task": "verify", "rf_stratum": None, "input_text": "Task: VERIFY 1", "target_text": "0:0,0 1:1,0! || invalid | step=1 | reason=collision"},
+        {"sample_id": "r_0", "task": "repair", "rf_stratum": None, "input_text": "Task: REPAIR 0", "target_text": "down down"},
+        {"sample_id": "v_2", "task": "verify", "rf_stratum": None, "input_text": "Task: VERIFY 2", "target_text": "0:0,0 1:0,1=G || valid"},
+    ]
+    ds, _ = _tokenize_and_precheck(examples, tok, cfg=cfg, split_label="train_sub")
+    weights = [ds[i]["sample_weight"] for i in range(len(ds))]
+    assert weights == [1.0, 1.0, 2.0, 2.0, 1.0, 2.0]
+
+    # Exact GA equivalence across uneven split [4, 2] vs full batch [6]
+    coll = _WeightedSeq2SeqCollator(tok)
+    feats = [ds[i] for i in range(len(ds))]
+    m_full = AutoModelForSeq2SeqLM.from_pretrained(str(model_dir))
+    m_ga = AutoModelForSeq2SeqLM.from_pretrained(str(model_dir))
+    for mod in (m_full, m_ga):
+        mod.train()
+        for sub in mod.modules():
+            if isinstance(sub, torch.nn.Dropout):
+                sub.p = 0.0
+            if hasattr(sub, "dropout") and isinstance(sub.dropout, float):
+                sub.dropout = 0.0
+    a_full = Seq2SeqTrainingArguments(output_dir=str(tmp_path / "vw_full"), per_device_train_batch_size=6, gradient_accumulation_steps=1, report_to="none", use_cpu=True)
+    a_ga = Seq2SeqTrainingArguments(output_dir=str(tmp_path / "vw_ga"), per_device_train_batch_size=4, gradient_accumulation_steps=2, report_to="none", use_cpu=True)
+    tr_full = _WeightedSeq2SeqTrainer(model=m_full, args=a_full, loss_mode="sample_mean")
+    tr_ga = _WeightedSeq2SeqTrainer(model=m_ga, args=a_ga, loss_mode="sample_mean")
+    tr_full._current_ga_window_samples = 6
+    tr_ga._current_ga_window_samples = 6
+    tr_full.compute_loss(m_full, coll(feats)).backward()
+    tr_ga.compute_loss(m_ga, coll(feats[:4])).backward()
+    tr_ga.compute_loss(m_ga, coll(feats[4:])).backward()
+    for (n1, p1), (n2, p2) in zip(m_full.named_parameters(), m_ga.named_parameters()):
+        if p1.grad is not None:
+            assert torch.allclose(p1.grad, p2.grad, atol=1e-5, rtol=1e-4), f"verify_task_weight GA mismatch on {n1}"
+
+    # Verify config entry & validation
+    cfg_real = json.loads((Path(__file__).resolve().parent.parent / "configs" / "experiments.json").read_text())
+    assert cfg_real["experiments"]["m3_std_sm_vw2"]["verify_task_weight"] == 2.0
+    assert cfg_real["experiments"]["m3_std_sm_vw2"]["loss_mode"] == "sample_mean"
+    with pytest.raises(ContractError, match="verify_task_weight"):
+        TrainConfig(model_id=str(model_dir), training_regime="multitask", task_subset="all", verify_task_weight=0.0)
+
+

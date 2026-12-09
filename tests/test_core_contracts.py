@@ -448,3 +448,47 @@ def test_cost_ledger_dual_accounting(tmp_path: Path) -> None:
     assert gpu["actual_spend"]["peak_vram_allocated_mb"] == 600.0
     assert gpu["actual_spend"]["peak_vram_reserved_mb"] == 900.0
     assert "pilot_decode" in s["by_phase"]
+
+
+def test_min_turn_shortest_path_contracts() -> None:
+    """Min-Turn BFS must return exact shortest paths with strictly minimal turns and reproducible tie-breaking."""
+    import random
+    from p6_core import min_turn_shortest_path, random_shortest_path, shortest_path
+
+    def n_turns(acts: list[str]) -> int:
+        return sum(1 for i in range(len(acts) - 1) if acts[i] != acts[i + 1])
+
+    # 1) Open 4x4 diagonal: only the two 1-turn L-shapes are optimal; both appear across seeds, never zigzags
+    tv_open = make_task_view(obstacles=(), start=(0, 0), goal=(3, 3))
+    seen = set()
+    for sd in range(40):
+        p = min_turn_shortest_path(tv_open, random.Random(sd))
+        assert p is not None and len(p) == 6 and execute(tv_open, p).valid
+        assert n_turns(p) == 1
+        seen.add(tuple(p))
+    assert seen == {
+        ("down", "down", "down", "right", "right", "right"),
+        ("right", "right", "right", "down", "down", "down"),
+    }
+
+    # 2) RF-fail reorder grid where Row-First is blocked at (1,0), Col-First is 1-turn obstacle-free
+    tv_reord = make_task_view(obstacles=((1, 0),), start=(0, 0), goal=(2, 2))
+    for sd in range(20):
+        p = min_turn_shortest_path(tv_reord, random.Random(sd))
+        assert p == ["right", "right", "down", "down"]
+
+    # 3) Detour grid: exact shortest length, valid, and turns <= every random_shortest_path sample
+    tv_det = make_task_view(obstacles=((0, 1), (1, 1), (2, 1)), start=(0, 0), goal=(0, 2))
+    sp = shortest_path(tv_det)
+    assert sp is not None
+    mt = min_turn_shortest_path(tv_det, random.Random(7))
+    assert mt is not None and len(mt) == len(sp) and execute(tv_det, mt).valid
+    assert mt == min_turn_shortest_path(tv_det, random.Random(7))  # deterministic
+    for sd in range(30):
+        rp = random_shortest_path(tv_det, random.Random(sd))
+        assert rp is not None and n_turns(mt) <= n_turns(rp)
+
+    # 4) Trivial start==goal and unreachable cases
+    assert min_turn_shortest_path(make_task_view(obstacles=(), start=(2, 2), goal=(2, 2)), random.Random(0)) == []
+    assert min_turn_shortest_path(make_task_view(obstacles=((0, 1), (1, 0)), start=(0, 0), goal=(2, 2)), random.Random(0)) is None
+

@@ -717,6 +717,116 @@ def random_shortest_path(task: TaskView, rng: random.Random) -> Optional[List[st
     return path_rev
 
 
+def min_turn_shortest_path(task: TaskView, rng: random.Random) -> Optional[List[str]]:
+    """Uniformly sample among shortest paths achieving the global minimum number of turns.
+
+    Uses exact DP over `(coord, last_action)` on the shortest-path DAG (`O(|V| * 16)`),
+    eliminating zigzag label entropy while still breaking deterministic Row-First ties
+    uniformly via `rng`.
+    """
+    validate_task(task)
+    start: Coord = (task.start[0], task.start[1])
+    goal: Coord = (task.goal[0], task.goal[1])
+    if start == goal:
+        return []
+
+    dist: Dict[Coord, int] = {start: 0}
+    queue: deque[Coord] = deque([start])
+    while queue:
+        cur = queue.popleft()
+        d = dist[cur]
+        if goal in dist and d >= dist[goal]:
+            continue
+        for action in BFS_ACTION_ORDER:
+            dr, dc = MOVES[action]
+            nxt: Coord = (cur[0] + dr, cur[1] + dc)
+            if _in_grid(nxt, task.height, task.width) and task.cells[nxt[0]][nxt[1]] == 0 and nxt not in dist:
+                dist[nxt] = d + 1
+                queue.append(nxt)
+    if goal not in dist:
+        return None
+
+    goal_d = dist[goal]
+    by_dist: Dict[int, List[Coord]] = {}
+    for node, d in dist.items():
+        if 1 <= d <= goal_d:
+            by_dist.setdefault(d, []).append(node)
+    for d in by_dist:
+        by_dist[d].sort()
+
+    min_turns: Dict[Tuple[Coord, str], int] = {}
+    ways: Dict[Tuple[Coord, str], int] = {}
+
+    for action in BFS_ACTION_ORDER:
+        dr, dc = MOVES[action]
+        nxt = (start[0] + dr, start[1] + dc)
+        if dist.get(nxt) == 1:
+            min_turns[(nxt, action)] = 0
+            ways[(nxt, action)] = 1
+
+    for d in range(2, goal_d + 1):
+        for node in by_dist.get(d, ()):
+            for action in BFS_ACTION_ORDER:
+                dr, dc = MOVES[action]
+                prev = (node[0] - dr, node[1] - dc)
+                if dist.get(prev) != d - 1:
+                    continue
+                best_t: Optional[int] = None
+                total_w = 0
+                for prev_act in BFS_ACTION_ORDER:
+                    t_prev = min_turns.get((prev, prev_act))
+                    if t_prev is None:
+                        continue
+                    cand_t = t_prev + (0 if prev_act == action else 1)
+                    if best_t is None or cand_t < best_t:
+                        best_t = cand_t
+                        total_w = ways[(prev, prev_act)]
+                    elif cand_t == best_t:
+                        total_w += ways[(prev, prev_act)]
+                if best_t is not None:
+                    min_turns[(node, action)] = best_t
+                    ways[(node, action)] = total_w
+
+    end_acts = [a for a in BFS_ACTION_ORDER if (goal, a) in min_turns]
+    best_goal_t = min(min_turns[(goal, a)] for a in end_acts)
+    end_cands = [(a, ways[(goal, a)]) for a in end_acts if min_turns[(goal, a)] == best_goal_t]
+    pick = rng.randrange(sum(w for _, w in end_cands))
+    acc = 0
+    cur_act = end_cands[0][0]
+    for act, w in end_cands:
+        acc += w
+        if pick < acc:
+            cur_act = act
+            break
+
+    path_rev: List[str] = [cur_act]
+    cur = goal
+    cur_t = best_goal_t
+    while dist[cur] > 1:
+        dr, dc = MOVES[cur_act]
+        prev = (cur[0] - dr, cur[1] - dc)
+        preds: List[Tuple[str, int]] = []
+        for prev_act in BFS_ACTION_ORDER:
+            t_prev = min_turns.get((prev, prev_act))
+            if t_prev is not None and t_prev + (0 if prev_act == cur_act else 1) == cur_t:
+                preds.append((prev_act, ways[(prev, prev_act)]))
+        pick = rng.randrange(sum(w for _, w in preds))
+        acc = 0
+        next_act = preds[0][0]
+        for prev_act, w in preds:
+            acc += w
+            if pick < acc:
+                next_act = prev_act
+                break
+        cur_t -= 0 if next_act == cur_act else 1
+        cur = prev
+        cur_act = next_act
+        path_rev.append(cur_act)
+
+    path_rev.reverse()
+    return path_rev
+
+
 def row_first_manhattan(task: TaskView) -> List[str]:
     """Obstacle-blind Row-First Manhattan baseline route (rows first, then cols)."""
     sr, sc = task.start

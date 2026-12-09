@@ -48,6 +48,7 @@ from p6_core import (
     format_verdict,
     get_single_edit_type,
     load_split_bundle,
+    min_turn_shortest_path,
     propose_single_error,
     random_shortest_path,
     read_jsonl,
@@ -750,6 +751,136 @@ def _build_aug_4k_pair(
     }
 
 
+def _build_aug_minturn_profiles(
+    *,
+    std_root: Path,
+    out_base: Path,
+    base_seed: int,
+    executor_path: Path,
+    with_2k: bool = False,
+) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]], Dict[str, Any]]:
+    """Build physically isolated `aug_minturn_4k` (and optional `aug_minturn_2k`) from `aug_noswap_4k`.
+
+    Strictly single-factor relative to `aug_noswap_4k`:
+    - Exact same `environments` (637 train / 557 train_sub standard env digests) and `tasks`.
+    - Exact same 1,200 `generate` `(env_hash, task_hash)` tasks (40/40/20 RF stratification),
+      replacing ONLY `reference_actions` / `gold_execution` / `target_text` with `min_turn_shortest_path`.
+    - Exact same 1,400 `verify` (no swap) and 1,400 `repair` (original 4 single-edit types) records.
+    - Verifies ALL 1,200 Min-Turn `generate` paths against real upstream `executor-point-sg.py` (Layer-2 parity).
+    """
+    ns4_root = out_base / "aug_noswap_4k"
+    if not (ns4_root / "data_manifest.json").is_file():
+        raise DatasetError(f"Missing aug_noswap_4k at {ns4_root}; build aug_noswap_4k first.")
+
+    b_ns4 = load_split_bundle(ns4_root, "train", allowed_splits={"train", "train_sub"}, include_private_targets=True)
+    b_std_sub = load_split_bundle(std_root, "train_sub", allowed_splits={"train", "train_sub"}, include_private_targets=False)
+    assert b_ns4.targets_by_id is not None
+
+    train_sub_envs = set(b_std_sub.envs_by_hash.keys())
+    train_env_rows = read_jsonl(std_root / "environments" / "train.jsonl")
+    train_task_rows = read_jsonl(std_root / "tasks" / "train.jsonl")
+    ns4_perts = read_jsonl(ns4_root / "perturbations" / "train.jsonl")
+
+    gen_samples = [dict(r) for r in b_ns4.samples_by_task["generate"]]
+    ver_samples = [dict(r) for r in b_ns4.samples_by_task["verify"]]
+    rep_samples = [dict(r) for r in b_ns4.samples_by_task["repair"]]
+    targets_mt: Dict[str, Dict[str, Any]] = {sid: dict(t) for sid, t in b_ns4.targets_by_id.items()}
+
+    rng_mt = random.Random(derive_seed(base_seed, "aug_minturn_4k", "generate"))
+    parity_batch: List[Tuple[TaskView, Sequence[str]]] = []
+    old_turns: List[int] = []
+    new_turns: List[int] = []
+    rf_dist_sub: Counter[str] = Counter()
+
+    for r in gen_samples:
+        sid = r["sample_id"]
+        tv = b_ns4.tasks_by_hash[r["task_hash"]]
+        old_ref = b_ns4.targets_by_id[sid]["reference_actions"]
+        slen = int(b_ns4.targets_by_id[sid]["shortest_length"])
+        mt_ref = min_turn_shortest_path(tv, rng_mt)
+        assert mt_ref is not None and len(mt_ref) == slen, f"Min-Turn shortest length mismatch on {sid}"
+        mt_exec = execute(tv, mt_ref)
+        assert mt_exec.valid, f"Min-Turn path invalid on {sid}"
+        old_turns.append(len(_turn_positions(old_ref)))
+        new_turns.append(len(_turn_positions(mt_ref)))
+        assert new_turns[-1] <= old_turns[-1], f"Min-Turn turns {new_turns[-1]} > old turns {old_turns[-1]} on {sid}"
+        if r["env_hash"] in train_sub_envs:
+            rf_dist_sub[classify_rf_stratum(tv, slen)] += 1
+        targets_mt[sid] = {
+            "sample_id": sid,
+            "reference_actions": mt_ref,
+            "shortest_length": slen,
+            "gold_execution": mt_exec.to_dict(),
+            "target_text": " ".join(mt_ref),
+        }
+        parity_batch.append((tv, mt_ref))
+
+    parity = check_parity_batch(parity_batch, executor_path=executor_path, require_real_file=True)
+    if parity["canonical_checked"] != len(parity_batch) or parity["canonical_mismatches"] != 0:
+        raise DatasetError(f"Min-Turn generate parity failed: {parity}")
+
+    mt4_meta = {
+        "derived_from": "aug_noswap_4k_minturn_generate_only",
+        "path_policy_generate": "min_turn_shortest_path",
+        "path_policy_verify_repair": "identical_to_aug_noswap_4k",
+        "swap_collision_count_train": 0,
+        "rf_g_distribution_train_sub": dict(rf_dist_sub),
+        "mean_turns_before": round(sum(old_turns) / max(len(old_turns), 1), 4),
+        "mean_turns_after": round(sum(new_turns) / max(len(new_turns), 1), 4),
+        "turn_dist_after": dict(sorted(Counter(new_turns).items())),
+        "layer2_parity": parity,
+    }
+    m_mt4 = _write_profile_dir(
+        out_dir=out_base / "aug_minturn_4k",
+        profile_name="aug_minturn_4k",
+        std_root=std_root,
+        train_env_rows=train_env_rows,
+        train_task_rows=train_task_rows,
+        train_sub_env_set=train_sub_envs,
+        gen_samples=gen_samples,
+        ver_samples=ver_samples,
+        rep_samples=rep_samples,
+        targets_by_id=targets_mt,
+        perts_train=ns4_perts,
+        swap_meta_records=[],
+        extra_meta=mt4_meta,
+    )
+
+    m_mt2: Optional[Dict[str, Any]] = None
+    if with_2k:
+        ns2_root = out_base / "aug_noswap_2k"
+        if not (ns2_root / "data_manifest.json").is_file():
+            raise DatasetError(f"Missing aug_noswap_2k at {ns2_root}; build aug_noswap_2k first.")
+        b_ns2 = load_split_bundle(ns2_root, "train", allowed_splits={"train", "train_sub"}, include_private_targets=False)
+        g2_ids = {r["sample_id"] for r in b_ns2.samples_by_task["generate"]}
+        v2_ids = {r["sample_id"] for r in b_ns2.samples_by_task["verify"]}
+        r2_ids = {r["sample_id"] for r in b_ns2.samples_by_task["repair"]}
+        g_mt2 = [r for r in gen_samples if r["sample_id"] in g2_ids]
+        v_mt2 = [r for r in ver_samples if r["sample_id"] in v2_ids]
+        r_mt2 = [r for r in rep_samples if r["sample_id"] in r2_ids]
+        assert len(g_mt2) == 600 and len(v_mt2) == 700 and len(r_mt2) == 700
+        m_mt2 = _write_profile_dir(
+            out_dir=out_base / "aug_minturn_2k",
+            profile_name="aug_minturn_2k",
+            std_root=std_root,
+            train_env_rows=train_env_rows,
+            train_task_rows=train_task_rows,
+            train_sub_env_set=train_sub_envs,
+            gen_samples=g_mt2,
+            ver_samples=v_mt2,
+            rep_samples=r_mt2,
+            targets_by_id=targets_mt,
+            perts_train=ns4_perts,
+            swap_meta_records=[],
+            extra_meta={
+                "derived_from": "aug_minturn_4k_matched_ids_to_aug_noswap_2k",
+                "path_policy_generate": "min_turn_shortest_path",
+                "path_policy_verify_repair": "identical_to_aug_noswap_2k",
+            },
+        )
+    return m_mt4, m_mt2, mt4_meta
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build isolated 2k & 4k Step-3 data profiles.")
     parser.add_argument("--standard-dir", default="artifacts/data/standard")
@@ -760,12 +891,80 @@ def main() -> None:
     )
     parser.add_argument("--ledger-path", default="artifacts/runs/cost_ledger.jsonl")
     parser.add_argument("--seed", type=int, default=405106)
+    parser.add_argument(
+        "--only-minturn",
+        action="store_true",
+        help="Build only `aug_minturn_4k` (and optional `aug_minturn_2k`) without rewriting existing profiles.",
+    )
+    parser.add_argument(
+        "--with-minturn-2k",
+        action="store_true",
+        help="Also materialize `aug_minturn_2k` aligned by sample_id to `aug_noswap_2k`.",
+    )
     args = parser.parse_args()
 
     t0 = time.perf_counter()
     std_root = Path(args.standard_dir)
     out_base = Path(args.out_base)
     exec_path = Path(args.executor_path)
+
+    if args.only_minturn:
+        m_mt4, m_mt2, mt_meta = _build_aug_minturn_profiles(
+            std_root=std_root,
+            out_base=out_base,
+            base_seed=args.seed,
+            executor_path=exec_path,
+            with_2k=args.with_minturn_2k,
+        )
+        candidate_profiles = [
+            "standard",
+            "standard_2k",
+            "aug_noswap_2k",
+            "aug_swap_2k",
+            "aug_noswap_4k",
+            "aug_swap_4k",
+            "aug_minturn_4k",
+            "aug_minturn_2k",
+        ]
+        all_profiles = {
+            name: (std_root if name == "standard" else out_base / name)
+            for name in candidate_profiles
+            if ((std_root if name == "standard" else out_base / name) / "data_manifest.json").is_file()
+        }
+        audit_train = compute_cross_profile_budget_audit(all_profiles, split="train", allowed_splits={"train", "train_sub"})
+        audit_sub = compute_cross_profile_budget_audit(all_profiles, split="train_sub", allowed_splits={"train", "train_sub"})
+        budget_out = out_base / "cross_profile_budget_audit.json"
+        budget_out.write_text(
+            json.dumps({"train": audit_train, "train_sub": audit_sub}, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        wall_ms = (time.perf_counter() - t0) * 1000.0
+        ledger = CostLedger(args.ledger_path)
+        ledger.add(
+            CostRecord(
+                call_id=f"data_build:aug_minturn:2k={int(args.with_minturn_2k)}:seed{args.seed}",
+                device_bucket="cpu",
+                phase="data_build",
+                condition="data_build_aug_minturn",
+                wall_ms=wall_ms,
+                executor_calls_offline=1200,
+                metadata={
+                    "profiles_built": ["aug_minturn_4k"] + (["aug_minturn_2k"] if args.with_minturn_2k else []),
+                    "all_audited_profiles": list(all_profiles.keys()),
+                    "mean_turns_before": mt_meta["mean_turns_before"],
+                    "mean_turns_after": mt_meta["mean_turns_after"],
+                    "layer2_parity_mismatches": 0,
+                },
+            )
+        )
+        print(f"Built Min-Turn profile(s) in {wall_ms/1000.0:.2f}s (0 dev/test reads):")
+        print(f"  aug_minturn_4k : train={m_mt4['splits']['train']['n_task_records']}, train_sub={m_mt4['splits']['train_sub']['n_task_records']}")
+        if m_mt2 is not None:
+            print(f"  aug_minturn_2k : train={m_mt2['splits']['train']['n_task_records']}, train_sub={m_mt2['splits']['train_sub']['n_task_records']}")
+        print(f"  Generate mean turns: {mt_meta['mean_turns_before']} -> {mt_meta['mean_turns_after']} | dist={mt_meta['turn_dist_after']}")
+        print(f"  Layer-2 upstream parity: {mt_meta['layer2_parity']['canonical_checked']} checked, {mt_meta['layer2_parity']['canonical_mismatches']} mismatches")
+        print(f"  Cross-profile budget audit updated: {budget_out}")
+        return
 
     # 1. Build `aug_noswap_4k` and `aug_swap_4k`
     noswap_4k, swap_4k, shared = _build_aug_4k_pair(

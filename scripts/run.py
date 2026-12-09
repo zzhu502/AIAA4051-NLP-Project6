@@ -605,6 +605,7 @@ def train_and_build_runner(
             loss_mode=str(spec.get("loss_mode", "token_mean")),
             rf_fail_weight=float(spec.get("rf_fail_weight", 1.0)),
             verdict_token_weight=float(spec.get("verdict_token_weight", 1.0)),
+            verify_task_weight=float(spec.get("verify_task_weight", 1.0)),
             bf16=bf16,
             gradient_checkpointing=gradient_checkpointing,
             seed=int(spec.get("seed", 405106)),
@@ -884,6 +885,7 @@ def main() -> None:
     parser.add_argument("--loss-mode", default=None)
     parser.add_argument("--rf-fail-weight", type=float, default=None)
     parser.add_argument("--verdict-token-weight", type=float, default=None)
+    parser.add_argument("--verify-task-weight", type=float, default=None)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--pilot-at-update", type=int, default=None)
     parser.add_argument("--max-steps", type=int, default=-1)
@@ -964,6 +966,7 @@ def main() -> None:
         "loss_mode": args.loss_mode,
         "rf_fail_weight": args.rf_fail_weight,
         "verdict_token_weight": args.verdict_token_weight,
+        "verify_task_weight": args.verify_task_weight,
         "seed": args.seed,
         "soft_lambda": args.soft_lambda,
         "fallback_pool_e2e": args.fallback_pool_e2e,
