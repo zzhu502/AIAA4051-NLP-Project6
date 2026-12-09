@@ -1,44 +1,33 @@
-"""Unified contract-enforced scorer, transition accounting, cluster bootstrap, and trace tagger.
+"""Contract-enforced scorer, RF-stratum breakdown, K1->K2 transition identity,
+env_hash-clustered bootstrap (including Macro-F1), unrounded primary selection, and case tagger.
 
-Implements v2.2 §3.1, §5.3, §5.4, and §7:
-- Explicit `sample_id` alignment against frozen manifest (NEVER uses `zip()`).
-  Missing IDs synthesize explicit `inference_error` rows (stay in denominator N, numerator 0).
-  Duplicate or extra IDs immediately raise `ScoringError`.
-- Route metrics: `success_rate`, `feasibility`, `optimality_all`, `optimality_success` (None on 0/0).
-  Normal empty route on `start != goal` yields `feasible=True, success=False`; missing/error
-  output yields `feasible=False, success=False` while remaining in denominator N.
-- Verification metrics: exact p.14 binary Macro-F1 with `abstain` (parse_error & inference_error
-  only add FN to their true class, never dropped), full 2x3 confusion matrix, Option B strict
-  ST-CoT sensitivity Macro-F1, trace faithfulness, and subgroup breakdowns (no binary Macro-F1
-  on single-class subsets).
-- Controlled Repair (default N=70) & End-to-End (default N=60) scoring with reason, length-bin,
-  `has_jump`, and S+ fallback subgroup reporting.
-- K=1 -> K=2 transition accounting identity `delta_sr == (rescued - regressed) / N` with
-  falsifiable zero-regression invariant for early-stopping `E`.
-- Paired cluster bootstrap 95% CI grouped by full 64-hex `env_hash`.
-- Deterministic 9-tag `case_traces` classifier and lexicographic top-k selector.
+Zero third-party dependencies.
 """
 
 from __future__ import annotations
 
 import math
 import random
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .edits import UNKNOWN_ACTION_TOKEN
-from .errors import ContractError, ScoringError
-from .executor import execute
-from .hashing import derive_seed
-from .parser import check_trace_exact_match, parse_cot_verdict, parse_verdict
-from .synthetic import length_bin
-from .types import (
-    CONTRACT_VERSION,
+from .data import length_bin
+from .executor import (
+    ContractError,
     ExecutionResult,
     ParsedCotVerdict,
     ParsedVerdict,
+    SCHEMA_VERSION,
+    ScoringError,
     TaskView,
+    UNKNOWN_ACTION_TOKEN,
     VALID_REASONS,
+    classify_rf_stratum,
+    derive_seed,
+    execute,
+    manhattan_distance,
 )
+from .parser import check_trace_exact_match, parse_cot_verdict, parse_verdict
 
 
 def _safe_ratio(num: int, den: int) -> Optional[float]:
@@ -49,15 +38,11 @@ def _align_predictions(
     manifest_records: Sequence[Mapping[str, Any]],
     predictions: Sequence[Mapping[str, Any]],
 ) -> Tuple[List[Tuple[Mapping[str, Any], Dict[str, Any]]], int]:
-    """Align predictions strictly by `sample_id` against frozen manifest.
-
-    Raises ScoringError on duplicate or unexpected `sample_id`.
-    Synthesizes explicit `inference_error` rows for missing IDs so denominator stays N.
-    """
+    """Align predictions strictly by `sample_id` (NEVER zip). Missing stays in denominator N."""
     expected_ids = [rec["sample_id"] for rec in manifest_records]
     expected_set = set(expected_ids)
     if len(expected_set) != len(expected_ids):
-        raise ScoringError("Manifest itself contains duplicate sample_id entries.")
+        raise ScoringError("Manifest contains duplicate sample_id entries.")
 
     pred_by_id: Dict[str, Dict[str, Any]] = {}
     for pred in predictions:
@@ -99,61 +84,22 @@ def _resolve_exec_from_pred(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
     task_hash: Optional[str] = None,
 ) -> Tuple[Optional[ExecutionResult], Optional[int], bool]:
-    """Extract `(exec_result, action_len, is_inference_error)` from one route prediction.
-
-    Distinguishes normal empty route (`final_actions=[]`, `status='ok'`) from missing/error
-    output (`status='error'` or `final_actions is None`).
-    """
-    status = pred.get("status", "ok")
-    if status != "ok":
+    if pred.get("status", "ok") != "ok":
         return None, None, True
-
     final_exec_raw = pred.get("final_execution")
     final_actions = pred.get("final_actions")
-
     if final_actions is None and final_exec_raw is None:
         return None, None, True
-
     if isinstance(final_exec_raw, ExecutionResult):
-        act_len = (
-            len(final_actions)
-            if final_actions is not None
-            else final_exec_raw.completed_steps
-        )
+        act_len = len(final_actions) if final_actions is not None else final_exec_raw.completed_steps
         return final_exec_raw, act_len, False
-
     if isinstance(final_exec_raw, Mapping):
-        exec_obj = ExecutionResult(
-            valid=bool(final_exec_raw["valid"]),
-            feasible=bool(final_exec_raw["feasible"]),
-            step=final_exec_raw["step"],
-            reason=final_exec_raw["reason"],
-            completed_steps=int(final_exec_raw["completed_steps"]),
-            last_safe_position=(
-                int(final_exec_raw["last_safe_position"][0]),
-                int(final_exec_raw["last_safe_position"][1]),
-            ),
-            failed_action=final_exec_raw["failed_action"],
-            attempted_position=(
-                None
-                if final_exec_raw["attempted_position"] is None
-                else (
-                    int(final_exec_raw["attempted_position"][0]),
-                    int(final_exec_raw["attempted_position"][1]),
-                )
-            ),
-            trace=tuple((int(p[0]), int(p[1])) for p in final_exec_raw["trace"]),
-        )
-        act_len = (
-            len(final_actions) if final_actions is not None else exec_obj.completed_steps
-        )
+        exec_obj = ExecutionResult.from_dict(final_exec_raw)
+        act_len = len(final_actions) if final_actions is not None else exec_obj.completed_steps
         return exec_obj, act_len, False
-
     if final_actions is not None and task_lookup is not None and task_hash is not None:
-        tv = task_lookup[task_hash]
-        exec_obj = execute(tv, final_actions)
+        exec_obj = execute(task_lookup[task_hash], final_actions)
         return exec_obj, len(final_actions), False
-
     return None, None, True
 
 
@@ -166,23 +112,25 @@ def score_routes(
     panel_name: str = "generate",
     expected_denominator: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Score route outputs (generate, repair, or end-to-end) against frozen manifest."""
+    """Score route outputs with RF geometry stratification and `goal_not_reached` distance stats."""
     if expected_denominator is not None and len(manifest_records) != expected_denominator:
-        raise ScoringError(
-            f"Panel {panel_name!r} expected denominator N={expected_denominator}, "
-            f"got {len(manifest_records)}"
-        )
+        raise ScoringError(f"Panel {panel_name!r} expected N={expected_denominator}, got {len(manifest_records)}")
 
     aligned, n_missing = _align_predictions(manifest_records, predictions)
     n_total = len(aligned)
-
     success_ids: List[str] = []
     feasible_ids: List[str] = []
     optimal_ids: List[str] = []
     inference_error_ids: List[str] = []
     all_ids: List[str] = []
-    failure_reason_counts: Dict[str, int] = {r: 0 for r in VALID_REASONS}
-    failure_reason_counts["inference_error"] = 0
+    failure_reasons: Dict[str, int] = {r: 0 for r in VALID_REASONS}
+    failure_reasons["inference_error"] = 0
+    gnr_dist_hist: Dict[str, int] = {}
+    rf_strata: Dict[str, Dict[str, int]] = {
+        "rf_valid": {"n_total": 0, "n_success": 0, "n_feasible": 0},
+        "rf_fail_reorder": {"n_total": 0, "n_success": 0, "n_feasible": 0},
+        "rf_fail_detour": {"n_total": 0, "n_success": 0, "n_feasible": 0},
+    }
 
     for rec, pred in aligned:
         sid = rec["sample_id"]
@@ -190,30 +138,41 @@ def score_routes(
         tgt = targets_by_id[sid]
         shortest_len = int(tgt["shortest_length"])
 
+        stratum: Optional[str] = None
+        tv: Optional[TaskView] = None
+        if task_lookup is not None and rec.get("task_hash") in task_lookup:
+            tv = task_lookup[rec["task_hash"]]
+            stratum = classify_rf_stratum(tv, shortest_len)
+            rf_strata[stratum]["n_total"] += 1
+
         exec_obj, act_len, is_inf_err = _resolve_exec_from_pred(
             pred, task_lookup=task_lookup, task_hash=rec.get("task_hash")
         )
         if is_inf_err or exec_obj is None or act_len is None:
             inference_error_ids.append(sid)
-            failure_reason_counts["inference_error"] += 1
+            failure_reasons["inference_error"] += 1
             continue
 
         if exec_obj.feasible:
             feasible_ids.append(sid)
+            if stratum is not None:
+                rf_strata[stratum]["n_feasible"] += 1
         if exec_obj.valid:
             success_ids.append(sid)
+            if stratum is not None:
+                rf_strata[stratum]["n_success"] += 1
             if act_len == shortest_len:
                 optimal_ids.append(sid)
         else:
             r = exec_obj.reason or "unknown"
-            failure_reason_counts[r] = failure_reason_counts.get(r, 0) + 1
+            failure_reasons[r] = failure_reasons.get(r, 0) + 1
+            if r == "goal_not_reached" and tv is not None:
+                d = str(manhattan_distance(exec_obj.last_safe_position, tv.goal))
+                gnr_dist_hist[d] = gnr_dist_hist.get(d, 0) + 1
 
-    n_success = len(success_ids)
-    n_feasible = len(feasible_ids)
-    n_optimal = len(optimal_ids)
-
-    return {
-        "scorer_version": f"p6-v{CONTRACT_VERSION}",
+    n_success, n_feasible, n_optimal = len(success_ids), len(feasible_ids), len(optimal_ids)
+    out: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
         "panel": panel_name,
         "n_total": n_total,
         "n_missing": n_missing,
@@ -225,7 +184,8 @@ def score_routes(
         "feasibility": _safe_ratio(n_feasible, n_total),
         "optimality_all": _safe_ratio(n_optimal, n_total),
         "optimality_success": _safe_ratio(n_optimal, n_success),
-        "failure_reason_distribution": failure_reason_counts,
+        "failure_reason_distribution": failure_reasons,
+        "goal_not_reached_dist_to_goal": dict(sorted(gnr_dist_hist.items(), key=lambda kv: int(kv[0]))),
         "indices": {
             "denominator_ids": all_ids,
             "success_ids": success_ids,
@@ -234,37 +194,50 @@ def score_routes(
             "inference_error_ids": inference_error_ids,
         },
     }
+    if task_lookup is not None:
+        by_rf: Dict[str, Any] = {}
+        for k, v in rf_strata.items():
+            by_rf[k] = {
+                **v,
+                "success_rate": _safe_ratio(v["n_success"], v["n_total"]),
+                "feasibility": _safe_ratio(v["n_feasible"], v["n_total"]),
+            }
+        rf_fail_tot = rf_strata["rf_fail_reorder"]["n_total"] + rf_strata["rf_fail_detour"]["n_total"]
+        rf_fail_succ = rf_strata["rf_fail_reorder"]["n_success"] + rf_strata["rf_fail_detour"]["n_success"]
+        rf_fail_feas = rf_strata["rf_fail_reorder"]["n_feasible"] + rf_strata["rf_fail_detour"]["n_feasible"]
+        by_rf["rf_fail_all"] = {
+            "n_total": rf_fail_tot,
+            "n_success": rf_fail_succ,
+            "n_feasible": rf_fail_feas,
+            "success_rate": _safe_ratio(rf_fail_succ, rf_fail_tot),
+            "feasibility": _safe_ratio(rf_fail_feas, rf_fail_tot),
+        }
+        out["by_rf_stratum"] = by_rf
+    return out
 
 
-def _compute_binary_macro_f1(
+def compute_binary_macro_f1(
     gold_labels: Sequence[str],
     pred_labels: Sequence[str],
     *,
     allow_single_class: bool = False,
 ) -> Dict[str, Any]:
-    """Exact p.14 binary Macro-F1 where `abstain` contributes ONLY FN to its true class."""
+    """Binary Macro-F1 where `abstain` adds FN only to its true class (never dropped)."""
     if len(gold_labels) != len(pred_labels):
         raise ScoringError("gold_labels and pred_labels length mismatch.")
-
     confusion: Dict[str, Dict[str, int]] = {
         "valid": {"valid": 0, "invalid": 0, "abstain": 0},
         "invalid": {"valid": 0, "invalid": 0, "abstain": 0},
     }
     for g, p in zip(gold_labels, pred_labels):
-        if g not in ("valid", "invalid"):
-            raise ScoringError(f"Invalid gold class: {g!r}")
-        if p not in ("valid", "invalid", "abstain"):
-            raise ScoringError(f"Invalid pred class: {p!r}")
+        if g not in ("valid", "invalid") or p not in ("valid", "invalid", "abstain"):
+            raise ScoringError(f"Invalid label pair ({g!r}, {p!r})")
         confusion[g][p] += 1
 
-    n_gold_valid = sum(confusion["valid"].values())
-    n_gold_invalid = sum(confusion["invalid"].values())
-
-    if not allow_single_class and (n_gold_valid == 0 or n_gold_invalid == 0):
-        raise ScoringError(
-            f"Main verification set must contain both valid and invalid labels "
-            f"(got valid={n_gold_valid}, invalid={n_gold_invalid})."
-        )
+    n_v = sum(confusion["valid"].values())
+    n_inv = sum(confusion["invalid"].values())
+    if not allow_single_class and (n_v == 0 or n_inv == 0):
+        raise ScoringError(f"Main verification requires both classes (valid={n_v}, invalid={n_inv}).")
 
     per_class: Dict[str, Dict[str, Any]] = {}
     for cls in ("valid", "invalid"):
@@ -273,21 +246,15 @@ def _compute_binary_macro_f1(
         fp = confusion[other][cls]
         fn = confusion[cls][other] + confusion[cls]["abstain"]
         denom = 2 * tp + fp + fn
-        f1 = (2 * tp / denom) if denom > 0 else 0.0
-        per_class[cls] = {"tp": tp, "fp": fp, "fn": fn, "f1": f1}
+        per_class[cls] = {"tp": tp, "fp": fp, "fn": fn, "f1": (2 * tp / denom) if denom > 0 else 0.0}
 
-    macro_f1: Optional[float]
-    if allow_single_class and (n_gold_valid == 0 or n_gold_invalid == 0):
-        macro_f1 = None
-    else:
-        macro_f1 = (per_class["valid"]["f1"] + per_class["invalid"]["f1"]) / 2.0
-
+    macro_f1 = None if (allow_single_class and (n_v == 0 or n_inv == 0)) else (per_class["valid"]["f1"] + per_class["invalid"]["f1"]) / 2.0
     return {
         "macro_f1": macro_f1,
         "per_class": per_class,
         "confusion_2x3": confusion,
-        "n_gold_valid": n_gold_valid,
-        "n_gold_invalid": n_gold_invalid,
+        "n_gold_valid": n_v,
+        "n_gold_invalid": n_inv,
     }
 
 
@@ -300,42 +267,30 @@ def _score_verification_core(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
 ) -> Dict[str, Any]:
     gold_labels: List[str] = []
-    pred_labels_opt_a: List[str] = []
-    pred_labels_opt_b: List[str] = []
+    pred_a: List[str] = []
+    pred_b: List[str] = []
+    labels_by_id: Dict[str, Tuple[str, str]] = {}
 
-    n_parse_error = 0
-    n_inference_error = 0
-    n_gold_invalid = 0
-    correct_step = 0
-    correct_reason = 0
-    correct_joint = 0
-
-    # ST-CoT diagnostics
-    n_cot_total = 0
-    n_trace_parse_ok = 0
-    n_trace_exact_match = 0
-    n_trace_consistent = 0
-    n_s_plus_invalid_pred = 0
-    n_s_plus_usable_coord = 0
+    n_parse_error = n_inf_error = n_gold_inv = 0
+    correct_step = correct_reason = correct_joint = 0
+    n_cot_total = n_trace_ok = n_trace_exact = n_trace_cons = n_sp_inv = n_sp_usable = 0
 
     for rec, pred in aligned:
         sid = rec["sample_id"]
-        tgt = targets_by_id[sid]
-        gold_exec_dict = tgt["gold_execution"]
-        gold_valid = bool(gold_exec_dict["valid"])
-        gold_step = gold_exec_dict["step"]
-        gold_reason = gold_exec_dict["reason"]
-        gold_cls = "valid" if gold_valid else "invalid"
-        gold_labels.append(gold_cls)
-        if not gold_valid:
-            n_gold_invalid += 1
+        gdict = targets_by_id[sid]["gold_execution"]
+        g_valid = bool(gdict["valid"])
+        g_step, g_reason = gdict["step"], gdict["reason"]
+        g_cls = "valid" if g_valid else "invalid"
+        gold_labels.append(g_cls)
+        if not g_valid:
+            n_gold_inv += 1
 
-        status = pred.get("status", "ok")
         raw_text = pred.get("raw_text")
-        if status != "ok" or raw_text is None:
-            n_inference_error += 1
-            pred_labels_opt_a.append("abstain")
-            pred_labels_opt_b.append("abstain")
+        if pred.get("status", "ok") != "ok" or raw_text is None:
+            n_inf_error += 1
+            pred_a.append("abstain")
+            pred_b.append("abstain")
+            labels_by_id[sid] = (g_cls, "abstain")
             if cot_style is not None:
                 n_cot_total += 1
             continue
@@ -345,141 +300,92 @@ def _score_verification_core(
 
         if cot_style is not None:
             n_cot_total += 1
-            public_start = None
-            if task_lookup is not None and rec.get("task_hash") in task_lookup:
-                public_start = task_lookup[rec["task_hash"]].start
+            p_start = task_lookup[rec["task_hash"]].start if (task_lookup and rec.get("task_hash") in task_lookup) else None
             parsed_cot = parse_cot_verdict(
-                raw_text,
-                cand_len,
-                style=cot_style,
-                public_start=public_start,
-                candidate_actions=cand_actions,
+                raw_text, cand_len, style=cot_style, public_start=p_start, candidate_actions=cand_actions
             )
             if parsed_cot.trace.trace_parse_ok:
-                n_trace_parse_ok += 1
+                n_trace_ok += 1
             if parsed_cot.trace_verdict_consistent:
-                n_trace_consistent += 1
-
-            gold_exec_obj = ExecutionResult(
-                valid=gold_valid,
-                feasible=bool(gold_exec_dict["feasible"]),
-                step=gold_step,
-                reason=gold_reason,
-                completed_steps=int(gold_exec_dict["completed_steps"]),
-                last_safe_position=(
-                    int(gold_exec_dict["last_safe_position"][0]),
-                    int(gold_exec_dict["last_safe_position"][1]),
-                ),
-                failed_action=gold_exec_dict["failed_action"],
-                attempted_position=(
-                    None
-                    if gold_exec_dict["attempted_position"] is None
-                    else (
-                        int(gold_exec_dict["attempted_position"][0]),
-                        int(gold_exec_dict["attempted_position"][1]),
-                    )
-                ),
-                trace=tuple((int(p[0]), int(p[1])) for p in gold_exec_dict["trace"]),
-            )
-            if check_trace_exact_match(parsed_cot, gold_exec_obj):
-                n_trace_exact_match += 1
-
+                n_trace_cons += 1
+            if check_trace_exact_match(parsed_cot, ExecutionResult.from_dict(gdict)):
+                n_trace_exact += 1
             if not parsed_cot.parse_ok:
                 n_parse_error += 1
-                pred_labels_opt_a.append("abstain")
-                pred_labels_opt_b.append("abstain")
+                pred_a.append("abstain")
+                pred_b.append("abstain")
+                labels_by_id[sid] = (g_cls, "abstain")
                 continue
-
-            pred_cls = "valid" if parsed_cot.valid else "invalid"
-            pred_labels_opt_a.append(pred_cls)
-            pred_labels_opt_b.append(pred_cls if parsed_cot.strict_parse_ok else "abstain")
-
+            p_cls = "valid" if parsed_cot.valid else "invalid"
+            pred_a.append(p_cls)
+            pred_b.append(p_cls if parsed_cot.strict_parse_ok else "abstain")
+            labels_by_id[sid] = (g_cls, p_cls)
             if parsed_cot.valid is False:
-                n_s_plus_invalid_pred += 1
+                n_sp_inv += 1
                 if parsed_cot.trace_verdict_consistent:
-                    n_s_plus_usable_coord += 1
-
-            if not gold_valid and parsed_cot.valid is False:
-                step_ok = parsed_cot.step == gold_step
-                reason_ok = parsed_cot.reason == gold_reason
-                if step_ok:
-                    correct_step += 1
-                if reason_ok:
-                    correct_reason += 1
-                if step_ok and reason_ok:
-                    correct_joint += 1
+                    n_sp_usable += 1
+            if not g_valid and parsed_cot.valid is False:
+                step_ok = parsed_cot.step == g_step
+                reas_ok = parsed_cot.reason == g_reason
+                correct_step += int(step_ok)
+                correct_reason += int(reas_ok)
+                correct_joint += int(step_ok and reas_ok)
         else:
             parsed = parse_verdict(raw_text, cand_len)
             if not parsed.parse_ok:
                 n_parse_error += 1
-                pred_labels_opt_a.append("abstain")
-                pred_labels_opt_b.append("abstain")
+                pred_a.append("abstain")
+                pred_b.append("abstain")
+                labels_by_id[sid] = (g_cls, "abstain")
                 continue
-
-            pred_cls = "valid" if parsed.valid else "invalid"
-            pred_labels_opt_a.append(pred_cls)
-            pred_labels_opt_b.append(pred_cls)
-
-            if not gold_valid and parsed.valid is False:
-                step_ok = parsed.step == gold_step
-                reason_ok = parsed.reason == gold_reason
-                if step_ok:
-                    correct_step += 1
-                if reason_ok:
-                    correct_reason += 1
-                if step_ok and reason_ok:
-                    correct_joint += 1
+            p_cls = "valid" if parsed.valid else "invalid"
+            pred_a.append(p_cls)
+            pred_b.append(p_cls)
+            labels_by_id[sid] = (g_cls, p_cls)
+            if not g_valid and parsed.valid is False:
+                step_ok = parsed.step == g_step
+                reas_ok = parsed.reason == g_reason
+                correct_step += int(step_ok)
+                correct_reason += int(reas_ok)
+                correct_joint += int(step_ok and reas_ok)
 
     n_total = len(aligned)
-    f1_a = _compute_binary_macro_f1(
-        gold_labels, pred_labels_opt_a, allow_single_class=allow_single_class
-    )
-
+    f1_a = compute_binary_macro_f1(gold_labels, pred_a, allow_single_class=allow_single_class)
     out: Dict[str, Any] = {
         "n_total": n_total,
         "n_gold_valid": f1_a["n_gold_valid"],
-        "n_gold_invalid": n_gold_invalid,
+        "n_gold_invalid": n_gold_inv,
         "macro_f1": f1_a["macro_f1"],
         "per_class": f1_a["per_class"],
         "confusion_2x3": f1_a["confusion_2x3"],
-        "localization_accuracy": _safe_ratio(correct_step, n_gold_invalid),
-        "reason_accuracy": _safe_ratio(correct_reason, n_gold_invalid),
-        "joint_accuracy": _safe_ratio(correct_joint, n_gold_invalid),
+        "localization_accuracy": _safe_ratio(correct_step, n_gold_inv),
+        "reason_accuracy": _safe_ratio(correct_reason, n_gold_inv),
+        "joint_accuracy": _safe_ratio(correct_joint, n_gold_inv),
         "n_correct_step": correct_step,
         "n_correct_reason": correct_reason,
         "n_correct_joint": correct_joint,
         "n_parse_error": n_parse_error,
-        "n_inference_error": n_inference_error,
+        "n_inference_error": n_inf_error,
         "parse_error_rate": _safe_ratio(n_parse_error, n_total),
-        "inference_error_rate": _safe_ratio(n_inference_error, n_total),
+        "inference_error_rate": _safe_ratio(n_inf_error, n_total),
+        "labels_by_id": labels_by_id,
     }
-
-    if allow_single_class and f1_a["n_gold_valid"] == 0 and n_gold_invalid > 0:
-        out["invalid_detection_rate"] = _safe_ratio(
-            f1_a["confusion_2x3"]["invalid"]["invalid"], n_gold_invalid
-        )
-        out["false_accept_rate"] = _safe_ratio(
-            f1_a["confusion_2x3"]["invalid"]["valid"], n_gold_invalid
-        )
-
+    if allow_single_class and f1_a["n_gold_valid"] == 0 and n_gold_inv > 0:
+        out["invalid_detection_rate"] = _safe_ratio(f1_a["confusion_2x3"]["invalid"]["invalid"], n_gold_inv)
+        out["false_accept_rate"] = _safe_ratio(f1_a["confusion_2x3"]["invalid"]["valid"], n_gold_inv)
     if cot_style is not None:
-        f1_b = _compute_binary_macro_f1(
-            gold_labels, pred_labels_opt_b, allow_single_class=allow_single_class
-        )
+        f1_b = compute_binary_macro_f1(gold_labels, pred_b, allow_single_class=allow_single_class)
         out["stcot_diagnostics"] = {
             "style": cot_style,
             "strict_cot_macro_f1": f1_b["macro_f1"],
             "strict_cot_confusion_2x3": f1_b["confusion_2x3"],
-            "trace_parse_ok_rate": _safe_ratio(n_trace_parse_ok, n_cot_total),
-            "trace_exact_match_rate": _safe_ratio(n_trace_exact_match, n_cot_total),
-            "trace_verdict_consistent_rate": _safe_ratio(n_trace_consistent, n_cot_total),
-            "s_plus_usable_coord_rate": _safe_ratio(
-                n_s_plus_usable_coord, n_s_plus_invalid_pred
-            ),
-            "n_s_plus_invalid_pred": n_s_plus_invalid_pred,
-            "n_s_plus_usable_coord": n_s_plus_usable_coord,
+            "trace_parse_ok_rate": _safe_ratio(n_trace_ok, n_cot_total),
+            "trace_exact_match_rate": _safe_ratio(n_trace_exact, n_cot_total),
+            "trace_verdict_consistent_rate": _safe_ratio(n_trace_cons, n_cot_total),
+            "s_plus_usable_coord_rate": _safe_ratio(n_sp_usable, n_sp_inv),
+            "n_s_plus_invalid_pred": n_sp_inv,
+            "n_s_plus_usable_coord": n_sp_usable,
         }
-
     return out
 
 
@@ -493,77 +399,39 @@ def score_verification(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
     expected_denominator: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Score verification predictions with exact p.14 abstain Macro-F1 and stratified breakdowns."""
     if expected_denominator is not None and len(manifest_records) != expected_denominator:
-        raise ScoringError(
-            f"Verify panel expected N={expected_denominator}, got {len(manifest_records)}"
-        )
-
+        raise ScoringError(f"Verify expected N={expected_denominator}, got {len(manifest_records)}")
     aligned, n_missing = _align_predictions(manifest_records, predictions)
     overall = _score_verification_core(
-        aligned,
-        targets_by_id,
-        allow_single_class=allow_single_class,
-        cot_style=cot_style,
-        task_lookup=task_lookup,
+        aligned, targets_by_id, allow_single_class=allow_single_class, cot_style=cot_style, task_lookup=task_lookup
     )
-
-    # Group by gold reason (4 invalid groups; never report binary Macro-F1 on single-class subsets)
     by_reason: Dict[str, Any] = {}
     for reason in VALID_REASONS:
-        sub = [
-            pair
-            for pair in aligned
-            if targets_by_id[pair[0]["sample_id"]]["gold_execution"]["reason"] == reason
-        ]
+        sub = [p for p in aligned if targets_by_id[p[0]["sample_id"]]["gold_execution"]["reason"] == reason]
         if sub:
-            by_reason[reason] = _score_verification_core(
-                sub,
-                targets_by_id,
-                allow_single_class=True,
-                cot_style=cot_style,
-                task_lookup=task_lookup,
-            )
-
-    # Group by length bin and contains-jump (v2.2 §5.4 OOD disclosure)
+            res_sub = _score_verification_core(sub, targets_by_id, allow_single_class=True, cot_style=cot_style, task_lookup=task_lookup)
+            res_sub.pop("labels_by_id", None)
+            by_reason[reason] = res_sub
     by_bin: Dict[str, Any] = {}
     for b in ("3-4", "5-6", "7+"):
-        sub = [
-            pair
-            for pair in aligned
-            if targets_by_id[pair[0]["sample_id"]]["shortest_length"] >= 3
-            and length_bin(int(targets_by_id[pair[0]["sample_id"]]["shortest_length"])) == b
-        ]
+        sub = [p for p in aligned if length_bin(int(targets_by_id[p[0]["sample_id"]]["shortest_length"])) == b]
         if sub:
-            by_bin[b] = _score_verification_core(
-                sub,
-                targets_by_id,
-                allow_single_class=True,
-                cot_style=cot_style,
-                task_lookup=task_lookup,
-            )
-
-    by_has_jump: Dict[str, Any] = {}
+            res_sub = _score_verification_core(sub, targets_by_id, allow_single_class=True, cot_style=cot_style, task_lookup=task_lookup)
+            res_sub.pop("labels_by_id", None)
+            by_bin[b] = res_sub
+    by_jump: Dict[str, Any] = {}
     for flag, key in ((True, "has_jump"), (False, "no_jump")):
-        sub = [
-            pair
-            for pair in aligned
-            if (UNKNOWN_ACTION_TOKEN in (pair[0].get("candidate_actions") or ())) is flag
-        ]
+        sub = [p for p in aligned if (UNKNOWN_ACTION_TOKEN in (p[0].get("candidate_actions") or ())) is flag]
         if sub:
-            by_has_jump[key] = _score_verification_core(
-                sub,
-                targets_by_id,
-                allow_single_class=True,
-                cot_style=cot_style,
-                task_lookup=task_lookup,
-            )
+            res_sub = _score_verification_core(sub, targets_by_id, allow_single_class=True, cot_style=cot_style, task_lookup=task_lookup)
+            res_sub.pop("labels_by_id", None)
+            by_jump[key] = res_sub
 
-    overall["scorer_version"] = f"p6-v{CONTRACT_VERSION}"
+    overall["schema_version"] = SCHEMA_VERSION
     overall["n_missing"] = n_missing
     overall["by_gold_reason"] = by_reason
     overall["by_length_bin"] = by_bin
-    overall["by_has_jump"] = by_has_jump
+    overall["by_has_jump"] = by_jump
     return overall
 
 
@@ -575,107 +443,49 @@ def score_controlled_repair(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
     expected_denominator: Optional[int] = 70,
 ) -> Dict[str, Any]:
-    """Score controlled repair panel (all manifest candidates must be originally invalid)."""
     for rec in manifest_records:
         sid = rec["sample_id"]
         if targets_by_id[sid]["gold_execution"]["valid"]:
-            raise ScoringError(
-                f"Controlled repair manifest must contain only invalid candidates; {sid} is valid."
-            )
+            raise ScoringError(f"Controlled repair manifest must contain only invalid candidates; {sid} is valid.")
 
     overall = score_routes(
-        manifest_records,
-        predictions,
-        targets_by_id,
-        task_lookup=task_lookup,
-        panel_name="controlled_repair",
-        expected_denominator=expected_denominator,
+        manifest_records, predictions, targets_by_id,
+        task_lookup=task_lookup, panel_name="controlled_repair", expected_denominator=expected_denominator,
     )
     overall["repair_success_rate"] = overall["success_rate"]
-
     aligned, _ = _align_predictions(manifest_records, predictions)
 
-    # Subgroup by original candidate first-error reason
     by_reason: Dict[str, Any] = {}
     for reason in VALID_REASONS:
-        sub_m = [
-            rec
-            for rec, _ in aligned
-            if targets_by_id[rec["sample_id"]]["gold_execution"]["reason"] == reason
-        ]
+        sub_m = [r for r, _ in aligned if targets_by_id[r["sample_id"]]["gold_execution"]["reason"] == reason]
         sub_p = [
-            pred
-            for rec, pred in aligned
-            if targets_by_id[rec["sample_id"]]["gold_execution"]["reason"] == reason
-            and pred.get("error_code") != "missing_prediction"
+            p for r, p in aligned
+            if targets_by_id[r["sample_id"]]["gold_execution"]["reason"] == reason
+            and p.get("error_code") != "missing_prediction"
         ]
         if sub_m:
-            by_reason[reason] = score_routes(
-                sub_m,
-                sub_p,
-                targets_by_id,
-                task_lookup=task_lookup,
-                panel_name=f"controlled_repair:{reason}",
-                expected_denominator=None,
-            )
+            by_reason[reason] = score_routes(sub_m, sub_p, targets_by_id, task_lookup=task_lookup, panel_name=f"ctrl:{reason}")
 
-    # Subgroup by base length bin and has_jump
     by_bin: Dict[str, Any] = {}
     for b in ("3-4", "5-6", "7+"):
-        sub_m = [
-            rec
-            for rec, _ in aligned
-            if targets_by_id[rec["sample_id"]]["shortest_length"] >= 3
-            and length_bin(int(targets_by_id[rec["sample_id"]]["shortest_length"])) == b
-        ]
+        sub_m = [r for r, _ in aligned if length_bin(int(targets_by_id[r["sample_id"]]["shortest_length"])) == b]
         sub_p = [
-            pred
-            for rec, pred in aligned
-            if targets_by_id[rec["sample_id"]]["shortest_length"] >= 3
-            and length_bin(int(targets_by_id[rec["sample_id"]]["shortest_length"])) == b
-            and pred.get("error_code") != "missing_prediction"
+            p for r, p in aligned
+            if length_bin(int(targets_by_id[r["sample_id"]]["shortest_length"])) == b
+            and p.get("error_code") != "missing_prediction"
         ]
         if sub_m:
-            by_bin[b] = score_routes(
-                sub_m, sub_p, targets_by_id, task_lookup=task_lookup, panel_name=f"controlled_repair:bin_{b}"
-            )
+            by_bin[b] = score_routes(sub_m, sub_p, targets_by_id, task_lookup=task_lookup, panel_name=f"ctrl:bin_{b}")
 
-    by_has_jump: Dict[str, Any] = {}
-    for flag, key in ((True, "has_jump"), (False, "no_jump")):
-        sub_m = [
-            rec
-            for rec, _ in aligned
-            if (UNKNOWN_ACTION_TOKEN in (rec.get("candidate_actions") or ())) is flag
-        ]
-        sub_p = [
-            pred
-            for rec, pred in aligned
-            if (UNKNOWN_ACTION_TOKEN in (rec.get("candidate_actions") or ())) is flag
-            and pred.get("error_code") != "missing_prediction"
-        ]
-        if sub_m:
-            by_has_jump[key] = score_routes(
-                sub_m, sub_p, targets_by_id, task_lookup=task_lookup, panel_name=f"controlled_repair:{key}"
-            )
-
-    # S+ coordinate fallback subgroup diagnostics (advisor ruling §5.2)
-    fallback_m = [rec for rec, pred in aligned if pred.get("coords_fallback") is True]
-    fallback_p = [
-        pred
-        for _, pred in aligned
-        if pred.get("coords_fallback") is True and pred.get("error_code") != "missing_prediction"
-    ]
-    overall["s_plus_fallback_count"] = len(fallback_m)
-    overall["s_plus_fallback_rate"] = _safe_ratio(len(fallback_m), overall["n_total"])
+    fb_m = [r for r, p in aligned if p.get("coords_fallback") is True]
+    fb_p = [p for _, p in aligned if p.get("coords_fallback") is True and p.get("error_code") != "missing_prediction"]
+    overall["s_plus_fallback_count"] = len(fb_m)
+    overall["s_plus_fallback_rate"] = _safe_ratio(len(fb_m), overall["n_total"])
     overall["s_plus_fallback_repair_sr"] = (
-        score_routes(fallback_m, fallback_p, targets_by_id, task_lookup=task_lookup)["success_rate"]
-        if fallback_m
-        else None
+        score_routes(fb_m, fb_p, targets_by_id, task_lookup=task_lookup)["success_rate"] if fb_m else None
     )
-
     overall["by_gold_reason"] = by_reason
     overall["by_length_bin"] = by_bin
-    overall["by_has_jump"] = by_has_jump
     return overall
 
 
@@ -688,71 +498,36 @@ def score_end_to_end(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
     expected_denominator: Optional[int] = 60,
 ) -> Dict[str, Any]:
-    """Score End-to-End Generate-Verify-Repair pipeline on frozen generate manifest (default N=60)."""
     overall = score_routes(
-        manifest_records,
-        predictions,
-        targets_by_id,
-        task_lookup=task_lookup,
-        panel_name="end_to_end",
-        expected_denominator=expected_denominator,
+        manifest_records, predictions, targets_by_id,
+        task_lookup=task_lookup, panel_name="end_to_end", expected_denominator=expected_denominator,
     )
     overall["end_to_end_success"] = overall["success_rate"]
-
     if initial_executions_by_id is not None:
         aligned, _ = _align_predictions(manifest_records, predictions)
-        groups: Dict[str, List[Tuple[Mapping[str, Any], Dict[str, Any]]]] = {
-            "initial_valid": [],
-            "initial_unresolved": [],
-            **{r: [] for r in VALID_REASONS},
-        }
-        init_invalid_total = 0
-        init_invalid_recovered = 0
-        init_valid_total = 0
-        init_valid_regressed = 0
-
-        success_set = set(overall["indices"]["success_ids"])
-        for rec, pred in aligned:
+        init_inv = init_inv_rec = init_val = init_val_reg = 0
+        succ_set = set(overall["indices"]["success_ids"])
+        for rec, _ in aligned:
             sid = rec["sample_id"]
-            init_exec = initial_executions_by_id.get(sid)
-            if init_exec is None:
-                groups["initial_unresolved"].append((rec, pred))
-            elif init_exec.get("valid"):
-                groups["initial_valid"].append((rec, pred))
-                init_valid_total += 1
-                if sid not in success_set:
-                    init_valid_regressed += 1
-            else:
-                r = str(init_exec.get("reason", "unknown"))
-                groups.setdefault(r, []).append((rec, pred))
-                init_invalid_total += 1
-                if sid in success_set:
-                    init_invalid_recovered += 1
-
-        by_initial_group: Dict[str, Any] = {}
-        for gname, pairs in groups.items():
-            if not pairs:
+            ie = initial_executions_by_id.get(sid)
+            if ie is None:
                 continue
-            sub_m = [r for r, _ in pairs]
-            sub_p = [p for _, p in pairs if p.get("error_code") != "missing_prediction"]
-            by_initial_group[gname] = score_routes(
-                sub_m, sub_p, targets_by_id, task_lookup=task_lookup, panel_name=f"e2e:{gname}"
-            )
-
-        overall["by_initial_outcome"] = by_initial_group
+            if ie.get("valid"):
+                init_val += 1
+                if sid not in succ_set:
+                    init_val_reg += 1
+            else:
+                init_inv += 1
+                if sid in succ_set:
+                    init_inv_rec += 1
         overall["auxiliary"] = {
-            "n_init_invalid": init_invalid_total,
-            "n_init_invalid_recovered": init_invalid_recovered,
-            "recovery_rate_given_init_invalid": _safe_ratio(
-                init_invalid_recovered, init_invalid_total
-            ),
-            "n_init_valid": init_valid_total,
-            "n_init_valid_regressed": init_valid_regressed,
-            "regression_rate_given_init_valid": _safe_ratio(
-                init_valid_regressed, init_valid_total
-            ),
+            "n_init_invalid": init_inv,
+            "n_init_invalid_recovered": init_inv_rec,
+            "recovery_rate_given_init_invalid": _safe_ratio(init_inv_rec, init_inv),
+            "n_init_valid": init_val,
+            "n_init_valid_regressed": init_val_reg,
+            "regression_rate_given_init_valid": _safe_ratio(init_val_reg, init_val),
         }
-
     return overall
 
 
@@ -763,55 +538,33 @@ def compute_k1_to_k2_transitions(
     condition: str,
     enforce_e_zero_regression: bool = True,
 ) -> Dict[str, Any]:
-    """Verify exact K=1 -> K=2 transition accounting identity and E zero-regression invariant.
-
-    Accounting identity:
-        SR(K=2) - SR(K=1) == (N_rescued - N_regressed) / N
-
-    Falsifiable Poster Theory invariant:
-        For executor-guided repair (`E` / `E+`) with early stop on valid Round-1 outputs,
-        `N_regressed` MUST be identically 0. Any non-zero regression triggers ContractError.
-    """
-    keys1 = set(round1_valid_by_id.keys())
-    keys2 = set(round2_valid_by_id.keys())
-    if keys1 != keys2:
-        raise ScoringError("Round-1 and Round-2 sample_id sets must be identical.")
+    keys1, keys2 = set(round1_valid_by_id.keys()), set(round2_valid_by_id.keys())
+    if keys1 != keys2 or not keys1:
+        raise ScoringError("Round-1 and Round-2 sample_id sets must be non-empty and identical.")
     n = len(keys1)
-    if n == 0:
-        raise ScoringError("Empty sample set for K=1 -> K=2 transition accounting.")
-
-    rescued_ids: List[str] = []
-    regressed_ids: List[str] = []
-    stayed_valid_ids: List[str] = []
-    stayed_invalid_ids: List[str] = []
-
+    rescued: List[str] = []
+    regressed: List[str] = []
+    stayed_valid: List[str] = []
+    stayed_invalid: List[str] = []
     for sid in sorted(keys1):
-        v1 = bool(round1_valid_by_id[sid])
-        v2 = bool(round2_valid_by_id[sid])
+        v1, v2 = bool(round1_valid_by_id[sid]), bool(round2_valid_by_id[sid])
         if not v1 and v2:
-            rescued_ids.append(sid)
+            rescued.append(sid)
         elif v1 and not v2:
-            regressed_ids.append(sid)
+            regressed.append(sid)
         elif v1 and v2:
-            stayed_valid_ids.append(sid)
+            stayed_valid.append(sid)
         else:
-            stayed_invalid_ids.append(sid)
+            stayed_invalid.append(sid)
 
-    sr1 = (len(stayed_valid_ids) + len(regressed_ids)) / n
-    sr2 = (len(stayed_valid_ids) + len(rescued_ids)) / n
+    sr1 = (len(stayed_valid) + len(regressed)) / n
+    sr2 = (len(stayed_valid) + len(rescued)) / n
     delta_sr = sr2 - sr1
-    identity_rhs = (len(rescued_ids) - len(regressed_ids)) / n
-    if not math.isclose(delta_sr, identity_rhs, abs_tol=1e-12):
-        raise ContractError(
-            f"Transition accounting identity broken: {delta_sr} != {identity_rhs}"
-        )
-
-    is_executor_cond = condition.upper() == "E" or condition.upper().startswith("E+") or condition.upper().startswith("E_")
-    if enforce_e_zero_regression and is_executor_cond and len(regressed_ids) > 0:
-        raise ContractError(
-            f"Falsifiable invariant violated: early-stopping condition {condition!r} "
-            f"regressed {len(regressed_ids)} valid Round-1 routes ({regressed_ids[:5]})."
-        )
+    if not math.isclose(delta_sr, (len(rescued) - len(regressed)) / n, abs_tol=1e-12):
+        raise ContractError("Transition accounting identity broken.")
+    is_e = condition.upper() == "E" or condition.upper().startswith(("E+", "E_"))
+    if enforce_e_zero_regression and is_e and regressed:
+        raise ContractError(f"Early-stopping {condition!r} regressed {len(regressed)} valid routes: {regressed[:5]}")
 
     return {
         "condition": condition,
@@ -819,12 +572,12 @@ def compute_k1_to_k2_transitions(
         "sr_k1": sr1,
         "sr_k2": sr2,
         "delta_sr": delta_sr,
-        "n_rescued": len(rescued_ids),
-        "n_regressed": len(regressed_ids),
-        "n_stayed_valid": len(stayed_valid_ids),
-        "n_stayed_invalid": len(stayed_invalid_ids),
-        "rescued_ids": rescued_ids,
-        "regressed_ids": regressed_ids,
+        "n_rescued": len(rescued),
+        "n_regressed": len(regressed),
+        "n_stayed_valid": len(stayed_valid),
+        "n_stayed_invalid": len(stayed_invalid),
+        "rescued_ids": rescued,
+        "regressed_ids": regressed,
     }
 
 
@@ -837,57 +590,154 @@ def paired_cluster_bootstrap_ci(
     base_seed: int = 405106,
     alpha: float = 0.05,
 ) -> Dict[str, Any]:
-    """Compute deterministic paired cluster bootstrap CI for `mean(A) - mean(B)` grouped by `env_hash`."""
+    """Paired cluster bootstrap CI for `mean(A) - mean(B)` grouped by 64-hex `env_hash`."""
     ids = sorted(scores_a_by_id.keys())
-    if set(ids) != set(scores_b_by_id.keys()):
-        raise ScoringError("Paired bootstrap requires identical sample_id sets for A and B.")
-    if not ids:
-        raise ScoringError("Cannot bootstrap empty sample set.")
-
+    if not ids or set(ids) != set(scores_b_by_id.keys()):
+        raise ScoringError("Paired bootstrap requires non-empty identical sample_id sets.")
     clusters: Dict[str, List[Tuple[float, float]]] = {}
     for sid in ids:
-        if sid not in env_hash_by_id:
-            raise ScoringError(f"Missing env_hash for sample_id {sid!r}")
-        eh = env_hash_by_id[sid]
-        clusters.setdefault(eh, []).append((float(scores_a_by_id[sid]), float(scores_b_by_id[sid])))
-
-    cluster_keys = sorted(clusters.keys())
-    n_clusters = len(cluster_keys)
-    cluster_sums = [
-        (sum(a for a, _ in clusters[eh]), sum(b for _, b in clusters[eh]), len(clusters[eh]))
-        for eh in cluster_keys
-    ]
-
+        clusters.setdefault(env_hash_by_id[sid], []).append((float(scores_a_by_id[sid]), float(scores_b_by_id[sid])))
+    ckeys = sorted(clusters.keys())
+    n_c = len(ckeys)
+    csums = [(sum(a for a, _ in clusters[eh]), sum(b for _, b in clusters[eh]), len(clusters[eh])) for eh in ckeys]
     total_n = len(ids)
-    point_diff = (
-        sum(scores_a_by_id[sid] for sid in ids) - sum(scores_b_by_id[sid] for sid in ids)
-    ) / total_n
+    point_diff = (sum(scores_a_by_id[s] for s in ids) - sum(scores_b_by_id[s] for s in ids)) / total_n
 
-    rng = random.Random(derive_seed(base_seed, "paired_cluster_bootstrap", f"{n_clusters}:{total_n}"))
+    rng = random.Random(derive_seed(base_seed, "paired_cluster_bootstrap", f"{n_c}:{total_n}"))
     diffs: List[float] = []
     for _ in range(n_resamples):
-        sum_a = 0.0
-        sum_b = 0.0
+        sa = sb = 0.0
         cnt = 0
-        for _c in range(n_clusters):
-            sa, sb, k = cluster_sums[rng.randrange(n_clusters)]
-            sum_a += sa
-            sum_b += sb
+        for _c in range(n_c):
+            a_i, b_i, k = csums[rng.randrange(n_c)]
+            sa += a_i
+            sb += b_i
             cnt += k
-        diffs.append((sum_a - sum_b) / cnt)
-
+        diffs.append((sa - sb) / cnt)
     diffs.sort()
     lo_idx = max(0, min(n_resamples - 1, int(math.floor((alpha / 2.0) * n_resamples))))
     hi_idx = max(0, min(n_resamples - 1, int(math.ceil((1.0 - alpha / 2.0) * n_resamples)) - 1))
-
     return {
         "point_diff": point_diff,
         "ci_low": diffs[lo_idx],
         "ci_high": diffs[hi_idx],
         "alpha": alpha,
         "n_resamples": n_resamples,
-        "n_clusters": n_clusters,
+        "n_clusters": n_c,
         "n_samples": total_n,
+    }
+
+
+def paired_cluster_bootstrap_macro_f1_ci(
+    labels_a_by_id: Mapping[str, Tuple[str, str]],
+    labels_b_by_id: Mapping[str, Tuple[str, str]],
+    env_hash_by_id: Mapping[str, str],
+    *,
+    n_resamples: int = 2000,
+    base_seed: int = 405106,
+    alpha: float = 0.05,
+) -> Dict[str, Any]:
+    """Paired cluster bootstrap CI recomputing binary Macro-F1 inside each `env_hash` resample."""
+    ids = sorted(labels_a_by_id.keys())
+    if not ids or set(ids) != set(labels_b_by_id.keys()):
+        raise ScoringError("Paired Macro-F1 bootstrap requires identical non-empty sample_id sets.")
+    gold_all = [labels_a_by_id[s][0] for s in ids]
+    f1_a = compute_binary_macro_f1(gold_all, [labels_a_by_id[s][1] for s in ids], allow_single_class=True)["macro_f1"]
+    f1_b = compute_binary_macro_f1(gold_all, [labels_b_by_id[s][1] for s in ids], allow_single_class=True)["macro_f1"]
+    if f1_a is None or f1_b is None:
+        raise ScoringError("Cannot compute paired Macro-F1 CI on single-class dataset.")
+    point_diff = f1_a - f1_b
+
+    clusters: Dict[str, List[Tuple[str, str, str]]] = {}
+    for sid in ids:
+        g, pa = labels_a_by_id[sid]
+        g2, pb = labels_b_by_id[sid]
+        if g != g2:
+            raise ScoringError(f"Gold label mismatch for {sid}")
+        clusters.setdefault(env_hash_by_id[sid], []).append((g, pa, pb))
+    ckeys = sorted(clusters.keys())
+    n_c = len(ckeys)
+    c_items = [clusters[eh] for eh in ckeys]
+
+    rng = random.Random(derive_seed(base_seed, "paired_cluster_bootstrap_f1", f"{n_c}:{len(ids)}"))
+    diffs: List[float] = []
+    for _ in range(n_resamples):
+        g_r: List[str] = []
+        pa_r: List[str] = []
+        pb_r: List[str] = []
+        for _c in range(n_c):
+            for g, pa, pb in c_items[rng.randrange(n_c)]:
+                g_r.append(g)
+                pa_r.append(pa)
+                pb_r.append(pb)
+        fa = compute_binary_macro_f1(g_r, pa_r, allow_single_class=True)["macro_f1"]
+        fb = compute_binary_macro_f1(g_r, pb_r, allow_single_class=True)["macro_f1"]
+        if fa is not None and fb is not None:
+            diffs.append(fa - fb)
+    diffs.sort()
+    m = len(diffs)
+    lo_idx = max(0, min(m - 1, int(math.floor((alpha / 2.0) * m))))
+    hi_idx = max(0, min(m - 1, int(math.ceil((1.0 - alpha / 2.0) * m)) - 1))
+    return {
+        "point_diff": point_diff,
+        "ci_low": diffs[lo_idx],
+        "ci_high": diffs[hi_idx],
+        "alpha": alpha,
+        "n_resamples": m,
+        "n_clusters": n_c,
+        "n_samples": len(ids),
+    }
+
+
+def select_primary_model(
+    candidates: Sequence[Mapping[str, Any]],
+    *,
+    dataset_version: str,
+    data_manifest_sha256: str,
+    sealed_test_not_yet_loaded: bool = True,
+) -> Dict[str, Any]:
+    """Select exactly one primary model strictly on formal `dev` using UNROUNDED Score_dev.
+
+    Formula: Score_dev = (Gen_SR + Verify_Macro_F1 + Ctrl_Repair_E_K1_SR) / 3.0.
+    Tie-breaker (ONLY on exact unrounded ties): smallest n_params, then lexicographic model_key.
+    """
+    if not candidates:
+        raise ContractError("select_primary_model requires at least one candidate.")
+    scored: List[Dict[str, Any]] = []
+    for c in candidates:
+        gen_sr = float(c["gen_sr"])
+        ver_f1 = float(c["verify_macro_f1"])
+        rep_e = float(c["ctrl_repair_e_sr"])
+        n_params = int(c["n_params"])
+        raw_score = (gen_sr + ver_f1 + rep_e) / 3.0
+        entry = dict(c)
+        entry["gen_sr"] = gen_sr
+        entry["verify_macro_f1"] = ver_f1
+        entry["ctrl_repair_e_sr"] = rep_e
+        entry["n_params"] = n_params
+        entry["score_dev_raw"] = raw_score
+        entry["score_dev_display"] = round(raw_score, 6)
+        scored.append(entry)
+
+    # Sort strictly on FULL precision unrounded float (never pre-round to 6 decimals!)
+    ranked = sorted(
+        scored,
+        key=lambda x: (-x["score_dev_raw"], x["n_params"], str(x["model_key"])),
+    )
+    winner = ranked[0]
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "dataset_version": dataset_version,
+        "data_manifest_sha256": data_manifest_sha256,
+        "selection_formula": "(Gen_SR + Verify_Macro_F1 + Ctrl_Repair_E_K1_SR) / 3.0 (unrounded)",
+        "tie_breaker": "exact_unrounded_tie -> smallest_n_params -> lexicographic_model_key",
+        "sealed_test_not_yet_loaded": bool(sealed_test_not_yet_loaded),
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "primary_model_key": winner["model_key"],
+        "primary_model_id": winner["model_id"],
+        "primary_score_dev_raw": winner["score_dev_raw"],
+        "primary_score_dev_display": winner["score_dev_display"],
+        "ranked_candidates": ranked,
     }
 
 
@@ -899,62 +749,41 @@ def tag_case_trace(
     verdict_parsed: Optional[ParsedVerdict | ParsedCotVerdict] = None,
     final_action_count: Optional[int] = None,
 ) -> List[str]:
-    """Assign deterministic C1 diagnostic tags for `case_traces.jsonl` (multi-label)."""
     tags: List[str] = []
-
     if verdict_parsed is not None:
         if not verdict_parsed.parse_ok:
             tags.append("verdict_parse_error")
-        else:
-            if not input_exec.valid and verdict_parsed.valid is True:
-                tags.append("false_accept")
-            elif input_exec.valid and verdict_parsed.valid is False:
-                tags.append("false_reject")
-            elif not input_exec.valid and verdict_parsed.valid is False:
-                if verdict_parsed.step != input_exec.step:
-                    tags.append("wrong_step")
-                if verdict_parsed.reason != input_exec.reason:
-                    tags.append("wrong_reason")
-
+        elif not input_exec.valid and verdict_parsed.valid is True:
+            tags.append("false_accept")
+        elif input_exec.valid and verdict_parsed.valid is False:
+            tags.append("false_reject")
+        elif not input_exec.valid and verdict_parsed.valid is False:
+            if verdict_parsed.step != input_exec.step:
+                tags.append("wrong_step")
+            if verdict_parsed.reason != input_exec.reason:
+                tags.append("wrong_reason")
     if final_exec is not None:
         if input_exec.valid and not final_exec.valid:
             tags.append("repair_regressed")
         elif not input_exec.valid:
             if final_exec.valid:
-                act_len = (
-                    final_action_count
-                    if final_action_count is not None
-                    else final_exec.completed_steps
-                )
+                act_len = final_action_count if final_action_count is not None else final_exec.completed_steps
                 if act_len > shortest_length:
                     tags.append("repair_nonoptimal")
             else:
-                if (
-                    final_exec.reason != input_exec.reason
-                    or final_exec.failed_action != input_exec.failed_action
-                ):
+                if final_exec.reason != input_exec.reason or final_exec.failed_action != input_exec.failed_action:
                     tags.append("repair_new_error")
-                if (
-                    input_exec.step is not None
-                    and final_exec.step is not None
-                    and final_exec.step > input_exec.step
-                ):
+                if input_exec.step is not None and final_exec.step is not None and final_exec.step > input_exec.step:
                     tags.append("repair_partial")
-
     return tags
 
 
 def select_deterministic_case_examples(
-    case_traces: Sequence[Mapping[str, Any]],
-    *,
-    k: int = 3,
+    case_traces: Sequence[Mapping[str, Any]], *, k: int = 3
 ) -> Dict[str, List[str]]:
-    """Select first `k` sample_ids lexicographically per tag (C1 anti-cherry-picking rule)."""
     by_tag: Dict[str, List[str]] = {}
     for row in case_traces:
         sid = row["sample_id"]
         for tag in row.get("tags", ()):
             by_tag.setdefault(tag, []).append(sid)
-    return {
-        tag: sorted(set(ids))[:k] for tag, ids in sorted(by_tag.items())
-    }
+    return {tag: sorted(set(ids))[:k] for tag, ids in sorted(by_tag.items())}

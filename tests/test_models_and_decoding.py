@@ -1,0 +1,585 @@
+"""Offline tests for `p6_models` (prompts, constrained/CPAT decoding, pipeline, trainer, Step 5 lock)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import pytest
+import torch
+from transformers import AutoModelForSeq2SeqLM, AutoTokenizer, Seq2SeqTrainingArguments
+
+from p6_core import (
+    ALLOWED_SPLITS_BY_MODE,
+    ContractError,
+    CostLedger,
+    DatasetError,
+    RawTaskRecord,
+    TaskView,
+    build_executor_feedback,
+    build_sealed_dense_split,
+    compute_env_hash,
+    compute_task_hash,
+    execute,
+    load_split_bundle,
+    shortest_path,
+)
+from p6_models import (
+    ActionSequenceLogitsProcessor,
+    CounterfactualTabuLogitsProcessor,
+    DecodingConfig,
+    EOS_ACTION,
+    HFModelRunner,
+    InitialGenCache,
+    PromptBuilder,
+    TabuEdge,
+    TrainConfig,
+    assert_public_input_only,
+    extract_cpat_tabu_edge,
+    invoke_repair_with_cpat,
+    rank_candidate_pool,
+    route_violates_hard_bans,
+    run_end_to_end_panel,
+    run_generate_panel,
+    train_one,
+)
+
+_SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import export_tables as export_mod  # noqa: E402
+import run as run_mod  # noqa: E402
+
+from conftest import (
+    ScriptedMockRunner,
+    build_tiny_seq2seq_model_dir,
+    make_synthetic_pool,
+    make_task_view,
+    write_fake_ppnl_json,
+)
+
+
+class _SubwordMockTokenizer:
+    """Mock tokenizer with distinct first-word vs continuation tokens AND shared prefixes!"""
+
+    def __init__(self, *, bos_id: Optional[int] = None, eos_id: int = 2, pad_id: int = 0) -> None:
+        self.pad_token_id = pad_id
+        self.eos_token_id = eos_id
+        self.bos_token_id = bos_id
+        self.unk_token_id = 3
+        self.vocab_size = 30
+        self._first = {
+            "down": [10, 11],
+            "up": [12],
+            "left": [13, 14],
+            "right": [15, 16],
+            "valid": [26],
+            "invalid": [27],
+        }
+        self._cont = {
+            "down": [20, 11],
+            "up": [22],
+            "left": [23, 14],
+            "right": [25, 16],
+        }
+        self._id2tok = {
+            0: "<pad>", 1: "<s>", 2: "</s>", 3: "<unk>",
+            10: "do", 11: "wn", 12: "up", 13: "le", 14: "ft", 15: "ri", 16: "ght",
+            20: " do", 22: " up", 23: " le", 25: " ri", 19: "ne", 26: "valid", 27: "invalid",
+        }
+
+    def encode(self, text: str, add_special_tokens: bool = False) -> List[int]:
+        if not text:
+            return []
+        has_leading_space = text.startswith(" ")
+        parts = text.strip().split()
+        ids: List[int] = []
+        for i, w in enumerate(parts):
+            use_cont = has_leading_space or i > 0
+            table = self._cont if use_cont else self._first
+            ids.extend(table.get(w, [self.unk_token_id]))
+        return ids
+
+    def decode(self, ids: List[int], skip_special_tokens: bool = True) -> str:
+        out = []
+        for idx in ids:
+            if skip_special_tokens and idx in (self.pad_token_id, self.eos_token_id, self.bos_token_id):
+                continue
+            out.append(self._id2tok.get(int(idx), "<unk>"))
+        return "".join(out)
+
+
+def test_prompt_builder_whitelist_and_delta_rendering() -> None:
+    pb = PromptBuilder()
+    tv = make_task_view(obstacles=((0, 1),), start=(0, 0), goal=(1, 1))
+
+    with pytest.raises(ContractError):
+        assert_public_input_only({"start": [0, 0], "reference_actions": ["down", "right"]})
+
+    p1 = pb.render_generate(tv)
+    p2 = pb.render_generate(tv)
+    assert p1.prompt_hash == p2.prompt_hash
+
+    ex = execute(tv, ["right", "down"])
+    fb_state = build_executor_feedback(ex, format_name="state", public_goal=tv.goal, include_delta_to_goal=True)
+    rp_state = pb.render_repair(tv, ["right", "down"], fb_state, use_state_template=True, numbered_actions=True)
+    assert "delta_to_goal=" in rp_state.text and "1:right" in rp_state.text
+
+    # state_null MUST render null for all 3 synced fields
+    fb_null = build_executor_feedback(ex, format_name="state_null", public_goal=tv.goal, include_delta_to_goal=True)
+    rp_null = pb.render_repair(tv, ["right", "down"], fb_null, use_state_template=True)
+    assert "last_safe_position=null" in rp_null.text
+    assert "attempted_position=null" in rp_null.text
+    assert "delta_to_goal=null" in rp_null.text
+
+
+def test_decoding_grammar_vs_cpat_infeasible_and_shared_prefixes() -> None:
+    tok = _SubwordMockTokenizer(bos_id=1, eos_id=2, pad_id=0)
+    g_proc = ActionSequenceLogitsProcessor(tok, max_actions=3, forced_bos_token_id=1)
+    scores = torch.zeros((1, tok.vocab_size))
+
+    # Forced BOS after decoder_start=[0]
+    out0 = g_proc(torch.tensor([[0]]), scores.clone())
+    assert torch.isfinite(out0[0, 1]) and not torch.isfinite(out0[0, 10])
+
+    # First word: only first-word starts {10, 12, 13, 15} allowed
+    out1 = g_proc(torch.tensor([[0, 1]]), scores.clone())
+    for tid in (10, 12, 13, 15):
+        assert torch.isfinite(out1[0, tid])
+    for tid in (2, 11, 19, 20, 22, 23, 25):
+        assert not torch.isfinite(out1[0, tid])
+
+    # Mid-action after 'do' (10): ONLY 'wn' (11) allowed; distractor 'ne' (19) & EOS blocked
+    out2 = g_proc(torch.tensor([[0, 1, 10]]), scores.clone())
+    assert torch.isfinite(out2[0, 11])
+    assert not torch.isfinite(out2[0, 19]) and not torch.isfinite(out2[0, 2])
+
+    # After completed 'down' ([10, 11]): continuation starts {20, 22, 23, 25} + EOS=2 allowed
+    out3 = g_proc(torch.tensor([[0, 1, 10, 11]]), scores.clone())
+    for tid in (2, 20, 22, 23, 25):
+        assert torch.isfinite(out3[0, tid])
+    assert not torch.isfinite(out3[0, 10])
+
+    # Grammar processor falls back cleanly to EOS at max_actions=3
+    out_end = g_proc(torch.tensor([[0, 1, 12, 22, 22]]), scores.clone())
+    assert torch.isfinite(out_end[0, 2]) and not torch.isfinite(out_end[0, 22])
+
+    # CounterfactualTabuLogitsProcessor STRICTLY flags infeasible_rows when EOS is hard-banned at max_actions!
+    ban_eos = TabuEdge(prefix=("up",), banned_action=EOS_ACTION)
+    c_proc = CounterfactualTabuLogitsProcessor(
+        tok, max_actions=1, hard_bans=[ban_eos], forced_bos_token_id=1
+    )
+    c_proc(torch.tensor([[0]]), scores.clone())
+    c_proc(torch.tensor([[0, 1, 12]]), scores.clone())
+    assert 0 in c_proc.infeasible_rows
+    assert c_proc.infeasible_reasons[0] == "max_actions_eos_hard_banned"
+    assert route_violates_hard_bans(["up"], [ban_eos]) is True
+
+    # Soft penalty applies finite penalty without masking to -inf
+    s_proc = CounterfactualTabuLogitsProcessor(
+        tok, max_actions=2, hard_bans=[], soft_penalties={TabuEdge(prefix=(), banned_action="up"): 1.0},
+        soft_lambda=4.0, forced_bos_token_id=1,
+    )
+    s_proc(torch.tensor([[0]]), scores.clone())
+    out_soft = s_proc(torch.tensor([[0, 1]]), scores.clone())
+    assert out_soft[0, 12].item() == pytest.approx(-4.0)
+    assert out_soft[0, 10].item() == pytest.approx(0.0)
+    assert len(s_proc.infeasible_rows) == 0
+
+    # Exact E hard-ban boundary: collision -> step edge; goal_not_reached -> EOS ONLY
+    tv = make_task_view(obstacles=((0, 1),), start=(0, 0), goal=(1, 1))
+    fb_col = build_executor_feedback(execute(tv, ["right", "down"]), format_name="basic")
+    assert extract_cpat_tabu_edge(["right", "down"], fb_col) == TabuEdge(prefix=(), banned_action="right")
+
+    fb_gnr = build_executor_feedback(execute(tv, ["down"]), format_name="basic")
+    assert extract_cpat_tabu_edge(["down"], fb_gnr) == TabuEdge(prefix=("down",), banned_action=EOS_ACTION)
+
+    # DirectVerdictLogitsProcessor & StCotVerdictLogitsProcessor smoke check
+    from p6_models import DirectVerdictLogitsProcessor, StCotVerdictLogitsProcessor
+
+    dv_proc = DirectVerdictLogitsProcessor(tok, candidate_length=2, forced_bos_token_id=1)
+    dv_out = dv_proc(torch.tensor([[0]]), scores.clone())
+    assert torch.isfinite(dv_out[0, 1]) and not torch.isfinite(dv_out[0, 26])
+    dv_out2 = dv_proc(torch.tensor([[0, 1]]), scores.clone())
+    assert torch.isfinite(dv_out2[0, 26]) and torch.isfinite(dv_out2[0, 27]) and not torch.isfinite(dv_out2[0, 10])
+
+    # Mid-action length truncation caught cleanly when decoding terminates mid-token ('do' without 'wn')
+    c_mid = CounterfactualTabuLogitsProcessor(tok, max_actions=3, hard_bans=[], forced_bos_token_id=1)
+    c_mid(torch.tensor([[0]]), scores.clone())
+    # Force mid-action token 10 ('do'): only token 11 ('wn') is legal, EOS is strictly masked (-inf)!
+    out_mid = c_mid(torch.tensor([[0, 1, 10]]), scores.clone())
+    assert torch.isfinite(out_mid[0, 11]) and not torch.isfinite(out_mid[0, 2])
+    # StCotVerdictLogitsProcessor enforces exact delimiter + legal verdict trie after '||'
+    st_proc = StCotVerdictLogitsProcessor(tok, candidate_length=2, max_new_tokens=10, forced_bos_token_id=1)
+    st_out = st_proc(torch.tensor([[0]]), scores.clone())
+    assert torch.isfinite(st_out[0, 1])
+
+
+def test_pipeline_shared_g_s_zero_executor_and_e_pool(small_dataset_dir: Path, tmp_path: Path) -> None:
+    with pytest.raises(ContractError):
+        DecodingConfig(no_repeat_ngram_size=3)
+
+    bundle = load_split_bundle(
+        small_dataset_dir, "inner_val", allowed_splits=ALLOWED_SPLITS_BY_MODE["inner_val"], include_private_targets=True
+    )
+    pb = PromptBuilder()
+    ledger = CostLedger(tmp_path / "ledger.jsonl")
+    gen_cache = InitialGenCache()
+
+    first_sid = bundle.samples_by_task["generate"][0]["sample_id"]
+    second_sid = bundle.samples_by_task["generate"][1]["sample_id"]
+    second_task = bundle.tasks_by_hash[bundle.samples_by_task["generate"][1]["task_hash"]]
+    second_sp = shortest_path(second_task)
+    assert second_sp is not None
+
+    def gen_fn(prompt: Any, req_id: str) -> Tuple[str, Optional[str], Optional[str]]:
+        if first_sid in req_id:
+            return ("error", None, "mock_oom")
+        return ("ok", second_sp[0], None)
+
+    def ver_fn(prompt: Any, req_id: str, cand_len: int, cot_style: Optional[str]) -> Tuple[str, Optional[str], Optional[str]]:
+        return ("ok", f"invalid; step={cand_len}; reason=goal_not_reached", None)
+
+    def rep_fn(prompt: Any, req_id: str) -> Tuple[str, Optional[str], Optional[str]]:
+        if ":r1:" in req_id and second_sid in req_id:
+            return ("ok", second_sp[0], None)
+        if ":r2:" in req_id and second_sid in req_id:
+            return ("ok", "up up up up up up up", None)
+        return ("ok", " ".join(second_sp), None)
+
+    runner = ScriptedMockRunner(generate_fn=gen_fn, verify_fn=ver_fn, repair_fn=rep_fn)
+
+    g_preds = run_generate_panel(bundle=bundle, runner=runner, prompt_builder=pb, condition="G", gen_cache=gen_cache, ledger=ledger)
+    g_calls_after_g = runner.call_counts["generate"]
+    assert g_calls_after_g == len(bundle.samples_by_task["generate"])
+    assert g_preds[0]["status"] == "error"
+
+    e_preds = run_end_to_end_panel(
+        bundle=bundle, runner=runner, prompt_builder=pb, condition="E_greedy",
+        mode="E", arm_mode="greedy", max_rounds=2, fallback_pool="g_r1_r2",
+        gen_cache=gen_cache, ledger=ledger,
+    )
+    assert runner.call_counts["generate"] == g_calls_after_g
+    assert e_preds[0]["status"] == "error"
+
+    rec2 = next(r for r in e_preds if r["sample_id"] == second_sid)
+    assert rec2["candidate_pool_mode"] == "g_r1_r2"
+    assert rec2["final_execution"]["feasible"] is True
+    assert rec2["rounds"][-1]["next_round_input"] != rec2["final_returned_route"]
+
+    with pytest.raises(ContractError):
+        run_end_to_end_panel(
+            bundle=bundle, runner=runner, prompt_builder=pb, condition="S_bad",
+            mode="S", arm_mode="s_greedy", fallback_pool="g_r1_r2", gen_cache=gen_cache,
+        )
+    run_end_to_end_panel(
+        bundle=bundle, runner=runner, prompt_builder=pb, condition="S_greedy",
+        mode="S", arm_mode="s_greedy", max_rounds=2, fallback_pool="none",
+        gen_cache=gen_cache, ledger=ledger,
+    )
+    assert runner.call_counts["generate"] == g_calls_after_g
+    s_online = sum(r.executor_calls_online for r in ledger.records if r.condition == "S_greedy")
+    assert s_online == 0
+
+    tv_p = make_task_view(obstacles=((0, 1),), start=(0, 0), goal=(2, 2))
+    e_crash = execute(tv_p, ["right"])
+    e_far = execute(tv_p, ["down"])
+    e_near = execute(tv_p, ["down", "down", "right"])
+    best = rank_candidate_pool([("G", ["right"], e_crash), ("R1", ["down"], e_far), ("R2", ["down", "down", "right"], e_near)], tv_p)
+    assert best[0] == "R2"
+
+
+def test_trainer_ga_equivalence_save_reload_and_pilot_callback(small_dataset_dir: Path, tmp_path: Path) -> None:
+    model_dir = build_tiny_seq2seq_model_dir(tmp_path / "tiny_t5", arch="t5", seed=7)
+
+    from p6_models.trainer import _WeightedSeq2SeqCollator, _WeightedSeq2SeqTrainer
+
+    tok = AutoTokenizer.from_pretrained(str(model_dir))
+    def _mk_feat(inp: str, tgt: str, tid: int, wt: float) -> Dict[str, Any]:
+        in_ids = tok.encode(inp, add_special_tokens=True)
+        lb_ids = tok.encode(tgt, add_special_tokens=True)
+        return {
+            "input_ids": in_ids,
+            "attention_mask": [1] * len(in_ids),
+            "labels": lb_ids,
+            "task_id": tid,
+            "sample_weight": wt,
+            "verdict_start_pos": -1,
+        }
+
+    samples = [
+        _mk_feat("Task: GENERATE Grid: 6x6", "down right", 0, 1.0),
+        _mk_feat("Task: GENERATE Grid: 6x6 Start: (0,0)", "up down left right", 0, 2.0),
+        _mk_feat("Task: VERIFY", "valid", 1, 1.0),
+        _mk_feat("Task: REPAIR", "left up down", 2, 1.0),
+    ]
+    collator = _WeightedSeq2SeqCollator(tok)
+    full_batch = collator(samples)
+    assert (full_batch["labels"] == -100).any()
+
+    for loss_mode in ("token_mean", "sample_mean"):
+        m_full = AutoModelForSeq2SeqLM.from_pretrained(str(model_dir))
+        m_ga = AutoModelForSeq2SeqLM.from_pretrained(str(model_dir))
+        m_full.eval()
+        m_ga.eval()
+
+        t_args_full = Seq2SeqTrainingArguments(output_dir=str(tmp_path / f"ga_f_{loss_mode}"), per_device_train_batch_size=4, gradient_accumulation_steps=1, report_to="none", use_cpu=True)
+        t_args_ga = Seq2SeqTrainingArguments(output_dir=str(tmp_path / f"ga_s_{loss_mode}"), per_device_train_batch_size=2, gradient_accumulation_steps=2, report_to="none", use_cpu=True)
+        tr_full = _WeightedSeq2SeqTrainer(model=m_full, args=t_args_full, loss_mode=loss_mode)
+        tr_ga = _WeightedSeq2SeqTrainer(model=m_ga, args=t_args_ga, loss_mode=loss_mode)
+
+        if loss_mode == "token_mean":
+            b_full = collator([{**s, "sample_weight": 1.0} for s in samples])
+            b1 = collator([{**s, "sample_weight": 1.0} for s in samples[:2]])
+            b2 = collator([{**s, "sample_weight": 1.0} for s in samples[2:]])
+            n_items = int((b_full["labels"] != -100).sum().item())
+            tr_full.compute_loss(m_full, b_full, num_items_in_batch=torch.tensor(n_items)).backward()
+            tr_ga.compute_loss(m_ga, b1, num_items_in_batch=torch.tensor(n_items)).backward()
+            tr_ga.compute_loss(m_ga, b2, num_items_in_batch=torch.tensor(n_items)).backward()
+        else:
+            b_full = collator(samples)
+            b1 = collator(samples[:2])
+            b2 = collator(samples[2:])
+            tr_full.compute_loss(m_full, b_full).backward()
+            (tr_ga.compute_loss(m_ga, b1) / 2.0).backward()
+            (tr_ga.compute_loss(m_ga, b2) / 2.0).backward()
+
+        for (n1, p1), (n2, p2) in zip(m_full.named_parameters(), m_ga.named_parameters()):
+            assert n1 == n2
+            if p1.grad is not None:
+                assert torch.allclose(p1.grad, p2.grad, atol=1e-5, rtol=1e-4), f"GA mismatch on {loss_mode}:{n1}"
+
+    # Continuous Pilot Callback Step-(K+1) ZERO-SIDE-EFFECT EQUIVALENCE + save/reload parity!
+    ledger_a = CostLedger(tmp_path / "ledger_a.jsonl")
+    ledger_b = CostLedger(tmp_path / "ledger_b.jsonl")
+
+    cfg_base = dict(
+        model_id=str(model_dir),
+        training_regime="multitask",
+        task_subset="all",
+        train_split="train_sub",
+        eval_split="inner_val",
+        num_train_epochs=1.0,
+        max_steps=4,
+        per_device_train_batch_size=4,
+        gradient_accumulation_steps=1,
+        learning_rate=1e-3,
+        bf16=False,
+        seed=405106,
+        condition_label="equiv_test",
+        save_checkpoint=True,
+    )
+    m_off = train_one(
+        TrainConfig(**cfg_base, pilot_at_update=None),
+        dataset_dir=small_dataset_dir,
+        output_dir=tmp_path / "run_pilot_off",
+        allowed_splits=ALLOWED_SPLITS_BY_MODE["inner_val"],
+        ledger=ledger_a,
+    )
+    m_on = train_one(
+        TrainConfig(**cfg_base, pilot_at_update=2, pilot_probe_split="inner_val"),
+        dataset_dir=small_dataset_dir,
+        output_dir=tmp_path / "run_pilot_on",
+        allowed_splits=ALLOWED_SPLITS_BY_MODE["inner_val"],
+        ledger=ledger_b,
+    )
+
+    assert m_on["pilot_snapshot"] is not None
+    assert m_on["pilot_snapshot"]["actual_optimizer_updates"] == 2
+    assert m_off["training_metrics"]["global_steps"] == m_on["training_metrics"]["global_steps"] == 4
+    assert m_off["training_metrics"]["actual_optimizer_updates"] == m_on["training_metrics"]["actual_optimizer_updates"] == 4
+    assert m_off["training_metrics"]["train_loss"] == pytest.approx(m_on["training_metrics"]["train_loss"], abs=1e-6)
+
+    mod_off = AutoModelForSeq2SeqLM.from_pretrained(m_off["checkpoint_dir"])
+    mod_on = AutoModelForSeq2SeqLM.from_pretrained(m_on["checkpoint_dir"])
+    for (n1, p1), (n2, p2) in zip(mod_off.named_parameters(), mod_on.named_parameters()):
+        assert n1 == n2
+        assert torch.allclose(p1, p2, atol=1e-6), f"Pilot callback perturbed weights on {n1}!"
+
+    b_phases = {r.phase for r in ledger_b.records}
+    assert "pilot" in b_phases and "pilot_decode" in b_phases
+
+    runner1 = HFModelRunner.from_pretrained(m_on["checkpoint_dir"], decoding=DecodingConfig(dtype="float32"), device="cpu")
+    runner2 = HFModelRunner.from_pretrained(m_on["checkpoint_dir"], decoding=DecodingConfig(dtype="float32"), device="cpu")
+    pb = PromptBuilder()
+    b_val = load_split_bundle(small_dataset_dir, "inner_val", allowed_splits=ALLOWED_SPLITS_BY_MODE["inner_val"])
+    tv0 = b_val.tasks_by_hash[b_val.samples_by_task["generate"][0]["task_hash"]]
+    p0 = pb.render_generate(tv0)
+    assert runner1.generate(p0, request_id="r1").raw_text == runner2.generate(p0, request_id="r2").raw_text
+
+
+def test_bart_repeated_actions_not_blocked_and_cpat_infeasible_runner(tmp_path: Path) -> None:
+    bart_dir = build_tiny_seq2seq_model_dir(tmp_path / "tiny_bart", arch="bart", seed=9)
+    runner = HFModelRunner.from_pretrained(bart_dir, decoding=DecodingConfig(dtype="float32"), device="cpu")
+    model = runner.models_by_task["generate"]
+    assert model.generation_config.no_repeat_ngram_size == 0
+
+    down_id = runner.tokenizer.encode("down", add_special_tokens=False)[0]
+    with torch.no_grad():
+        if hasattr(model, "final_logits_bias"):
+            model.final_logits_bias.zero_()
+            model.final_logits_bias[0, down_id] = 50.0
+    pb = PromptBuilder()
+    tv = make_task_view(obstacles=((5, 5),), start=(0, 0), goal=(4, 0))
+    res = runner.generate(pb.render_generate(tv), request_id="bart_rep")
+    assert res.status == "ok" and res.raw_text is not None
+    assert res.raw_text.split()[:4] == ["down", "down", "down", "down"]
+
+    all_4_bans = [TabuEdge(prefix=(), banned_action=a) for a in ("up", "down", "left", "right")]
+    call, telem = invoke_repair_with_cpat(
+        runner, prompt=pb.render_generate(tv), request_id="cpat_inf", hard_bans=all_4_bans
+    )
+    assert telem["cpat_infeasible"] is True
+    assert call.status == "error" and str(call.error_code).startswith("cpat_infeasible")
+
+
+def test_sealed_test_lock_fake_dense_overlap_shortfall_and_resume(small_dataset_dir: Path, tmp_path: Path) -> None:
+    """Rehearse Step 5 lock, overlap error, quota shortfall, and interrupted resume strictly on fake files."""
+    fake_dense_envs, fake_dense_tasks = make_synthetic_pool(80, seed=55555, tasks_per_env=8)
+    fake_dense_json = write_fake_ppnl_json(tmp_path / "fake_dense.json", fake_dense_envs, fake_dense_tasks)
+    missing_lock = tmp_path / "does_not_exist.lock"
+    with pytest.raises(ContractError):
+        build_sealed_dense_split(
+            dataset_dir=small_dataset_dir, dense_json_path=fake_dense_json, lock_path=missing_lock
+        )
+
+    cfg_data = {
+        "seed": 405106,
+        "dataset_dir": str(small_dataset_dir),
+        "runs_dir": str(tmp_path / "runs"),
+        "ledger_path": str(tmp_path / "runs" / "cost_ledger.jsonl"),
+        "ppnl_single_goal_dir": str(tmp_path),
+        "models": {"flan_t5_small": {"model_id": "mock/small", "default_lr": 1e-3}},
+        "experiments": {
+            "m0_mock": {
+                "model_key": "flan_t5_small",
+                "training_regime": "multitask",
+                "eval_arms_e": ["greedy"],
+                "eval_arms_s": ["s_greedy"],
+                "max_rounds": 1,
+            }
+        },
+    }
+    freeze_path = tmp_path / "freeze_manifest.json"
+    freeze_path.write_text(
+        json.dumps(
+            {
+                "seed": 405106,
+                "splits": ["test_id", "test_dense"],
+                "arms": [
+                    {"arm_id": "arm1", "exp_name": "m0_mock", "checkpoint_dir": "mock"},
+                    {"arm_id": "arm2", "exp_name": "m0_mock", "checkpoint_dir": "mock"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    ledger = CostLedger(tmp_path / "runs" / "cost_ledger.jsonl")
+
+    # Refuses without BOTH flags
+    with pytest.raises(ContractError):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
+            lock_path=tmp_path / "l0.lock", output_dir=tmp_path / "out0", ledger=ledger,
+            unlock_sealed_test=True, confirm_once=False, sealed_dense_file_override=fake_dense_json,
+        )
+
+    # Overlap rejection
+    std_train = load_split_bundle(small_dataset_dir, "train")
+    overlap_eh = next(iter(std_train.envs_by_hash.keys()))
+    overlap_envs = dict(fake_dense_envs)
+    overlap_envs[overlap_eh] = std_train.envs_by_hash[overlap_eh]
+    # Find one task belonging to overlap_eh from std_train
+    ov_tv = next(tv for th, tv in std_train.tasks_by_hash.items() if compute_env_hash(6, 6, tv.cells) == overlap_eh)
+    ov_sp = shortest_path(ov_tv)
+    assert ov_sp is not None
+    ov_tasks = dict(fake_dense_tasks)
+    ov_tasks[overlap_eh] = [
+        RawTaskRecord(
+            env_id="ov_env", env_hash=overlap_eh, task_id="ov_t1",
+            task_hash=compute_task_hash(overlap_eh, ov_tv.start, ov_tv.goal),
+            task=ov_tv, reference_actions=tuple(ov_sp), shortest_length=len(ov_sp),
+            obstacle_count=len(ov_tv.obstacles()), source_refs=(),
+        )
+    ]
+    overlap_json = write_fake_ppnl_json(tmp_path / "fake_dense_overlap.json", overlap_envs, ov_tasks)
+    out_ov = tmp_path / "out_overlap"
+    with pytest.raises(ContractError):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
+            lock_path=tmp_path / "l_ov.lock", output_dir=out_ov, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=overlap_json,
+        )
+    assert (out_ov / "sealed_test_failure.json").is_file()
+
+    # Shortfall rejection (only 3 envs < 60 G)
+    tiny_envs, tiny_tasks = make_synthetic_pool(3, seed=77777, tasks_per_env=4)
+    tiny_json = write_fake_ppnl_json(tmp_path / "fake_dense_tiny.json", tiny_envs, tiny_tasks)
+    out_sh = tmp_path / "out_shortfall"
+    with pytest.raises(DatasetError):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
+            lock_path=tmp_path / "l_sh.lock", output_dir=out_sh, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=tiny_json,
+        )
+    assert (out_sh / "sealed_test_failure.json").is_file()
+
+    # Valid disjoint fake dense file: simulate interruption after arm1, block double-open, then resume cleanly!
+    all_std_hashes = set()
+    for sp in ("train", "dev", "test_id", "test_ood"):
+        all_std_hashes.update(load_split_bundle(small_dataset_dir, sp).envs_by_hash.keys())
+    clean_dense_envs = {eh: v for eh, v in fake_dense_envs.items() if eh not in all_std_hashes}
+    clean_dense_tasks = {eh: fake_dense_tasks[eh] for eh in clean_dense_envs}
+    clean_dense_json = write_fake_ppnl_json(tmp_path / "fake_dense_clean.json", clean_dense_envs, clean_dense_tasks)
+
+    lk_good = tmp_path / "sealed_test_opened.lock"
+    out_good = tmp_path / "out_test_once"
+
+    def flaky_factory(arm: Any, spec: Any, dec: Any) -> ScriptedMockRunner:
+        if arm["arm_id"] == "arm2":
+            raise RuntimeError("Simulated mid-run crash before arm2")
+        return ScriptedMockRunner()
+
+    with pytest.raises(RuntimeError, match="Simulated mid-run crash"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
+            lock_path=lk_good, output_dir=out_good, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=clean_dense_json,
+            runner_factory=flaky_factory,
+        )
+    assert lk_good.is_file()
+
+    with pytest.raises(ContractError, match="Double-open"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
+            lock_path=lk_good, output_dir=out_good, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, resume_interrupted=False,
+            sealed_dense_file_override=clean_dense_json, runner_factory=lambda a, s, d: ScriptedMockRunner(),
+        )
+
+    calls_on_resume: List[str] = []
+
+    def resume_factory(arm: Any, spec: Any, dec: Any) -> ScriptedMockRunner:
+        calls_on_resume.append(arm["arm_id"])
+        return ScriptedMockRunner()
+
+    em = run_mod.run_sealed_test_once(
+        cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
+        lock_path=lk_good, output_dir=out_good, ledger=ledger,
+        unlock_sealed_test=True, confirm_once=True, resume_interrupted=True,
+        sealed_dense_file_override=clean_dense_json, runner_factory=resume_factory,
+    )
+    assert em["status"] == "completed"
+    assert calls_on_resume == ["arm2"]
+    assert set(em["completed"].keys()) == {"arm1:test_id", "arm1:test_dense", "arm2:test_id", "arm2:test_dense"}
+
+    bundle_rep = export_mod.build_summary_bundle(
+        run_dirs=[out_good / "arm1" / "test_id", out_good / "arm1" / "test_dense"],
+        ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
+    )
+    md = export_mod.render_markdown_tables(bundle_rep)
+    assert "Standalone Compute Ledger" in md
+    assert "RF_reorder" in md and "Coll Loc" in md
+    assert "Deterministic Repair Case Traces" in md

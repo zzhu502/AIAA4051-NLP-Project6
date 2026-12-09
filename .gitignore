@@ -24,10 +24,11 @@ htmlcov/
 venv/
 env/
 
-# Generated datasets, model weights, logs, and caches (rebuilt deterministically on target hosts)
+# Generated datasets, model weights, logs, scratch files, and caches (rebuilt deterministically on target hosts)
 artifacts/
 checkpoints/
 logs/
+scratch/
 .cache/
 wandb/
 .ipynb_checkpoints/

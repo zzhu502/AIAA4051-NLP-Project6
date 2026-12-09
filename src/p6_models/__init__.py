@@ -1,49 +1,85 @@
-"""Pure-CPU model interface, whitelist prompt builder, and G-V-R pipeline layer (v2.2).
+"""Model, prompt, constrained/CPAT decoding, training, and GVR pipeline layer."""
 
-GPU/Transformers runners (`hf_runner.py`, `constrained.py`, `trainer.py`) are added
-after merging into the WSL2 RTX 4060 Ti environment against real `transformers 5.x` APIs.
-"""
-
-from __future__ import annotations
-
+from .decoding import (
+    ActionSequenceLogitsProcessor,
+    CounterfactualTabuLogitsProcessor,
+    DirectVerdictLogitsProcessor,
+    EOS_ACTION,
+    StCotVerdictLogitsProcessor,
+    TabuEdge,
+    build_logits_processors,
+    enumerate_legal_verdicts,
+    extract_cpat_tabu_edge,
+    extract_whole_path_ban_edge,
+    invoke_repair_with_cpat,
+    route_violates_hard_bans,
+)
 from .pipeline import (
     CachedInitialGen,
+    DecodingConfig,
+    HFModelRunner,
     InitialGenCache,
     ModelRunner,
-    PipelineConfig,
+    compute_checkpoint_hash,
+    get_cuda_vram_mb,
+    rank_candidate_pool,
+    reset_cuda_vram_peaks,
     run_controlled_repair_panel,
     run_end_to_end_panel,
+    run_generate_panel,
     run_verify_panel,
 )
-from .prompt_builder import (
-    DEFAULT_PROMPTS_DIR,
+from .prompts import (
     FORBIDDEN_MODEL_INPUT_KEYS,
-    GRID_ONLY_SPEC_VERSION,
     PromptBuilder,
     RenderedPrompt,
-    VALID_GRID_REPRESENTATIONS,
     assert_public_input_only,
-    parse_grid_only_text,
     precheck_token_length,
-    render_grid_only_lines,
+)
+from .trainer import (
+    ContinuousPilotCallback,
+    TrainConfig,
+    collect_hardware_profile,
+    export_split_examples,
+    select_stratified_pilot_probes,
+    train_one,
 )
 
 __all__ = [
+    "ActionSequenceLogitsProcessor",
     "CachedInitialGen",
-    "DEFAULT_PROMPTS_DIR",
+    "ContinuousPilotCallback",
+    "CounterfactualTabuLogitsProcessor",
+    "DecodingConfig",
+    "DirectVerdictLogitsProcessor",
+    "EOS_ACTION",
     "FORBIDDEN_MODEL_INPUT_KEYS",
-    "GRID_ONLY_SPEC_VERSION",
+    "HFModelRunner",
     "InitialGenCache",
     "ModelRunner",
-    "PipelineConfig",
     "PromptBuilder",
     "RenderedPrompt",
-    "VALID_GRID_REPRESENTATIONS",
+    "StCotVerdictLogitsProcessor",
+    "TabuEdge",
+    "TrainConfig",
     "assert_public_input_only",
-    "parse_grid_only_text",
+    "build_logits_processors",
+    "collect_hardware_profile",
+    "compute_checkpoint_hash",
+    "enumerate_legal_verdicts",
+    "export_split_examples",
+    "extract_cpat_tabu_edge",
+    "extract_whole_path_ban_edge",
+    "get_cuda_vram_mb",
+    "invoke_repair_with_cpat",
     "precheck_token_length",
-    "render_grid_only_lines",
+    "rank_candidate_pool",
+    "reset_cuda_vram_peaks",
+    "route_violates_hard_bans",
     "run_controlled_repair_panel",
     "run_end_to_end_panel",
+    "run_generate_panel",
     "run_verify_panel",
+    "select_stratified_pilot_probes",
+    "train_one",
 ]

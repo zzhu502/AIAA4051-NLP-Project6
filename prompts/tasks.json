@@ -1,0 +1,10 @@
+{
+  "template_version": "p6_tasks_v3",
+  "generate": "[GEN]\n{grid_text}Task: Generate a valid shortest action sequence from Start to Goal using only space-separated tokens from [up, down, left, right].\nAnswer:",
+  "generate_interleaved": "[GEN-COT]\n{grid_text}Task: Simulate step-by-step coordinates and actions from Start to Goal, then output '||' followed by the space-separated action sequence from [up, down, left, right].\nAnswer:",
+  "verify": "[VER]\n{grid_text}Candidate plan: {candidate_text}\nTask: Verify the candidate plan. Output exactly 'valid' or 'invalid | step=STEP | reason=REASON' where REASON is one of (collision|out_of_bounds|illegal_action|goal_not_reached). Use step=L+1 for goal_not_reached.\nAnswer:",
+  "verify_indexed": "[VER-COT]\n{grid_text}Candidate plan: {candidate_text}\nTask: Simulate step-by-step coordinates from Start, then output '||' followed by 'valid' or 'invalid | step=STEP | reason=REASON' where REASON is one of (collision|out_of_bounds|illegal_action|goal_not_reached). Format: 0:r,c 1:r,c ... (=G / ! / ? / END!) || VERDICT.\nAnswer:",
+  "repair": "[REP]\n{grid_text}Candidate plan: {candidate_text}\nFeedback: {feedback_text}\nTask: Repair the candidate plan and output a complete valid action sequence from Start to Goal using only [up, down, left, right].\nAnswer:",
+  "repair_state": "[REP-STATE]\n{grid_text}Candidate plan: {candidate_text}\nFeedback: {feedback_text}\nTask: Use the failure diagnosis and state coordinates to output a complete valid action sequence from Start to Goal using only [up, down, left, right].\nAnswer:",
+  "repair_state_interleaved": "[REP-COT]\n{grid_text}Candidate plan: {candidate_text}\nFeedback: {feedback_text}\nTask: Use the failure diagnosis and state coordinates to simulate step-by-step coordinates and actions from Start to Goal, then output '||' followed by the complete valid action sequence from [up, down, left, right].\nAnswer:"
+}
