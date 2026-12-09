@@ -9,6 +9,7 @@ from .data import (
     SEALED_DENSE_FILENAME,
     SplitBundle,
     SplitQuota,
+    assert_sealed_test_lock_valid,
     assign_standard_splits,
     audit_dataset,
     build_round_trip,
@@ -33,6 +34,7 @@ from .data import (
     sample_generate_tasks,
     validate_double_edit_anchors,
     verify_perturbation_replay,
+    verify_split_integrity_and_quotas,
     write_jsonl,
 )
 from .executor import (
@@ -172,6 +174,7 @@ __all__ = [
     "VALID_TASKS",
     "assert_feedback_whitelist",
     "assert_safe_output_path",
+    "assert_sealed_test_lock_valid",
     "assign_standard_splits",
     "audit_dataset",
     "build_executor_feedback",
@@ -245,5 +248,6 @@ __all__ = [
     "validate_double_edit_anchors",
     "validate_task",
     "verify_perturbation_replay",
+    "verify_split_integrity_and_quotas",
     "write_jsonl",
 ]

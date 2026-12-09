@@ -511,6 +511,7 @@ def test_sealed_test_lock_fake_dense_overlap_shortfall_and_resume(small_dataset_
             cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
             lock_path=tmp_path / "l_ov.lock", output_dir=out_ov, ledger=ledger,
             unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=overlap_json,
+            runner_factory=lambda a, s, d: ScriptedMockRunner(),
         )
     assert (out_ov / "sealed_test_failure.json").is_file()
 
@@ -523,6 +524,7 @@ def test_sealed_test_lock_fake_dense_overlap_shortfall_and_resume(small_dataset_
             cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_path,
             lock_path=tmp_path / "l_sh.lock", output_dir=out_sh, ledger=ledger,
             unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=tiny_json,
+            runner_factory=lambda a, s, d: ScriptedMockRunner(),
         )
     assert (out_sh / "sealed_test_failure.json").is_file()
 
@@ -780,5 +782,227 @@ def test_verify_task_weight_propagation_and_ga_equivalence(tmp_path: Path) -> No
     assert cfg_real["experiments"]["m3_std_sm_vw2"]["loss_mode"] == "sample_mean"
     with pytest.raises(ContractError, match="verify_task_weight"):
         TrainConfig(model_id=str(model_dir), training_regime="multitask", task_subset="all", verify_task_weight=0.0)
+
+
+def test_step4_step5_p1_p2_freeze_lock_and_export_guards(small_dataset_dir: Path, tmp_path: Path) -> None:
+    """Comprehensive regression suite covering all 8 [P1] and 1 [P2] Step 4/5 audit fixes."""
+    import fcntl
+    import diagnose as diag_mod
+    from tests.conftest import make_synthetic_pool, write_fake_ppnl_json
+
+    ledger = CostLedger(tmp_path / "runs" / "cost_ledger.jsonl")
+    cfg_data = {
+        "seed": 405106,
+        "dataset_dir": str(small_dataset_dir),
+        "runs_dir": str(tmp_path / "runs"),
+        "ledger_path": str(tmp_path / "runs" / "cost_ledger.jsonl"),
+        "ppnl_single_goal_dir": str(tmp_path),
+        "models": {"flan_t5_small": {"model_id": "mock/small", "default_lr": 1e-3}},
+        "experiments": {
+            "m3_mock": {
+                "model_key": "flan_t5_small",
+                "training_regime": "multitask",
+                "eval_arms_e": ["greedy", "cpat"],
+                "eval_arms_s": ["s_greedy", "s_soft_tabu"],
+                "max_rounds": 1,
+            }
+        },
+    }
+
+    # [P1 #2] Pre-lock validation MUST fail BEFORE creating sealed_test_opened.lock (empty arms or missing ckpt)
+    bad_freeze = tmp_path / "bad_freeze.json"
+    bad_freeze.write_text(json.dumps({"splits": ["test_id"], "arms": []}), encoding="utf-8")
+    uncreated_lock = tmp_path / "must_not_exist.lock"
+    with pytest.raises(ContractError, match="non-empty 'arms'"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=bad_freeze,
+            lock_path=uncreated_lock, output_dir=tmp_path / "out_bad", ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True,
+        )
+    assert not uncreated_lock.exists(), "Pre-lock validation failure must NOT consume the one-shot lock!"
+
+    # [P1 #5] Standalone diagnose.py MUST refuse test_once / test_id without a valid sealed lock!
+    with pytest.raises(ContractError, match="Sealed test access denied"):
+        diag_mod.diagnose_run_dir(
+            dataset_dir=small_dataset_dir, run_dir=tmp_path / "out_bad",
+            split="test_id", mode="test_once", lock_path=uncreated_lock,
+        )
+
+    # [P1 #6] run_primary_selection_from_dirs MUST refuse after sealed_test_opened.lock exists!
+    existing_lock = tmp_path / "already_opened.lock"
+    existing_lock.write_text(json.dumps({"freeze_manifest_sha256": "abc", "opened_at_utc": "now"}), encoding="utf-8")
+    with pytest.raises(ContractError, match="immutable after sealed test lock"):
+        run_mod.run_primary_selection_from_dirs(
+            dataset_dir=small_dataset_dir, dev_run_dirs=[], output_path=tmp_path / "ps.json",
+            lock_path=existing_lock,
+        )
+
+    # [P1 #7] Independent denominator check MUST reject mismatch vs frozen expected_quotas!
+    with pytest.raises(ContractError, match="Independent quota mismatch"):
+        run_mod.evaluate_runner_on_split(
+            dataset_dir=small_dataset_dir, split="inner_val", mode="inner_val",
+            runner=ScriptedMockRunner(),
+            spec=run_mod.resolve_experiment_spec(cfg_data, "m3_mock"),
+            output_dir=tmp_path / "bad_quota_eval",
+            expected_quotas={"generate": 999, "verify": 70, "repair": 70},
+        )
+
+    # [P1 #2 + #4] Optional dense failure + continue_mandatory_on_dense_failure=True completes mandatory test_id,
+    # concurrent OS flock blocks parallel process, and tampered completed summary blocks resume!
+    tiny_envs, tiny_tasks = make_synthetic_pool(3, seed=91919, tasks_per_env=4)
+    tiny_json = write_fake_ppnl_json(tmp_path / "tiny_dense.json", tiny_envs, tiny_tasks)
+    freeze_cont = tmp_path / "freeze_cont.json"
+    freeze_cont.write_text(
+        json.dumps({
+            "seed": 405106,
+            "splits": ["test_id", "test_dense"],
+            "continue_mandatory_on_dense_failure": True,
+            "arms": [{"arm_id": "arm_a", "exp_name": "m3_mock", "checkpoint_dir": "mock"}],
+        }),
+        encoding="utf-8",
+    )
+    lk_cont = tmp_path / "cont.lock"
+    out_cont = tmp_path / "out_cont"
+    out_cont.mkdir(parents=True, exist_ok=True)
+
+    # Concurrent OS flock check
+    run_lk_fh = (out_cont / ".test_once.run.lock").open("a+", encoding="utf-8")
+    fcntl.flock(run_lk_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        with pytest.raises(ContractError, match="concurrent execution forbidden"):
+            run_mod.run_sealed_test_once(
+                cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_cont,
+                lock_path=lk_cont, output_dir=out_cont, ledger=ledger,
+                unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=tiny_json,
+                runner_factory=lambda a, s, d: ScriptedMockRunner(),
+            )
+    finally:
+        fcntl.flock(run_lk_fh.fileno(), fcntl.LOCK_UN)
+        run_lk_fh.close()
+    assert not lk_cont.exists()
+
+    # Run with graceful mandatory completion on dense shortfall
+    em = run_mod.run_sealed_test_once(
+        cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_cont,
+        lock_path=lk_cont, output_dir=out_cont, ledger=ledger,
+        unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=tiny_json,
+        runner_factory=lambda a, s, d: ScriptedMockRunner(),
+    )
+    assert em["status"] == "completed_without_dense"
+    assert "test_dense" in em["skipped_splits"]
+    assert "arm_a:test_id" in em["completed"]
+
+    # [P1 #8 & P2 #9] Export tables strict eval_manifest audit + NO max() post-hoc arm picking + exp_id keys
+    em_path = out_cont / "eval_manifest.json"
+    bundle_rep = export_mod.build_summary_bundle(
+        ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
+        eval_manifest_path=em_path,
+    )
+    assert bundle_rep["eval_manifest_audit"]["n_verified_cells"] == 1
+    assert "test_dense" in bundle_rep["eval_manifest_audit"]["skipped_splits"]
+    md = export_mod.render_markdown_tables(bundle_rep)
+    assert "Pre-Registered Primary Arms Only" in md
+    assert "Full Decoding-Arm Ablation" in md
+    assert "Offline 1-Step Goal-Completion Counterfactual Bound" in md
+    assert "Best E Ctrl" not in md
+
+    # Tampering a completed summary MUST fail BOTH resume AND strict export!
+    s_file = Path(em["completed"]["arm_a:test_id"]["summary_path"])
+    s_file.write_text(s_file.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    with pytest.raises(ContractError, match="summary_sha256 mismatch"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_cont,
+            lock_path=lk_cont, output_dir=out_cont, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, resume_interrupted=True,
+            sealed_dense_file_override=tiny_json, runner_factory=lambda a, s, d: ScriptedMockRunner(),
+        )
+    with pytest.raises(ContractError, match="summary_sha256 mismatch"):
+        export_mod.build_summary_bundle(
+            ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
+            eval_manifest_path=em_path,
+        )
+
+    # [P1 #1 & #3] Train-only produces train_only_summary.json with ZERO dev reads, and build_freeze_manifest
+    # cryptographically binds checkpoint_file_sha256 so tampering fails BEFORE creating sealed lock!
+    import subprocess
+    import sys
+
+    tiny_t5 = build_tiny_seq2seq_model_dir(tmp_path / "tiny_trainonly", arch="t5", seed=23)
+    to_cfg = {
+        "seed": 405106,
+        "dataset_dir": str(small_dataset_dir),
+        "data_profiles": {"standard": str(small_dataset_dir)},
+        "runs_dir": str(tmp_path / "to_runs"),
+        "ledger_path": str(tmp_path / "to_runs" / "cost_ledger.jsonl"),
+        "ppnl_single_goal_dir": str(tmp_path),
+        "models": {"tiny_t5": {"model_id": str(tiny_t5), "default_lr": 1e-3}},
+        "experiments": {
+            "m3_tiny": {
+                "data_profile": "standard",
+                "model_key": "tiny_t5",
+                "training_regime": "multitask",
+                "verify_cot_style": None,
+                "repair_use_state": False,
+                "numbered_actions": False,
+                "learning_rate": 5e-4,
+                "num_train_epochs": 1.0,
+                "per_device_train_batch_size": 4,
+                "loss_mode": "sample_mean",
+                "eval_arms_e": ["greedy", "cpat"],
+                "eval_arms_s": ["s_greedy", "s_soft_tabu"],
+            }
+        },
+    }
+    to_cfg_path = tmp_path / "to_cfg.json"
+    to_cfg_path.write_text(json.dumps(to_cfg), encoding="utf-8")
+    to_out = tmp_path / "to_runs" / "dev" / "m3_tiny"
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).resolve().parent.parent / "scripts" / "run.py"),
+            "--config", str(to_cfg_path),
+            "--exp", "m3_tiny",
+            "--mode", "dev",
+            "--train-only",
+            "--max-steps", "2",
+            "--no-bf16",
+            "--output-dir", str(to_out),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "[train_only]" in res.stdout
+    assert (to_out / "train_only_summary.json").is_file()
+    assert not (to_out / "eval_summary.json").is_file(), "--train-only must NOT run formal dev evaluation!"
+    assert not (to_out / "pred_G.jsonl").is_file()
+
+    # Build freeze_manifest binding this real checkpoint, then tamper config.json -> must fail PRE-LOCK!
+    ps_fake = tmp_path / "ps_fake.json"
+    ps_fake.write_text(json.dumps({"primary_model_key": "tiny_t5"}), encoding="utf-8")
+    fm_real_p = tmp_path / "fm_real.json"
+    fm_real = run_mod.build_freeze_manifest(
+        cfg_data=to_cfg,
+        dataset_dir=small_dataset_dir,
+        arm_run_dirs=[("m3_tiny", to_out)],
+        output_path=fm_real_p,
+        primary_selection_path=ps_fake,
+        lock_path=tmp_path / "never_locked.lock",
+        splits=("test_id",),
+        expected_split_quotas={"generate": 6, "verify": 6, "repair": 6},
+    )
+    assert fm_real["arms"][0]["checkpoint_file_sha256"]["config.json"]
+    cfg_ckpt_file = Path(fm_real["arms"][0]["checkpoint_dir"]) / "config.json"
+    cfg_ckpt_file.write_text(cfg_ckpt_file.read_text(encoding="utf-8") + " ", encoding="utf-8")
+    lk_tamper = tmp_path / "tamper.lock"
+    with pytest.raises(ContractError, match="checkpoint file hash mismatch"):
+        run_mod.run_sealed_test_once(
+            cfg_data=to_cfg, dataset_dir=small_dataset_dir, freeze_manifest_path=fm_real_p,
+            lock_path=lk_tamper, output_dir=tmp_path / "out_tamper", ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True,
+        )
+    assert not lk_tamper.exists(), "Tampered checkpoint must fail BEFORE creating lock!"
+
+
 
 

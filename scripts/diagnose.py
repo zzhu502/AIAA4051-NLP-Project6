@@ -21,6 +21,7 @@ from p6_core import (
     ALLOWED_SPLITS_BY_MODE,
     SplitBundle,
     VALID_REASONS,
+    assert_sealed_test_lock_valid,
     classify_rf_stratum,
     execute,
     load_split_bundle,
@@ -33,6 +34,8 @@ from p6_core import (
     score_verification,
 )
 
+SEALED_TEST_SPLITS = frozenset({"test_id", "test_ood", "test_dense"})
+
 
 def diagnose_run_dir(
     *,
@@ -41,7 +44,11 @@ def diagnose_run_dir(
     split: str,
     mode: str = "inner_val",
     cot_style: Optional[str] = None,
+    lock_path: Path | str = "artifacts/runs/sealed_test_opened.lock",
+    eval_manifest_path: Optional[Path | str] = None,
 ) -> Dict[str, Any]:
+    if mode == "test_once" or split in SEALED_TEST_SPLITS:
+        assert_sealed_test_lock_valid(lock_path, eval_manifest_path=eval_manifest_path)
     allowed = ALLOWED_SPLITS_BY_MODE[mode]
     bundle: SplitBundle = load_split_bundle(
         dataset_dir, split, allowed_splits=allowed, include_private_targets=True
@@ -219,6 +226,8 @@ def main() -> None:
     parser.add_argument("--split", required=True)
     parser.add_argument("--mode", choices=("inner_val", "dev", "test_once"), default="inner_val")
     parser.add_argument("--cot-style", default=None)
+    parser.add_argument("--lock-path", default="artifacts/runs/sealed_test_opened.lock")
+    parser.add_argument("--eval-manifest", default=None)
     parser.add_argument("--json-out", default=None)
     args = parser.parse_args()
 
@@ -228,6 +237,8 @@ def main() -> None:
         split=args.split,
         mode=args.mode,
         cot_style=args.cot_style,
+        lock_path=args.lock_path,
+        eval_manifest_path=args.eval_manifest,
     )
     print(json.dumps(rep, indent=2, ensure_ascii=False))
     if args.json_out:

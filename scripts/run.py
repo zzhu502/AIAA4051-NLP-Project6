@@ -15,6 +15,7 @@ Modes:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import gc
 import json
 import os
@@ -34,7 +35,9 @@ from p6_core import (
     SEALED_DENSE_FILENAME,
     VALID_TASKS,
     assert_safe_output_path,
+    assert_sealed_test_lock_valid,
     build_sealed_dense_split,
+    check_parity_batch,
     compute_k1_to_k2_transitions,
     execute,
     file_sha256,
@@ -45,6 +48,8 @@ from p6_core import (
     score_routes,
     score_verification,
     select_primary_model,
+    sha256_canon,
+    verify_split_integrity_and_quotas,
 )
 from p6_models import (
     DecodingConfig,
@@ -82,7 +87,70 @@ def _load_json(path: Path | str) -> Dict[str, Any]:
 def _write_json(path: Path | str, payload: Mapping[str, Any]) -> None:
     p = assert_safe_output_path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    tmp = p.with_suffix(p.suffix + f".tmp.{os.getpid()}")
+    data = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    with tmp.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, p)
+
+
+_CKPT_HASH_FILES = (
+    "config.json",
+    "generation_config.json",
+    "model.safetensors",
+    "model.safetensors.index.json",
+    "pytorch_model.bin",
+    "tokenizer_config.json",
+    "tokenizer.json",
+    "spiece.model",
+    "vocab.json",
+    "merges.txt",
+)
+
+
+def _compute_dir_file_hashes(ckpt_dir: Path | str) -> Dict[str, str]:
+    p = Path(ckpt_dir)
+    if not p.is_dir():
+        raise ContractError(f"Checkpoint directory does not exist: {p}")
+    hashes: Dict[str, str] = {}
+    for fname in _CKPT_HASH_FILES:
+        fp = p / fname
+        if fp.is_file():
+            hashes[fname] = file_sha256(fp)
+    if not hashes:
+        raise ContractError(f"Checkpoint directory {p} contains no recognized model/tokenizer files.")
+    return hashes
+
+
+def _is_dense_build_complete(ds_root: Path) -> Tuple[bool, Optional[Dict[str, Any]]]:
+    dm_path = ds_root / "test_dense_manifest.json"
+    if not dm_path.is_file():
+        return False, None
+    try:
+        dm = _load_json(dm_path)
+    except Exception:
+        return False, None
+    fhashes = dm.get("file_sha256")
+    if not isinstance(fhashes, dict) or not fhashes:
+        return False, None
+    required = (
+        "environments/test_dense.jsonl",
+        "tasks/test_dense.jsonl",
+        "samples/generate_test_dense.jsonl",
+        "samples/verify_test_dense.jsonl",
+        "samples/repair_test_dense.jsonl",
+        "private/targets/test_dense.jsonl",
+        "perturbations/test_dense.jsonl",
+    )
+    for rel in required:
+        if rel not in fhashes:
+            return False, None
+        fp = ds_root / rel
+        if not fp.is_file() or file_sha256(fp) != fhashes[rel]:
+            return False, None
+    return True, dm
 
 
 def resolve_experiment_spec(
@@ -139,6 +207,8 @@ def _extract_ctrl_k1_sr(
     preds: Sequence[Mapping[str, Any]],
     targets_by_id: Mapping[str, Mapping[str, Any]],
     task_lookup: Mapping[str, Any],
+    *,
+    expected_denominator: Optional[int] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, bool], Dict[str, bool]]:
     """Derive exact K=1 controlled repair score from Round 1 of a K<=2 prediction log (0 extra model calls).
 
@@ -191,7 +261,7 @@ def _extract_ctrl_k1_sr(
         k1_preds,
         targets_by_id,
         task_lookup=task_lookup,
-        expected_denominator=len(rep_samples),
+        expected_denominator=len(rep_samples) if expected_denominator is None else int(expected_denominator),
     )
     return k1_score, r1_valid, r2_valid
 
@@ -248,11 +318,24 @@ def evaluate_runner_on_split(
     ledger: Optional[CostLedger] = None,
     n_params: Optional[int] = None,
     train_manifests: Optional[Mapping[str, Any]] = None,
+    expected_quotas: Optional[Mapping[str, int]] = None,
+    expected_file_sha256: Optional[Mapping[str, str]] = None,
+    lock_path: Path | str = "artifacts/runs/sealed_test_opened.lock",
+    eval_manifest_path: Optional[Path | str] = None,
 ) -> Dict[str, Any]:
     """Run all configured G, Verify, Controlled Repair (E/S), and E2E (E/S) panels on one split."""
+    if mode == "test_once" or split in ("test_id", "test_ood", "test_dense"):
+        assert_sealed_test_lock_valid(lock_path, eval_manifest_path=eval_manifest_path)
     allowed = ALLOWED_SPLITS_BY_MODE[mode]
     bundle = load_split_bundle(dataset_dir, split, allowed_splits=allowed, include_private_targets=True)
     assert bundle.targets_by_id is not None
+    quotas = verify_split_integrity_and_quotas(
+        dataset_dir,
+        split,
+        bundle,
+        expected_quotas=expected_quotas,
+        expected_file_sha256=expected_file_sha256,
+    )
 
     out_dir = assert_safe_output_path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -293,7 +376,7 @@ def evaluate_runner_on_split(
         bundle.targets_by_id,
         task_lookup=bundle.tasks_by_hash,
         panel_name="G",
-        expected_denominator=len(bundle.samples_by_task["generate"]),
+        expected_denominator=quotas["generate"],
     )
     g_init_execs = {p["sample_id"]: p.get("final_execution") for p in g_preds}
 
@@ -314,7 +397,7 @@ def evaluate_runner_on_split(
         bundle.targets_by_id,
         cot_style=cot_style,
         task_lookup=bundle.tasks_by_hash,
-        expected_denominator=len(bundle.samples_by_task["verify"]),
+        expected_denominator=quotas["verify"],
     )
 
     # 3. Controlled Repair & E2E across E arms and S arms
@@ -348,10 +431,14 @@ def evaluate_runner_on_split(
             c_preds,
             bundle.targets_by_id,
             task_lookup=bundle.tasks_by_hash,
-            expected_denominator=len(bundle.samples_by_task["repair"]),
+            expected_denominator=quotas["repair"],
         )
         k1_sc, r1_map, r2_map = _extract_ctrl_k1_sr(
-            bundle.samples_by_task["repair"], c_preds, bundle.targets_by_id, bundle.tasks_by_hash
+            bundle.samples_by_task["repair"],
+            c_preds,
+            bundle.targets_by_id,
+            bundle.tasks_by_hash,
+            expected_denominator=quotas["repair"],
         )
         ctrl_k1_scores[c_name] = {
             "n_total": k1_sc["n_total"],
@@ -388,7 +475,7 @@ def evaluate_runner_on_split(
             bundle.targets_by_id,
             initial_executions_by_id=g_init_execs,
             task_lookup=bundle.tasks_by_hash,
-            expected_denominator=len(bundle.samples_by_task["generate"]),
+            expected_denominator=quotas["generate"],
         )
 
     for arm in arms_s:
@@ -417,10 +504,14 @@ def evaluate_runner_on_split(
             c_preds,
             bundle.targets_by_id,
             task_lookup=bundle.tasks_by_hash,
-            expected_denominator=len(bundle.samples_by_task["repair"]),
+            expected_denominator=quotas["repair"],
         )
         k1_sc, r1_map, r2_map = _extract_ctrl_k1_sr(
-            bundle.samples_by_task["repair"], c_preds, bundle.targets_by_id, bundle.tasks_by_hash
+            bundle.samples_by_task["repair"],
+            c_preds,
+            bundle.targets_by_id,
+            bundle.tasks_by_hash,
+            expected_denominator=quotas["repair"],
         )
         ctrl_k1_scores[c_name] = {
             "n_total": k1_sc["n_total"],
@@ -458,7 +549,7 @@ def evaluate_runner_on_split(
             bundle.targets_by_id,
             initial_executions_by_id=g_init_execs,
             task_lookup=bundle.tasks_by_hash,
-            expected_denominator=len(bundle.samples_by_task["generate"]),
+            expected_denominator=quotas["generate"],
         )
 
     # Compute primary-selection summary scalar (unrounded)
@@ -521,6 +612,8 @@ def evaluate_runner_on_split(
         split=split,
         mode=mode,
         cot_style=cot_style,
+        lock_path=lock_path,
+        eval_manifest_path=eval_manifest_path,
     )
     _write_json(out_dir / "diagnostics.json", diag)
     return summary
@@ -647,6 +740,10 @@ def run_primary_selection_from_dirs(
     lock_path: Path | str = "artifacts/runs/sealed_test_opened.lock",
 ) -> Dict[str, Any]:
     """Select exactly one primary model from frozen formal `dev` evaluation summaries (unrounded)."""
+    if Path(lock_path).exists():
+        raise ContractError(
+            f"Primary selection is immutable after sealed test lock exists at {lock_path}."
+        )
     ds_manifest_path = Path(dataset_dir) / "data_manifest.json"
     ds_manifest = _load_json(ds_manifest_path)
     ds_sha = file_sha256(ds_manifest_path)
@@ -685,6 +782,320 @@ def run_primary_selection_from_dirs(
     return result
 
 
+def _validate_freeze_manifest_pre_lock(
+    *,
+    freeze: Mapping[str, Any],
+    cfg_data: Mapping[str, Any],
+    ds_root: Path,
+    pb: PromptBuilder,
+    runner_factory: Optional[Any] = None,
+) -> Tuple[List[str], List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Validate EVERY non-sealed artifact in `freeze_manifest.json` STRICTLY BEFORE creating the lock."""
+    valid_test_splits = ("test_id", "test_ood", "test_dense")
+    splits = list(freeze.get("splits", ["test_id", "test_ood", "test_dense"]))
+    if not splits:
+        raise ContractError("freeze_manifest.json must specify a non-empty 'splits' list.")
+    if len(splits) != len(set(splits)):
+        raise ContractError(f"Duplicate splits in freeze_manifest.json: {splits}")
+    bad_splits = [sp for sp in splits if sp not in valid_test_splits]
+    if bad_splits:
+        raise ContractError(f"Invalid splits in freeze_manifest.json: {bad_splits}")
+
+    arms = list(freeze.get("arms", []))
+    if not arms:
+        raise ContractError("freeze_manifest.json must specify a non-empty 'arms' list.")
+    seen_ids: set[str] = set()
+    for arm in arms:
+        aid = str(arm.get("arm_id") or "").strip()
+        if not aid:
+            raise ContractError("Every arm in freeze_manifest.json must define a non-empty 'arm_id'.")
+        if aid in seen_ids:
+            raise ContractError(f"Duplicate arm_id in freeze_manifest.json: {aid!r}")
+        seen_ids.add(aid)
+
+    # Global hash bindings (when pinned)
+    if freeze.get("primary_selection_sha256"):
+        ps_path = Path(freeze.get("primary_selection_path", "artifacts/runs/primary_selection.json"))
+        if not ps_path.is_file():
+            raise ContractError(f"Missing primary_selection.json at {ps_path}")
+        actual_ps = file_sha256(ps_path)
+        if actual_ps != freeze["primary_selection_sha256"]:
+            raise ContractError(
+                f"primary_selection_sha256 mismatch: {actual_ps} != {freeze['primary_selection_sha256']}"
+            )
+    if freeze.get("standard_data_manifest_sha256"):
+        dm_path = ds_root / "data_manifest.json"
+        if not dm_path.is_file():
+            raise ContractError(f"Missing standard data_manifest.json at {dm_path}")
+        actual_dm = file_sha256(dm_path)
+        if actual_dm != freeze["standard_data_manifest_sha256"]:
+            raise ContractError(
+                f"standard_data_manifest_sha256 mismatch: {actual_dm} != {freeze['standard_data_manifest_sha256']}"
+            )
+    if freeze.get("template_bundle_hash"):
+        if pb.template_bundle_hash != freeze["template_bundle_hash"]:
+            raise ContractError(
+                f"template_bundle_hash mismatch: {pb.template_bundle_hash} != {freeze['template_bundle_hash']}"
+            )
+
+    # Pre-lock hash check for non-dense test split files (hashes only; ZERO sample parsing!)
+    non_dense_hashes = freeze.get("non_dense_split_file_sha256") or {}
+    for sp, fmap in non_dense_hashes.items():
+        if sp == "test_dense":
+            raise ContractError("freeze_manifest.json must NEVER pre-hash sealed test_dense before lock.")
+        for rel, expected_sha in fmap.items():
+            fp = ds_root / rel
+            if not fp.is_file():
+                raise ContractError(f"Missing non-dense split file {fp}")
+            actual = file_sha256(fp)
+            if actual != expected_sha:
+                raise ContractError(f"Non-dense split file SHA-256 mismatch for {rel}: {actual} != {expected_sha}")
+
+    # Validate & expand every arm
+    resolved_specs: Dict[str, Dict[str, Any]] = {}
+    for arm in arms:
+        aid = str(arm["arm_id"])
+        if arm.get("frozen_spec"):
+            spec = dict(arm["frozen_spec"])
+        else:
+            spec = resolve_experiment_spec(
+                cfg_data,
+                arm["exp_name"],
+                primary_selection_path=freeze.get("primary_selection_path", "artifacts/runs/primary_selection.json"),
+                overrides=arm.get("overrides"),
+                run_name=aid,
+            )
+        resolved_specs[aid] = spec
+
+        dec = DecodingConfig(**arm.get("decoding", {}))
+        if arm.get("config_hash") and dec.config_hash() != arm["config_hash"]:
+            raise ContractError(
+                f"Arm {aid!r} decoding config_hash mismatch: {dec.config_hash()} != {arm['config_hash']}"
+            )
+
+        if runner_factory is None:
+            regime = str(spec["training_regime"])
+            if regime == "per_task":
+                ckpts = arm.get("checkpoints_by_task") or {}
+                for t in VALID_TASKS:
+                    if t not in ckpts or not Path(ckpts[t]).is_dir():
+                        raise ContractError(f"Arm {aid!r} missing per_task checkpoint dir for {t!r}: {ckpts.get(t)}")
+                    pinned_files = (arm.get("checkpoint_file_sha256") or {}).get(t)
+                    if pinned_files:
+                        actual_files = _compute_dir_file_hashes(ckpts[t])
+                        if actual_files != pinned_files:
+                            raise ContractError(f"Arm {aid!r} checkpoint file hash mismatch on task {t!r}.")
+            else:
+                cdir = arm.get("checkpoint_dir")
+                if not cdir or not Path(cdir).is_dir():
+                    raise ContractError(f"Arm {aid!r} missing checkpoint_dir: {cdir!r}")
+                pinned_files = arm.get("checkpoint_file_sha256")
+                if pinned_files:
+                    actual_files = _compute_dir_file_hashes(cdir)
+                    if actual_files != pinned_files:
+                        raise ContractError(f"Arm {aid!r} checkpoint file hash mismatch on {cdir!r}.")
+
+            # Verify training manifest provenance (full `train`, `eval_split is None`, exact SHA-256)
+            tm_paths = arm.get("train_manifest_paths") or {}
+            tm_shas = arm.get("train_manifest_sha256") or {}
+            for k, p_str in tm_paths.items():
+                tp = Path(p_str)
+                if not tp.is_file():
+                    raise ContractError(f"Arm {aid!r} missing train_manifest ({k}) at {tp}")
+                if k in tm_shas:
+                    actual_sha = file_sha256(tp)
+                    if actual_sha != tm_shas[k]:
+                        raise ContractError(f"Arm {aid!r} train_manifest_sha256 mismatch ({k}): {actual_sha} != {tm_shas[k]}")
+                tm_obj = _load_json(tp)
+                tcfg = tm_obj.get("config") or {}
+                if tcfg.get("train_split") != "train":
+                    raise ContractError(
+                        f"Arm {aid!r} ({k}) was NOT trained on full 'train' split: got {tcfg.get('train_split')!r}"
+                    )
+                if tcfg.get("eval_split") is not None:
+                    raise ContractError(
+                        f"Arm {aid!r} ({k}) has non-None eval_split={tcfg.get('eval_split')!r}; full-train models must use eval_split=None."
+                    )
+                if arm.get("expected_train_data_manifest_sha256"):
+                    if tm_obj.get("data_manifest_sha256") != arm["expected_train_data_manifest_sha256"]:
+                        raise ContractError(
+                            f"Arm {aid!r} ({k}) train data_manifest_sha256 mismatch: "
+                            f"{tm_obj.get('data_manifest_sha256')} != {arm['expected_train_data_manifest_sha256']}"
+                        )
+
+    return splits, arms, resolved_specs
+
+
+def build_freeze_manifest(
+    *,
+    cfg_data: Mapping[str, Any],
+    dataset_dir: Path | str,
+    arm_run_dirs: Sequence[Tuple[str, Path | str]],
+    output_path: Path | str = "artifacts/runs/freeze_manifest.json",
+    primary_selection_path: Path | str = "artifacts/runs/primary_selection.json",
+    lock_path: Path | str = "artifacts/runs/sealed_test_opened.lock",
+    splits: Sequence[str] = ("test_id", "test_ood", "test_dense"),
+    expected_split_quotas: Optional[Mapping[str, int]] = None,
+    continue_mandatory_on_dense_failure: bool = True,
+) -> Dict[str, Any]:
+    """Construct an immutable, cryptographically-bound `freeze_manifest.json` from completed full-train runs."""
+    if Path(lock_path).exists():
+        raise ContractError(f"Refusing to overwrite freeze_manifest after lock exists at {lock_path}.")
+    ds_root = Path(dataset_dir)
+    dm_path = ds_root / "data_manifest.json"
+    dm = _load_json(dm_path)
+    ps_path = Path(primary_selection_path)
+    if not ps_path.is_file():
+        raise ContractError(f"Missing primary_selection.json at {ps_path}")
+    pb = PromptBuilder()
+
+    # Bind non-dense test split file hashes from data_manifest.json WITHOUT reading sample contents
+    non_dense_hashes: Dict[str, Dict[str, str]] = {}
+    for sp in splits:
+        if sp == "test_dense":
+            continue
+        fmap: Dict[str, str] = {}
+        for rel in (
+            f"environments/{sp}.jsonl",
+            f"tasks/{sp}.jsonl",
+            f"samples/generate_{sp}.jsonl",
+            f"samples/verify_{sp}.jsonl",
+            f"samples/repair_{sp}.jsonl",
+            f"private/targets/{sp}.jsonl",
+        ):
+            if rel not in dm.get("file_sha256", {}):
+                raise ContractError(f"data_manifest.json missing file_sha256 for {rel}")
+            fmap[rel] = dm["file_sha256"][rel]
+        non_dense_hashes[sp] = fmap
+
+    decoding = DecodingConfig()
+    frozen_arms: List[Dict[str, Any]] = []
+    for arm_id, run_dir_raw in arm_run_dirs:
+        rdir = Path(run_dir_raw)
+        tos_path = rdir / "train_only_summary.json"
+        es_path = rdir / "eval_summary.json"
+        if tos_path.is_file():
+            meta = _load_json(tos_path)
+            provenance_file = str(tos_path)
+        elif es_path.is_file():
+            meta = _load_json(es_path)
+            provenance_file = str(es_path)
+        else:
+            raise ContractError(f"Run dir {rdir} missing both train_only_summary.json and eval_summary.json.")
+
+        spec = dict(meta["spec"])
+        spec["exp_id"] = arm_id
+        regime = str(spec["training_regime"])
+        train_manifests = meta.get("train_manifests") or {}
+        if not train_manifests:
+            raise ContractError(f"Run dir {rdir} missing train_manifests in {provenance_file}")
+
+        tm_paths: Dict[str, str] = {}
+        tm_shas: Dict[str, str] = {}
+        train_data_sha: Optional[str] = None
+        tokenizer_class: Optional[str] = None
+
+        if regime == "per_task":
+            ckpts_by_task: Dict[str, str] = {}
+            ckpt_files_by_task: Dict[str, Dict[str, str]] = {}
+            for t in VALID_TASKS:
+                tm_entry = train_manifests[t]
+                cdir = str(tm_entry["checkpoint_dir"])
+                ckpts_by_task[t] = cdir
+                ckpt_files_by_task[t] = _compute_dir_file_hashes(cdir)
+                tm_p = Path(cdir).parent / "train_manifest.json"
+                tm_paths[t] = str(tm_p)
+                tm_shas[t] = file_sha256(tm_p)
+                train_data_sha = tm_entry.get("data_manifest_sha256")
+                tokenizer_class = tokenizer_class or tm_entry.get("tokenizer_class")
+            arm_rec: Dict[str, Any] = {
+                "arm_id": arm_id,
+                "exp_name": spec["exp_name"],
+                "provenance_summary": provenance_file,
+                "provenance_summary_sha256": file_sha256(provenance_file),
+                "frozen_spec": spec,
+                "decoding": {
+                    "do_sample": decoding.do_sample,
+                    "num_beams": decoding.num_beams,
+                    "no_repeat_ngram_size": decoding.no_repeat_ngram_size,
+                    "max_input_tokens": decoding.max_input_tokens,
+                    "max_new_tokens_generate": decoding.max_new_tokens_generate,
+                    "max_new_tokens_verify_direct": decoding.max_new_tokens_verify_direct,
+                    "max_new_tokens_verify_stcot": decoding.max_new_tokens_verify_stcot,
+                    "max_new_tokens_repair": decoding.max_new_tokens_repair,
+                    "constrained_decoding": decoding.constrained_decoding,
+                    "interleaved_plan_cot": decoding.interleaved_plan_cot,
+                    "dtype": decoding.dtype,
+                },
+                "config_hash": decoding.config_hash(),
+                "n_params": meta.get("n_params"),
+                "tokenizer_class": tokenizer_class,
+                "checkpoints_by_task": ckpts_by_task,
+                "checkpoint_hash": meta["checkpoint_hash"],
+                "checkpoint_file_sha256": ckpt_files_by_task,
+                "train_manifest_paths": tm_paths,
+                "train_manifest_sha256": tm_shas,
+                "expected_train_data_manifest_sha256": train_data_sha,
+            }
+        else:
+            tm_entry = train_manifests["all"]
+            cdir = str(tm_entry["checkpoint_dir"])
+            tm_p = Path(cdir).parent / "train_manifest.json"
+            tm_paths["all"] = str(tm_p)
+            tm_shas["all"] = file_sha256(tm_p)
+            arm_rec = {
+                "arm_id": arm_id,
+                "exp_name": spec["exp_name"],
+                "provenance_summary": provenance_file,
+                "provenance_summary_sha256": file_sha256(provenance_file),
+                "frozen_spec": spec,
+                "decoding": {
+                    "do_sample": decoding.do_sample,
+                    "num_beams": decoding.num_beams,
+                    "no_repeat_ngram_size": decoding.no_repeat_ngram_size,
+                    "max_input_tokens": decoding.max_input_tokens,
+                    "max_new_tokens_generate": decoding.max_new_tokens_generate,
+                    "max_new_tokens_verify_direct": decoding.max_new_tokens_verify_direct,
+                    "max_new_tokens_verify_stcot": decoding.max_new_tokens_verify_stcot,
+                    "max_new_tokens_repair": decoding.max_new_tokens_repair,
+                    "constrained_decoding": decoding.constrained_decoding,
+                    "interleaved_plan_cot": decoding.interleaved_plan_cot,
+                    "dtype": decoding.dtype,
+                },
+                "config_hash": decoding.config_hash(),
+                "n_params": meta.get("n_params"),
+                "tokenizer_class": tm_entry.get("tokenizer_class"),
+                "checkpoint_dir": cdir,
+                "checkpoint_hash": meta["checkpoint_hash"],
+                "checkpoint_file_sha256": _compute_dir_file_hashes(cdir),
+                "train_manifest_paths": tm_paths,
+                "train_manifest_sha256": tm_shas,
+                "expected_train_data_manifest_sha256": tm_entry.get("data_manifest_sha256"),
+            }
+        frozen_arms.append(arm_rec)
+
+    freeze = {
+        "schema_version": "2.0",
+        "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit": _git_head(),
+        "seed": int(cfg_data.get("seed", 405106)),
+        "dataset_dir": str(ds_root),
+        "standard_data_manifest_sha256": file_sha256(dm_path),
+        "primary_selection_path": str(ps_path),
+        "primary_selection_sha256": file_sha256(ps_path),
+        "template_bundle_hash": pb.template_bundle_hash,
+        "splits": list(splits),
+        "expected_split_quotas": dict(expected_split_quotas or {"generate": 60, "verify": 70, "repair": 70}),
+        "non_dense_split_file_sha256": non_dense_hashes,
+        "continue_mandatory_on_dense_failure": bool(continue_mandatory_on_dense_failure),
+        "arms": frozen_arms,
+    }
+    # Self-verify with the exact same pre-lock validator!
+    _validate_freeze_manifest_pre_lock(freeze=freeze, cfg_data=cfg_data, ds_root=ds_root, pb=pb)
+    _write_json(output_path, freeze)
+    return freeze
+
+
 def run_sealed_test_once(
     *,
     cfg_data: Mapping[str, Any],
@@ -710,11 +1121,19 @@ def run_sealed_test_once(
     freeze = _load_json(f_path)
     freeze_sha = file_sha256(f_path)
 
+    ds_root = Path(dataset_dir)
+    pb = PromptBuilder()
+    # [P1 #2 & #3] Validate ALL non-sealed artifacts, unique arm_ids, checkpoints, and hashes BEFORE locking!
+    splits, arms, resolved_specs = _validate_freeze_manifest_pre_lock(
+        freeze=freeze, cfg_data=cfg_data, ds_root=ds_root, pb=pb, runner_factory=runner_factory
+    )
+
     out_dir = assert_safe_output_path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     lk_path = assert_safe_output_path(lock_path)
     lk_path.parent.mkdir(parents=True, exist_ok=True)
     eval_manifest_path = out_dir / "eval_manifest.json"
+    run_lock_path = out_dir / ".test_once.run.lock"
 
     dense_file = (
         Path(sealed_dense_file_override)
@@ -722,146 +1141,233 @@ def run_sealed_test_once(
         else Path(cfg_data["ppnl_single_goal_dir"]) / SEALED_DENSE_FILENAME
     )
 
-    # Atomic exclusive lock creation (or verified interrupted resume ONLY)
-    lock_payload = {
-        "freeze_manifest_path": str(f_path),
-        "freeze_manifest_sha256": freeze_sha,
-        "sealed_dense_file": str(dense_file),
-        "opened_at_utc": datetime.now(timezone.utc).isoformat(),
-        "git_commit": _git_head(),
-        "pid": os.getpid(),
-    }
+    # [P1 #4] Exclusive OS process lock preventing concurrent test_once/resume writers!
+    run_lock_fh = run_lock_path.open("a+", encoding="utf-8")
     try:
-        with open(lk_path, "x", encoding="utf-8") as fh:
-            fh.write(json.dumps(lock_payload, indent=2, ensure_ascii=False) + "\n")
-        lock_sha = file_sha256(lk_path)
-        resumed = False
-    except FileExistsError:
-        if not resume_interrupted:
-            raise ContractError(
-                f"Sealed test lock already exists at {lk_path}! Double-open is strictly forbidden."
-            )
-        if not eval_manifest_path.is_file():
-            raise ContractError(
-                f"Cannot resume sealed test: lock exists at {lk_path}, but no immutable eval_manifest.json at {eval_manifest_path}."
-            )
-        existing_lock = _load_json(lk_path)
-        existing_em = _load_json(eval_manifest_path)
-        lock_sha = file_sha256(lk_path)
-        if (
-            existing_lock.get("freeze_manifest_sha256") != freeze_sha
-            or existing_em.get("freeze_manifest_sha256") != freeze_sha
-            or existing_em.get("lock_sha256") != lock_sha
-        ):
-            raise ContractError(
-                "Resume rejected: freeze_manifest_sha256 or lock_sha256 does not match the locked run."
-            )
-        resumed = True
-
-    # Construct test_dense STRICTLY AFTER lock exists (once)
-    ds_root = Path(dataset_dir)
-    dense_env_file = ds_root / "environments" / "test_dense.jsonl"
-    dense_meta: Optional[Dict[str, Any]] = None
-    if not dense_env_file.is_file():
         try:
-            dense_meta = build_sealed_dense_split(
-                dataset_dir=ds_root,
-                dense_json_path=dense_file,
-                lock_path=lk_path,
-                base_seed=int(freeze.get("seed", cfg_data.get("seed", 405106))),
-            )
-        except Exception as exc:
-            _write_json(
-                out_dir / "sealed_test_failure.json",
-                {
-                    "status": "failed_dense_unseal",
-                    "error": f"{type(exc).__name__}: {exc}",
-                    "freeze_manifest_sha256": freeze_sha,
-                    "lock_sha256": lock_sha,
-                    "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-                },
-            )
-            raise
+            fcntl.flock(run_lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ContractError(
+                f"Another sealed test process currently holds runtime lock {run_lock_path}; concurrent execution forbidden."
+            ) from exc
 
-    splits = list(freeze.get("splits", ["test_id", "test_ood", "test_dense"]))
-    arms = list(freeze.get("arms", []))
-    if not arms:
-        raise ContractError("freeze_manifest.json must specify a non-empty 'arms' list.")
-
-    if resumed:
-        eval_manifest = _load_json(eval_manifest_path)
-    else:
-        eval_manifest = {
-            "status": "in_progress",
+        # Atomic exclusive permanent unseal lock creation (or verified interrupted resume ONLY)
+        lock_payload = {
             "freeze_manifest_path": str(f_path),
             "freeze_manifest_sha256": freeze_sha,
-            "lock_path": str(lk_path),
-            "lock_sha256": lock_sha,
-            "dense_unseal_meta": dense_meta,
-            "splits": splits,
-            "arms": arms,
-            "completed": {},
-            "hardware": collect_hardware_profile(),
-            "started_at_utc": datetime.now(timezone.utc).isoformat(),
+            "sealed_dense_file": str(dense_file),
+            "opened_at_utc": datetime.now(timezone.utc).isoformat(),
+            "git_commit": _git_head(),
+            "pid": os.getpid(),
         }
-        _write_json(eval_manifest_path, eval_manifest)
-
-    pb = PromptBuilder()
-    for arm in arms:
-        arm_id = str(arm["arm_id"])
-        spec = resolve_experiment_spec(
-            cfg_data,
-            arm["exp_name"],
-            primary_selection_path=freeze.get("primary_selection_path", "artifacts/runs/primary_selection.json"),
-            overrides=arm.get("overrides"),
-        )
-        # Skip loading model if every split for this arm is already completed on resume
-        pending_splits = [sp for sp in splits if f"{arm_id}:{sp}" not in eval_manifest["completed"]]
-        if not pending_splits:
-            continue
-
-        decoding = DecodingConfig(**arm.get("decoding", {}))
-        if runner_factory is not None:
-            runner = runner_factory(arm, spec, decoding)
-        elif spec["training_regime"] == "per_task":
-            runner = HFModelRunner.from_task_checkpoints(
-                arm["checkpoints_by_task"], base_model_id=spec["model_id"], decoding=decoding
-            )
-        else:
-            runner = HFModelRunner.from_pretrained(
-                arm["checkpoint_dir"], base_model_id=spec["model_id"], decoding=decoding
-            )
-
         try:
-            for sp in pending_splits:
-                arm_out = out_dir / arm_id / sp
-                summary = evaluate_runner_on_split(
-                    dataset_dir=ds_root,
-                    split=sp,
-                    mode="test_once",
-                    runner=runner,
-                    spec=spec,
-                    output_dir=arm_out,
-                    prompt_builder=pb,
-                    ledger=ledger,
+            with open(lk_path, "x", encoding="utf-8") as fh:
+                fh.write(json.dumps(lock_payload, indent=2, ensure_ascii=False) + "\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+            lock_sha = file_sha256(lk_path)
+            resumed = False
+        except FileExistsError:
+            if not resume_interrupted:
+                raise ContractError(
+                    f"Sealed test lock already exists at {lk_path}! Double-open is strictly forbidden."
                 )
-                eval_manifest["completed"][f"{arm_id}:{sp}"] = {
-                    "summary_path": str(arm_out / "eval_summary.json"),
-                    "summary_sha256": file_sha256(arm_out / "eval_summary.json"),
-                    "checkpoint_hash": summary["checkpoint_hash"],
-                    "completed_at_utc": datetime.now(timezone.utc).isoformat(),
-                }
-                _write_json(eval_manifest_path, eval_manifest)
-        finally:
-            del runner
-            if torch.cuda.is_available():
-                gc.collect()
-                torch.cuda.empty_cache()
+            if not eval_manifest_path.is_file():
+                raise ContractError(
+                    f"Cannot resume sealed test: lock exists at {lk_path}, but no immutable eval_manifest.json at {eval_manifest_path}."
+                )
+            assert_sealed_test_lock_valid(
+                lk_path, expected_freeze_sha256=freeze_sha, eval_manifest_path=eval_manifest_path
+            )
+            lock_sha = file_sha256(lk_path)
+            resumed = True
 
-    eval_manifest["status"] = "completed"
-    eval_manifest["completed_at_utc"] = datetime.now(timezone.utc).isoformat()
-    _write_json(eval_manifest_path, eval_manifest)
-    return eval_manifest
+        if resumed:
+            eval_manifest = _load_json(eval_manifest_path)
+            # [P1 #4] Verify every previously completed artifact still exists & matches its SHA-256!
+            for cell_key, cinfo in list((eval_manifest.get("completed") or {}).items()):
+                sp_file = Path(cinfo["summary_path"])
+                if not sp_file.is_file() or file_sha256(sp_file) != cinfo["summary_sha256"]:
+                    raise ContractError(
+                        f"Resume integrity failure for {cell_key}: {sp_file} missing or summary_sha256 mismatch."
+                    )
+                if cinfo.get("diagnostics_path") and cinfo.get("diagnostics_sha256"):
+                    dp_file = Path(cinfo["diagnostics_path"])
+                    if not dp_file.is_file() or file_sha256(dp_file) != cinfo["diagnostics_sha256"]:
+                        raise ContractError(
+                            f"Resume integrity failure for {cell_key}: {dp_file} missing or diagnostics_sha256 mismatch."
+                        )
+        else:
+            # [P1 #2] Atomically persist initial immutable eval_manifest IMMEDIATELY after lock creation (BEFORE dense build)!
+            eval_manifest = {
+                "status": "unsealing_dense" if "test_dense" in splits else "in_progress",
+                "freeze_manifest_path": str(f_path),
+                "freeze_manifest_sha256": freeze_sha,
+                "lock_path": str(lk_path),
+                "lock_sha256": lock_sha,
+                "dense_unseal_status": "pending" if "test_dense" in splits else "not_requested",
+                "dense_unseal_meta": None,
+                "dense_layer2_parity": None,
+                "skipped_splits": {},
+                "splits": splits,
+                "arms": arms,
+                "completed": {},
+                "hardware": collect_hardware_profile(),
+                "started_at_utc": datetime.now(timezone.utc).isoformat(),
+            }
+            _write_json(eval_manifest_path, eval_manifest)
+
+        # Construct & verify test_dense STRICTLY AFTER lock & eval_manifest exist
+        active_splits = list(splits)
+        if "test_dense" in splits:
+            if "test_dense" in (eval_manifest.get("skipped_splits") or {}):
+                active_splits = [sp for sp in active_splits if sp != "test_dense"]
+            else:
+                dense_ok, existing_dm = _is_dense_build_complete(ds_root)
+                if not dense_ok:
+                    try:
+                        dense_meta = build_sealed_dense_split(
+                            dataset_dir=ds_root,
+                            dense_json_path=dense_file,
+                            lock_path=lk_path,
+                            base_seed=int(freeze.get("seed", cfg_data.get("seed", 405106))),
+                        )
+                        # Optional Layer-2 real upstream parity audit strictly AFTER lock!
+                        dense_parity = None
+                        exec_cfg_path = cfg_data.get("ppnl_executor_path")
+                        if exec_cfg_path and Path(exec_cfg_path).is_file():
+                            b_d = load_split_bundle(
+                                ds_root, "test_dense", allowed_splits={"test_dense"}, include_private_targets=True
+                            )
+                            assert b_d.targets_by_id is not None
+                            cases = []
+                            for srow in b_d.samples_by_task["generate"]:
+                                tv = b_d.tasks_by_hash[srow["task_hash"]]
+                                cases.append((tv, b_d.targets_by_id[srow["sample_id"]]["reference_actions"]))
+                            for task_n in ("verify", "repair"):
+                                for srow in b_d.samples_by_task[task_n]:
+                                    tv = b_d.tasks_by_hash[srow["task_hash"]]
+                                    cases.append((tv, srow["candidate_actions"]))
+                            dense_parity = check_parity_batch(
+                                cases, executor_path=Path(exec_cfg_path), require_real_file=True
+                            )
+                            if dense_parity["canonical_mismatches"] != 0:
+                                raise ContractError(f"test_dense Layer-2 upstream parity failed: {dense_parity}")
+                        eval_manifest["dense_unseal_status"] = "completed"
+                        eval_manifest["dense_unseal_meta"] = dense_meta
+                        eval_manifest["dense_layer2_parity"] = dense_parity
+                        eval_manifest["status"] = "in_progress"
+                        _write_json(eval_manifest_path, eval_manifest)
+                    except Exception as exc:
+                        err_msg = f"{type(exc).__name__}: {exc}"
+                        _write_json(
+                            out_dir / "sealed_test_failure.json",
+                            {
+                                "status": "failed_dense_unseal",
+                                "error": err_msg,
+                                "freeze_manifest_sha256": freeze_sha,
+                                "lock_sha256": lock_sha,
+                                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                            },
+                        )
+                        eval_manifest["dense_unseal_status"] = "failed"
+                        eval_manifest["dense_unseal_error"] = err_msg
+                        if freeze.get("continue_mandatory_on_dense_failure", False):
+                            eval_manifest.setdefault("skipped_splits", {})["test_dense"] = err_msg
+                            eval_manifest["status"] = "in_progress"
+                            _write_json(eval_manifest_path, eval_manifest)
+                            active_splits = [sp for sp in active_splits if sp != "test_dense"]
+                        else:
+                            eval_manifest["status"] = "failed_dense_unseal"
+                            _write_json(eval_manifest_path, eval_manifest)
+                            raise
+                else:
+                    if eval_manifest.get("dense_unseal_meta") is None:
+                        eval_manifest["dense_unseal_meta"] = existing_dm
+                    eval_manifest["dense_unseal_status"] = "completed"
+                    eval_manifest["status"] = "in_progress"
+                    _write_json(eval_manifest_path, eval_manifest)
+
+        expected_quotas = freeze.get("expected_split_quotas")
+        non_dense_hashes = freeze.get("non_dense_split_file_sha256") or {}
+
+        for arm in arms:
+            arm_id = str(arm["arm_id"])
+            spec = resolved_specs[arm_id]
+            pending_splits = [sp for sp in active_splits if f"{arm_id}:{sp}" not in eval_manifest["completed"]]
+            if not pending_splits:
+                continue
+
+            decoding = DecodingConfig(**arm.get("decoding", {}))
+            if runner_factory is not None:
+                runner = runner_factory(arm, spec, decoding)
+            elif spec["training_regime"] == "per_task":
+                runner = HFModelRunner.from_task_checkpoints(
+                    arm["checkpoints_by_task"], base_model_id=spec["model_id"], decoding=decoding
+                )
+            else:
+                runner = HFModelRunner.from_pretrained(
+                    arm["checkpoint_dir"], base_model_id=spec["model_id"], decoding=decoding
+                )
+
+            try:
+                # [P1 #3] Runtime cryptographic binding verification on the actually loaded runner!
+                if runner_factory is None:
+                    if arm.get("checkpoint_hash") and runner.checkpoint_hash != arm["checkpoint_hash"]:
+                        raise ContractError(
+                            f"Arm {arm_id!r} loaded checkpoint_hash mismatch: "
+                            f"{runner.checkpoint_hash} != {arm['checkpoint_hash']}"
+                        )
+                    if arm.get("tokenizer_class") and hasattr(runner, "tokenizer"):
+                        actual_tok_cls = type(runner.tokenizer).__name__
+                        if actual_tok_cls != arm["tokenizer_class"]:
+                            raise ContractError(
+                                f"Arm {arm_id!r} tokenizer_class mismatch: {actual_tok_cls} != {arm['tokenizer_class']}"
+                            )
+
+                for sp in pending_splits:
+                    arm_out = out_dir / arm_id / sp
+                    summary = evaluate_runner_on_split(
+                        dataset_dir=ds_root,
+                        split=sp,
+                        mode="test_once",
+                        runner=runner,
+                        spec=spec,
+                        output_dir=arm_out,
+                        prompt_builder=pb,
+                        ledger=ledger,
+                        n_params=arm.get("n_params"),
+                        expected_quotas=expected_quotas,
+                        expected_file_sha256=non_dense_hashes.get(sp),
+                        lock_path=lk_path,
+                        eval_manifest_path=eval_manifest_path,
+                    )
+                    eval_manifest["completed"][f"{arm_id}:{sp}"] = {
+                        "summary_path": str(arm_out / "eval_summary.json"),
+                        "summary_sha256": file_sha256(arm_out / "eval_summary.json"),
+                        "diagnostics_path": str(arm_out / "diagnostics.json"),
+                        "diagnostics_sha256": file_sha256(arm_out / "diagnostics.json"),
+                        "checkpoint_hash": summary["checkpoint_hash"],
+                        "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+                    }
+                    _write_json(eval_manifest_path, eval_manifest)
+            finally:
+                del runner
+                if torch.cuda.is_available():
+                    gc.collect()
+                    torch.cuda.empty_cache()
+
+        eval_manifest["status"] = (
+            "completed_without_dense" if eval_manifest.get("skipped_splits") else "completed"
+        )
+        eval_manifest["completed_at_utc"] = datetime.now(timezone.utc).isoformat()
+        _write_json(eval_manifest_path, eval_manifest)
+        return eval_manifest
+    finally:
+        try:
+            fcntl.flock(run_lock_fh.fileno(), fcntl.LOCK_UN)
+        finally:
+            run_lock_fh.close()
 
 
 def main() -> None:
@@ -897,6 +1403,11 @@ def main() -> None:
 
     # Evaluation overrides
     parser.add_argument("--skip-train", action="store_true")
+    parser.add_argument(
+        "--train-only",
+        action="store_true",
+        help="Fit on full train with eval_split=None, save checkpoints & train_only_summary.json, and exit WITHOUT reading dev.",
+    )
     parser.add_argument("--ckpt-dir", default=None)
     parser.add_argument("--ckpt-generate", default=None)
     parser.add_argument("--ckpt-verify", default=None)
@@ -911,7 +1422,14 @@ def main() -> None:
     parser.add_argument("--select-primary", action="store_true")
     parser.add_argument("--dev-run-dirs", nargs="+", default=None)
 
-    # Sealed one-shot test action
+    # Sealed one-shot test & freeze builder action
+    parser.add_argument("--build-freeze-manifest", action="store_true")
+    parser.add_argument(
+        "--arm-spec",
+        action="append",
+        default=[],
+        help="Repeatable `arm_id=run_dir` entry for --build-freeze-manifest.",
+    )
     parser.add_argument("--freeze-manifest", default="artifacts/runs/freeze_manifest.json")
     parser.add_argument("--lock-path", default="artifacts/runs/sealed_test_opened.lock")
     parser.add_argument("--unlock-sealed-test", action="store_true")
@@ -935,6 +1453,37 @@ def main() -> None:
             lock_path=args.lock_path,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+
+    if args.build_freeze_manifest:
+        if not args.arm_spec:
+            raise ContractError("--build-freeze-manifest requires at least one --arm-spec arm_id=run_dir.")
+        pairs: List[Tuple[str, str]] = []
+        for item in args.arm_spec:
+            if "=" not in item:
+                raise ContractError(f"Invalid --arm-spec {item!r}; expected arm_id=run_dir.")
+            aid, rdir = item.split("=", 1)
+            pairs.append((aid.strip(), rdir.strip()))
+        fm = build_freeze_manifest(
+            cfg_data=cfg_data,
+            dataset_dir=dataset_dir,
+            arm_run_dirs=pairs,
+            output_path=args.freeze_manifest,
+            primary_selection_path=args.primary_selection,
+            lock_path=args.lock_path,
+        )
+        print(
+            json.dumps(
+                {
+                    "freeze_manifest_path": args.freeze_manifest,
+                    "freeze_manifest_sha256": file_sha256(args.freeze_manifest),
+                    "n_arms": len(fm["arms"]),
+                    "arm_ids": [a["arm_id"] for a in fm["arms"]],
+                    "splits": fm["splits"],
+                },
+                indent=2,
+            )
+        )
         return
 
     if args.mode == "test_once":
@@ -1007,8 +1556,8 @@ def main() -> None:
         mode=args.mode,
         ledger=ledger,
         prompt_builder=pb,
-        eval_split_override=args.eval_split,
-        eval_split_none=args.eval_split_none or (args.mode == "dev" and args.eval_split is None),
+        eval_split_override=None if args.train_only else args.eval_split,
+        eval_split_none=args.train_only or args.eval_split_none or (args.mode == "dev" and args.eval_split is None),
         pilot_at_update=args.pilot_at_update,
         max_steps=args.max_steps,
         phase_label=phase_label,
@@ -1019,6 +1568,40 @@ def main() -> None:
         ckpt_dir=args.ckpt_dir,
         ckpt_by_task=ckpt_by_task,
     )
+
+    if args.train_only:
+        try:
+            train_only_summary = {
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                "git_commit": _git_head(),
+                "mode": args.mode,
+                "train_only": True,
+                "exp_id": spec.get("exp_id", spec["exp_name"]),
+                "exp_name": spec["exp_name"],
+                "data_profile": spec.get("data_profile", "standard"),
+                "train_dataset_dir": str(train_dataset_dir),
+                "train_data_manifest_sha256": file_sha256(Path(train_dataset_dir) / "data_manifest.json"),
+                "eval_dataset_dir": str(eval_dataset_dir),
+                "model_key": spec["model_key"],
+                "model_id": spec["model_id"],
+                "n_params": n_params,
+                "checkpoint_hash": runner.checkpoint_hash,
+                "config_hash": runner.config_hash,
+                "template_bundle_hash": pb.template_bundle_hash,
+                "spec": dict(spec),
+                "train_manifests": train_manifests,
+            }
+            _write_json(run_dir / "train_only_summary.json", train_only_summary)
+        finally:
+            del runner
+            if torch.cuda.is_available():
+                gc.collect()
+                torch.cuda.empty_cache()
+        print(
+            f"[train_only] {run_name} ({spec['model_id']}) trained on {train_dataset_dir} (eval_split=None, 0 dev reads): "
+            f"checkpoint_hash={train_only_summary['checkpoint_hash'][:12]}..."
+        )
+        return
 
     try:
         summary = evaluate_runner_on_split(
@@ -1032,6 +1615,7 @@ def main() -> None:
             ledger=ledger,
             n_params=n_params,
             train_manifests=train_manifests,
+            lock_path=args.lock_path,
         )
     finally:
         del runner

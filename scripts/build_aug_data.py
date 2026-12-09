@@ -901,12 +901,64 @@ def main() -> None:
         action="store_true",
         help="Also materialize `aug_minturn_2k` aligned by sample_id to `aug_noswap_2k`.",
     )
+    parser.add_argument(
+        "--audit-noswap-parity",
+        action="store_true",
+        help="Run Layer-2 real upstream executor-point-sg.py parity across ALL records in aug_noswap_4k & aug_noswap_2k.",
+    )
     args = parser.parse_args()
 
     t0 = time.perf_counter()
     std_root = Path(args.standard_dir)
     out_base = Path(args.out_base)
     exec_path = Path(args.executor_path)
+
+    if args.audit_noswap_parity:
+        report: Dict[str, Any] = {
+            "executor_path": str(exec_path),
+            "profiles": {},
+        }
+        total_checked = 0
+        for pname in ("aug_noswap_4k", "aug_noswap_2k"):
+            pdir = out_base / pname
+            if not (pdir / "data_manifest.json").is_file():
+                continue
+            b = load_split_bundle(pdir, "train", allowed_splits={"train", "train_sub"}, include_private_targets=True)
+            assert b.targets_by_id is not None
+            cases: List[Tuple[TaskView, Sequence[str]]] = []
+            for srow in b.samples_by_task["generate"]:
+                tv = b.tasks_by_hash[srow["task_hash"]]
+                cases.append((tv, b.targets_by_id[srow["sample_id"]]["reference_actions"]))
+            for task_n in ("verify", "repair"):
+                for srow in b.samples_by_task[task_n]:
+                    tv = b.tasks_by_hash[srow["task_hash"]]
+                    cases.append((tv, srow["candidate_actions"]))
+                    cases.append((tv, b.targets_by_id[srow["sample_id"]]["reference_actions"]))
+            par = check_parity_batch(cases, executor_path=exec_path, require_real_file=True)
+            if par["canonical_mismatches"] != 0:
+                raise DatasetError(f"Layer-2 upstream parity failed for {pname}: {par}")
+            report["profiles"][pname] = par
+            total_checked += int(par["canonical_checked"])
+        out_p = out_base / "aug_noswap_layer2_parity_audit.json"
+        out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        wall_ms = (time.perf_counter() - t0) * 1000.0
+        ledger = CostLedger(args.ledger_path)
+        ledger.add(
+            CostRecord(
+                call_id=f"data_build:aug_noswap_layer2_parity:seed{args.seed}",
+                device_bucket="cpu",
+                phase="data_build",
+                condition="data_build_aug_noswap_layer2_parity",
+                wall_ms=wall_ms,
+                executor_calls_offline=total_checked,
+                metadata={"profiles": list(report["profiles"].keys()), "canonical_checked": total_checked, "canonical_mismatches": 0},
+            )
+        )
+        print(f"Audited aug_noswap Layer-2 upstream parity in {wall_ms/1000.0:.2f}s (0 dev/test reads):")
+        for pname, par in report["profiles"].items():
+            print(f"  {pname:15s}: canonical_checked={par['canonical_checked']}, canonical_mismatches={par['canonical_mismatches']}, non_canonical_checked={par['non_canonical_checked']}")
+        print(f"  Written to: {out_p}")
+        return
 
     if args.only_minturn:
         m_mt4, m_mt2, mt_meta = _build_aug_minturn_profiles(
@@ -1091,6 +1143,9 @@ def main() -> None:
         "aug_noswap_4k": out_base / "aug_noswap_4k",
         "aug_swap_4k": out_base / "aug_swap_4k",
     }
+    for opt_name in ("aug_minturn_4k", "aug_minturn_2k"):
+        if (out_base / opt_name / "data_manifest.json").is_file():
+            all_profiles[opt_name] = out_base / opt_name
     audit_train = compute_cross_profile_budget_audit(all_profiles, split="train", allowed_splits={"train", "train_sub"})
     audit_sub = compute_cross_profile_budget_audit(all_profiles, split="train_sub", allowed_splits={"train", "train_sub"})
     budget_out = out_base / "cross_profile_budget_audit.json"

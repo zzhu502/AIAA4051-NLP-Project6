@@ -1528,10 +1528,122 @@ def build_sealed_dense_split(
         "file_sha256": {str(p.relative_to(ds_root)): file_sha256(p) for p in sorted(written)},
     }
     dm_path = ds_root / "test_dense_manifest.json"
-    with dm_path.open("w", encoding="utf-8", newline="\n") as f:
+    tmp_dm = dm_path.with_suffix(dm_path.suffix + ".tmp")
+    with tmp_dm.open("w", encoding="utf-8", newline="\n") as f:
         json.dump(dense_manifest, f, indent=2, ensure_ascii=False, allow_nan=False)
         f.write("\n")
+        f.flush()
+    tmp_dm.replace(dm_path)
     return dense_manifest
+
+
+def assert_sealed_test_lock_valid(
+    lock_path: Path | str,
+    *,
+    expected_freeze_sha256: Optional[str] = None,
+    eval_manifest_path: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Shared guard enforcing that sealed test splits (`test_id`/`test_ood`/`test_dense`) are never read
+    without a valid `sealed_test_opened.lock` bound to the study's freeze & eval manifests."""
+    lk_p = Path(lock_path)
+    if not lk_p.is_file():
+        raise ContractError(
+            f"Sealed test access denied: required lock file does not exist at {lk_p}."
+        )
+    try:
+        lock_data = json.loads(lk_p.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ContractError(f"Corrupted sealed test lock at {lk_p}: {exc}") from exc
+    if not isinstance(lock_data, dict) or not lock_data.get("freeze_manifest_sha256"):
+        raise ContractError(f"Invalid sealed test lock payload at {lk_p}: missing freeze_manifest_sha256.")
+    if expected_freeze_sha256 is not None and lock_data["freeze_manifest_sha256"] != expected_freeze_sha256:
+        raise ContractError(
+            f"Sealed test lock freeze_manifest_sha256 mismatch: {lock_data['freeze_manifest_sha256']} != {expected_freeze_sha256}"
+        )
+    lock_sha = file_sha256(lk_p)
+    if eval_manifest_path is not None:
+        em_p = Path(eval_manifest_path)
+        if not em_p.is_file():
+            raise ContractError(f"Missing eval_manifest.json at {em_p} for locked sealed test verification.")
+        em_data = json.loads(em_p.read_text(encoding="utf-8"))
+        if em_data.get("lock_sha256") != lock_sha:
+            raise ContractError(
+                f"eval_manifest lock_sha256 mismatch: {em_data.get('lock_sha256')} != {lock_sha}"
+            )
+        if em_data.get("freeze_manifest_sha256") != lock_data["freeze_manifest_sha256"]:
+            raise ContractError(
+                "eval_manifest freeze_manifest_sha256 does not match sealed_test_opened.lock."
+            )
+    return {"lock_path": str(lk_p), "lock_sha256": lock_sha, "lock_data": lock_data}
+
+
+def verify_split_integrity_and_quotas(
+    dataset_dir: Path | str,
+    split: str,
+    bundle: "SplitBundle",
+    *,
+    expected_quotas: Optional[Mapping[str, int]] = None,
+    expected_file_sha256: Optional[Mapping[str, str]] = None,
+) -> Dict[str, int]:
+    """Verify split file SHA-256 digests against manifest + independent task denominators & unique IDs."""
+    root = Path(dataset_dir)
+    manifest_file = root / ("test_dense_manifest.json" if split == "test_dense" else "data_manifest.json")
+    if not manifest_file.is_file():
+        raise ContractError(f"Missing split manifest {manifest_file} for split={split!r}")
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    manifest_hashes = manifest.get("file_sha256", {})
+
+    rel_files = (
+        f"environments/{split}.jsonl",
+        f"tasks/{split}.jsonl",
+        f"samples/generate_{split}.jsonl",
+        f"samples/verify_{split}.jsonl",
+        f"samples/repair_{split}.jsonl",
+        f"private/targets/{split}.jsonl",
+    )
+    for rel in rel_files:
+        fpath = root / rel
+        if not fpath.is_file():
+            raise ContractError(f"Missing required split file {fpath}")
+        actual = file_sha256(fpath)
+        if rel in manifest_hashes and actual != manifest_hashes[rel]:
+            raise ContractError(f"Split file SHA-256 mismatch for {rel}: {actual} != {manifest_hashes[rel]}")
+        if expected_file_sha256 is not None and rel in expected_file_sha256:
+            if actual != expected_file_sha256[rel]:
+                raise ContractError(
+                    f"Frozen split file SHA-256 mismatch for {rel}: {actual} != {expected_file_sha256[rel]}"
+                )
+
+    # Resolve independent expected quotas (explicit frozen quotas take precedence over manifest counts)
+    resolved_quotas: Dict[str, int] = {}
+    if expected_quotas is not None:
+        for t in VALID_TASKS:
+            if t not in expected_quotas:
+                raise ContractError(f"expected_quotas missing task {t!r}")
+            resolved_quotas[t] = int(expected_quotas[t])
+    elif split == "test_dense":
+        st = manifest.get("stats", {}).get("n_task_records", {})
+        for t in VALID_TASKS:
+            if t not in st:
+                raise ContractError(f"test_dense_manifest.json missing n_task_records[{t!r}]")
+            resolved_quotas[t] = int(st[t])
+    else:
+        st = manifest.get("splits", {}).get(split, {}).get("n_task_records", {})
+        for t in VALID_TASKS:
+            if t not in st:
+                raise ContractError(f"data_manifest.json missing splits[{split!r}].n_task_records[{t!r}]")
+            resolved_quotas[t] = int(st[t])
+
+    for t in VALID_TASKS:
+        rows = bundle.samples_by_task[t]
+        sids = [r["sample_id"] for r in rows]
+        if len(sids) != len(set(sids)):
+            raise ContractError(f"Duplicate sample_ids detected in {t}_{split}")
+        if len(rows) != resolved_quotas[t]:
+            raise ContractError(
+                f"Independent quota mismatch for {t}_{split}: file has {len(rows)} rows, expected {resolved_quotas[t]}"
+            )
+    return resolved_quotas
 
 
 # ---------------------------------------------------------------------------
