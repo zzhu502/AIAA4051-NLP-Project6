@@ -34,6 +34,17 @@ from p6_core import (
 SEALED_TEST_SPLITS = frozenset({"test_id", "test_ood", "test_dense"})
 
 
+def _expected_pred_filenames(spec: Mapping[str, Any]) -> List[str]:
+    names = ["pred_G.jsonl", "pred_verify.jsonl"]
+    for arm in spec.get("eval_arms_e", ["greedy"]):
+        names.append(f"pred_ctrl_E_{arm}.jsonl")
+        names.append(f"pred_e2e_E_{arm}.jsonl")
+    for arm in spec.get("eval_arms_s", ["s_greedy"]):
+        names.append(f"pred_ctrl_S_{arm}.jsonl")
+        names.append(f"pred_e2e_S_{arm}.jsonl")
+    return sorted(names)
+
+
 def _load_route_binary_scores(
     pred_path: Path, sample_ids: Sequence[str]
 ) -> Dict[str, float]:
@@ -322,16 +333,22 @@ def build_summary_bundle(
                     raise ContractError(f"eval_manifest integrity failure on {cell}: missing {dp_file}")
                 if cinfo.get("diagnostics_sha256") and file_sha256(dp_file) != cinfo["diagnostics_sha256"]:
                     raise ContractError(f"eval_manifest integrity failure on {cell}: diagnostics_sha256 mismatch.")
-                # Verify per-sample prediction JSONL SHA-256 digests recorded in eval_manifest!
+                # Verify COMPLETE expected per-sample prediction JSONL SHA-256 set recorded in eval_manifest!
+                arm_spec = arm.get("frozen_spec") or (json.loads(sp_file.read_text(encoding="utf-8")).get("spec") or {})
+                expected_preds = set(_expected_pred_filenames(arm_spec))
                 pred_shas = cinfo.get("pred_files_sha256")
-                if pred_shas is not None:
-                    for fname, exp_sha in pred_shas.items():
-                        pf = sp_file.parent / fname
-                        if not pf.is_file() or file_sha256(pf) != exp_sha:
-                            raise ContractError(
-                                f"eval_manifest integrity failure on {cell}: {pf} missing or pred_files_sha256 mismatch."
-                            )
-                        n_pred_files_verified += 1
+                if not isinstance(pred_shas, dict) or set(pred_shas.keys()) != expected_preds:
+                    raise ContractError(
+                        f"eval_manifest integrity failure on {cell}: pred_files_sha256 keys "
+                        f"{sorted(pred_shas.keys()) if isinstance(pred_shas, dict) else None} != expected {sorted(expected_preds)}."
+                    )
+                for fname, exp_sha in pred_shas.items():
+                    pf = sp_file.parent / fname
+                    if not pf.is_file() or file_sha256(pf) != exp_sha:
+                        raise ContractError(
+                            f"eval_manifest integrity failure on {cell}: {pf} missing or pred_files_sha256 mismatch."
+                        )
+                    n_pred_files_verified += 1
                 verified_cells.append(cell)
                 manifest_dirs.append(sp_file.parent)
         if missing_cells:

@@ -135,8 +135,14 @@ def _expected_pred_filenames(spec: Mapping[str, Any]) -> List[str]:
     return sorted(names)
 
 
-def _run_dense_layer2_parity(ds_root: Path, exec_cfg_path: Optional[str]) -> Optional[Dict[str, Any]]:
+def _run_dense_layer2_parity(
+    ds_root: Path, exec_cfg_path: Optional[str], *, require_parity: bool = False
+) -> Optional[Dict[str, Any]]:
     if not exec_cfg_path or not Path(exec_cfg_path).is_file():
+        if require_parity:
+            raise ContractError(
+                f"test_dense requires Layer-2 upstream executor parity, but ppnl_executor_path is missing: {exec_cfg_path!r}"
+            )
         return None
     b_d = load_split_bundle(
         ds_root, "test_dense", allowed_splits={"test_dense"}, include_private_targets=True
@@ -847,7 +853,13 @@ def _validate_freeze_manifest_pre_lock(
             raise ContractError(f"Duplicate arm_id in freeze_manifest.json: {aid!r}")
         seen_ids.add(aid)
 
-    # Global hash bindings (when pinned)
+    # Global hash & git commit bindings (when pinned)
+    if freeze.get("git_commit"):
+        actual_head = _git_head()
+        if actual_head != freeze["git_commit"]:
+            raise ContractError(
+                f"Git HEAD mismatch against freeze_manifest.json: current HEAD={actual_head!r} != frozen {freeze['git_commit']!r}"
+            )
     if freeze.get("primary_selection_sha256"):
         ps_path = Path(freeze.get("primary_selection_path", "artifacts/runs/primary_selection.json"))
         if not ps_path.is_file():
@@ -1122,6 +1134,7 @@ def build_freeze_manifest(
         "expected_split_quotas": dict(expected_split_quotas or {"generate": 60, "verify": 70, "repair": 70}),
         "non_dense_split_file_sha256": non_dense_hashes,
         "continue_mandatory_on_dense_failure": bool(continue_mandatory_on_dense_failure),
+        "require_dense_layer2_parity": True,
         "arms": frozen_arms,
     }
     # Self-verify with the exact same pre-lock validator!
@@ -1167,7 +1180,9 @@ def run_sealed_test_once(
     lk_path = assert_safe_output_path(lock_path)
     lk_path.parent.mkdir(parents=True, exist_ok=True)
     eval_manifest_path = out_dir / "eval_manifest.json"
-    run_lock_path = out_dir / ".test_once.run.lock"
+    eval_manifest_resolved = str(eval_manifest_path.resolve())
+    # [P1] Anchor runtime mutex directly beside the permanent lock so even different --output-dir args serialize!
+    run_lock_path = lk_path.with_name(lk_path.name + ".run.lock")
 
     dense_file = (
         Path(sealed_dense_file_override)
@@ -1189,6 +1204,7 @@ def run_sealed_test_once(
         lock_payload = {
             "freeze_manifest_path": str(f_path),
             "freeze_manifest_sha256": freeze_sha,
+            "eval_manifest_path": eval_manifest_resolved,
             "sealed_dense_file": str(dense_file),
             "opened_at_utc": datetime.now(timezone.utc).isoformat(),
             "git_commit": _git_head(),
@@ -1206,22 +1222,32 @@ def run_sealed_test_once(
                 raise ContractError(
                     f"Sealed test lock already exists at {lk_path}! Double-open is strictly forbidden."
                 )
+            lk_check = assert_sealed_test_lock_valid(lk_path, expected_freeze_sha256=freeze_sha)
+            bound_em = lk_check["lock_data"].get("eval_manifest_path")
+            if bound_em is not None and str(Path(bound_em).resolve()) != eval_manifest_resolved:
+                raise ContractError(
+                    f"Resume output_dir mismatch: lock {lk_path} is permanently bound to {bound_em}, "
+                    f"not {eval_manifest_resolved}."
+                )
             if eval_manifest_path.is_file():
                 assert_sealed_test_lock_valid(
                     lk_path, expected_freeze_sha256=freeze_sha, eval_manifest_path=eval_manifest_path
                 )
-                lock_sha = file_sha256(lk_path)
+                lock_sha = lk_check["lock_sha256"]
                 resumed = True
             else:
-                # Crash window recovery: permanent lock was written and bound to THIS exact freeze_sha
+                if bound_em is None:
+                    raise ContractError(
+                        f"Cannot initialize missing eval_manifest at {eval_manifest_path}: lock {lk_path} has no bound eval_manifest_path."
+                    )
+                # Crash window recovery: permanent lock was written and bound to THIS exact freeze_sha & eval_manifest_path
                 # before the initial eval_manifest.json could be persisted -> safely initialize manifest!
-                assert_sealed_test_lock_valid(lk_path, expected_freeze_sha256=freeze_sha)
-                lock_sha = file_sha256(lk_path)
+                lock_sha = lk_check["lock_sha256"]
                 resumed = False
 
         if resumed:
             eval_manifest = _load_json(eval_manifest_path)
-            # [P1 #4 & pred_files_sha256] Verify EVERY completed summary, diagnostics, AND pred_*.jsonl!
+            # [P1 #4 & P2] Verify EVERY completed summary, diagnostics, AND exact full pred_files_sha256 set!
             for cell_key, cinfo in list((eval_manifest.get("completed") or {}).items()):
                 sp_file = Path(cinfo["summary_path"])
                 if not sp_file.is_file() or file_sha256(sp_file) != cinfo["summary_sha256"]:
@@ -1235,20 +1261,21 @@ def run_sealed_test_once(
                             f"Resume integrity failure for {cell_key}: {dp_file} missing or diagnostics_sha256 mismatch."
                         )
                 arm_id_k = cell_key.split(":", 1)[0]
-                expected_preds = _expected_pred_filenames(resolved_specs[arm_id_k]) if arm_id_k in resolved_specs else []
+                if arm_id_k not in resolved_specs:
+                    raise ContractError(f"Resume integrity failure: unknown arm_id {arm_id_k!r} in completed.")
+                expected_preds = set(_expected_pred_filenames(resolved_specs[arm_id_k]))
                 recorded_preds = cinfo.get("pred_files_sha256")
-                if recorded_preds is not None:
-                    for fname in expected_preds:
-                        if fname not in recorded_preds:
-                            raise ContractError(
-                                f"Resume integrity failure for {cell_key}: missing recorded pred hash for {fname}."
-                            )
-                    for fname, exp_sha in recorded_preds.items():
-                        pf = sp_file.parent / fname
-                        if not pf.is_file() or file_sha256(pf) != exp_sha:
-                            raise ContractError(
-                                f"Resume integrity failure for {cell_key}: {pf} missing or pred_files_sha256 mismatch."
-                            )
+                if not isinstance(recorded_preds, dict) or set(recorded_preds.keys()) != expected_preds:
+                    raise ContractError(
+                        f"Resume integrity failure for {cell_key}: pred_files_sha256 keys "
+                        f"{sorted(recorded_preds.keys()) if isinstance(recorded_preds, dict) else None} != expected {sorted(expected_preds)}."
+                    )
+                for fname, exp_sha in recorded_preds.items():
+                    pf = sp_file.parent / fname
+                    if not pf.is_file() or file_sha256(pf) != exp_sha:
+                        raise ContractError(
+                            f"Resume integrity failure for {cell_key}: {pf} missing or pred_files_sha256 mismatch."
+                        )
         else:
             # [P1 #2] Atomically persist initial immutable eval_manifest IMMEDIATELY after lock creation (BEFORE dense build)!
             eval_manifest = {
@@ -1271,58 +1298,55 @@ def run_sealed_test_once(
 
         # Construct & verify test_dense STRICTLY AFTER lock & eval_manifest exist
         active_splits = list(splits)
+        require_dense_parity = bool(freeze.get("require_dense_layer2_parity", False))
         if "test_dense" in splits:
             if "test_dense" in (eval_manifest.get("skipped_splits") or {}):
                 active_splits = [sp for sp in active_splits if sp != "test_dense"]
             else:
                 dense_ok, existing_dm = _is_dense_build_complete(ds_root)
-                if not dense_ok:
-                    try:
+                try:
+                    if not dense_ok:
                         dense_meta = build_sealed_dense_split(
                             dataset_dir=ds_root,
                             dense_json_path=dense_file,
                             lock_path=lk_path,
                             base_seed=int(freeze.get("seed", cfg_data.get("seed", 405106))),
                         )
-                        dense_parity = _run_dense_layer2_parity(ds_root, cfg_data.get("ppnl_executor_path"))
-                        eval_manifest["dense_unseal_status"] = "completed"
-                        eval_manifest["dense_unseal_meta"] = dense_meta
-                        eval_manifest["dense_layer2_parity"] = dense_parity
-                        eval_manifest["status"] = "in_progress"
-                        _write_json(eval_manifest_path, eval_manifest)
-                    except Exception as exc:
-                        err_msg = f"{type(exc).__name__}: {exc}"
-                        _write_json(
-                            out_dir / "sealed_test_failure.json",
-                            {
-                                "status": "failed_dense_unseal",
-                                "error": err_msg,
-                                "freeze_manifest_sha256": freeze_sha,
-                                "lock_sha256": lock_sha,
-                                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-                            },
-                        )
-                        eval_manifest["dense_unseal_status"] = "failed"
-                        eval_manifest["dense_unseal_error"] = err_msg
-                        if freeze.get("continue_mandatory_on_dense_failure", False):
-                            eval_manifest.setdefault("skipped_splits", {})["test_dense"] = err_msg
-                            eval_manifest["status"] = "in_progress"
-                            _write_json(eval_manifest_path, eval_manifest)
-                            active_splits = [sp for sp in active_splits if sp != "test_dense"]
-                        else:
-                            eval_manifest["status"] = "failed_dense_unseal"
-                            _write_json(eval_manifest_path, eval_manifest)
-                            raise
-                else:
-                    if eval_manifest.get("dense_unseal_meta") is None:
-                        eval_manifest["dense_unseal_meta"] = existing_dm
-                    if eval_manifest.get("dense_layer2_parity") is None:
-                        eval_manifest["dense_layer2_parity"] = _run_dense_layer2_parity(
-                            ds_root, cfg_data.get("ppnl_executor_path")
+                    else:
+                        dense_meta = eval_manifest.get("dense_unseal_meta") or existing_dm
+                    dense_parity = eval_manifest.get("dense_layer2_parity")
+                    if dense_parity is None:
+                        dense_parity = _run_dense_layer2_parity(
+                            ds_root, cfg_data.get("ppnl_executor_path"), require_parity=require_dense_parity
                         )
                     eval_manifest["dense_unseal_status"] = "completed"
+                    eval_manifest["dense_unseal_meta"] = dense_meta
+                    eval_manifest["dense_layer2_parity"] = dense_parity
                     eval_manifest["status"] = "in_progress"
                     _write_json(eval_manifest_path, eval_manifest)
+                except Exception as exc:
+                    err_msg = f"{type(exc).__name__}: {exc}"
+                    _write_json(
+                        out_dir / "sealed_test_failure.json",
+                        {
+                            "status": "failed_dense_unseal",
+                            "error": err_msg,
+                            "freeze_manifest_sha256": freeze_sha,
+                            "lock_sha256": lock_sha,
+                            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+                    eval_manifest["dense_unseal_status"] = "failed"
+                    eval_manifest["dense_unseal_error"] = err_msg
+                    if freeze.get("continue_mandatory_on_dense_failure", False):
+                        eval_manifest.setdefault("skipped_splits", {})["test_dense"] = err_msg
+                        eval_manifest["status"] = "in_progress"
+                        _write_json(eval_manifest_path, eval_manifest)
+                        active_splits = [sp for sp in active_splits if sp != "test_dense"]
+                    else:
+                        eval_manifest["status"] = "failed_dense_unseal"
+                        _write_json(eval_manifest_path, eval_manifest)
+                        raise
 
         expected_quotas = freeze.get("expected_split_quotas")
         non_dense_hashes = freeze.get("non_dense_split_file_sha256") or {}

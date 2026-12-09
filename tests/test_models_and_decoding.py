@@ -866,8 +866,8 @@ def test_step4_step5_p1_p2_freeze_lock_and_export_guards(small_dataset_dir: Path
     out_cont = tmp_path / "out_cont"
     out_cont.mkdir(parents=True, exist_ok=True)
 
-    # Concurrent OS flock check
-    run_lk_fh = (out_cont / ".test_once.run.lock").open("a+", encoding="utf-8")
+    # Concurrent OS flock check (anchored next to permanent lock path!)
+    run_lk_fh = lk_cont.with_name(lk_cont.name + ".run.lock").open("a+", encoding="utf-8")
     fcntl.flock(run_lk_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     try:
         with pytest.raises(ContractError, match="concurrent execution forbidden"):
@@ -1054,11 +1054,37 @@ def test_lock_without_manifest_resume_pred_hashes_strict_scope_and_bootstrap(
 
     # 1) Simulate crash right after writing permanent lock BEFORE eval_manifest.json exists!
     lk = tmp_path / "crash_window.lock"
+    out_dir = tmp_path / "out_crash_window"
     lk.write_text(
-        json.dumps({"freeze_manifest_sha256": freeze_sha, "opened_at_utc": "2026-12-10T00:00:00+00:00"}),
+        json.dumps({
+            "freeze_manifest_sha256": freeze_sha,
+            "eval_manifest_path": str((out_dir / "eval_manifest.json").resolve()),
+            "opened_at_utc": "2026-12-10T00:00:00+00:00",
+        }),
         encoding="utf-8",
     )
-    out_dir = tmp_path / "out_crash_window"
+    # Resuming into a DIFFERENT output_dir under the same permanent lock MUST be rejected!
+    with pytest.raises(ContractError, match="Resume output_dir mismatch"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_p,
+            lock_path=lk, output_dir=tmp_path / "wrong_other_dir", ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, resume_interrupted=True,
+            runner_factory=lambda a, s, d: ScriptedMockRunner(),
+        )
+    # Mismatched git_commit in freeze_manifest MUST be rejected BEFORE locking!
+    bad_git_fm = tmp_path / "fm_bad_git.json"
+    bad_git_fm.write_text(
+        json.dumps({"seed": 405106, "git_commit": "0000000000000000000000000000000000000000", "splits": ["test_id"], "arms": [{"arm_id": "a", "exp_name": "m3_std_stcot", "checkpoint_dir": "mock"}]}),
+        encoding="utf-8",
+    )
+    lk_bad_git = tmp_path / "bad_git.lock"
+    with pytest.raises(ContractError, match="Git HEAD mismatch"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=bad_git_fm,
+            lock_path=lk_bad_git, output_dir=tmp_path / "out_bad_git", ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, runner_factory=lambda a, s, d: ScriptedMockRunner(),
+        )
+    assert not lk_bad_git.exists()
     # Mismatched freeze_sha must still be rejected!
     other_fm = tmp_path / "fm_other.json"
     other_fm.write_text(
@@ -1131,6 +1157,54 @@ def test_lock_without_manifest_resume_pred_hashes_strict_scope_and_bootstrap(
             ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
             eval_manifest_path=em_path,
         )
+
+    # 5) Removing pred_G.jsonl key from eval_manifest pred_files_sha256 MUST fail BOTH resume AND strict export!
+    em_obj = json.loads(em_path.read_text(encoding="utf-8"))
+    del em_obj["completed"]["m3_std_sample_mean:test_id"]["pred_files_sha256"]["pred_G.jsonl"]
+    em_path.write_text(json.dumps(em_obj, indent=2), encoding="utf-8")
+    with pytest.raises(ContractError, match="pred_files_sha256 keys"):
+        run_mod.run_sealed_test_once(
+            cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=freeze_p,
+            lock_path=lk, output_dir=out_dir, ledger=ledger,
+            unlock_sealed_test=True, confirm_once=True, resume_interrupted=True,
+            runner_factory=lambda a, s, d: ScriptedMockRunner(),
+        )
+    with pytest.raises(ContractError, match="pred_files_sha256 keys"):
+        export_mod.build_summary_bundle(
+            ledger_path=tmp_path / "runs" / "cost_ledger.jsonl",
+            eval_manifest_path=em_path,
+        )
+
+    # 6) require_dense_layer2_parity=True with missing ppnl_executor_path MUST route to dense failure (never None+completed)!
+    from tests.conftest import make_synthetic_pool, write_fake_ppnl_json
+    d_envs, d_tasks = make_synthetic_pool(80, seed=61616, tasks_per_env=8)
+    all_std = set()
+    for sp in ("train", "dev", "test_id", "test_ood"):
+        all_std.update(load_split_bundle(small_dataset_dir, sp).envs_by_hash.keys())
+    clean_e = {eh: v for eh, v in d_envs.items() if eh not in all_std}
+    clean_t = {eh: d_tasks[eh] for eh in clean_e}
+    clean_dense_j = write_fake_ppnl_json(tmp_path / "dense_noparity.json", clean_e, clean_t)
+    fm_req_par = tmp_path / "fm_req_par.json"
+    fm_req_par.write_text(
+        json.dumps({
+            "seed": 405106,
+            "splits": ["test_id", "test_dense"],
+            "continue_mandatory_on_dense_failure": True,
+            "require_dense_layer2_parity": True,
+            "arms": [{"arm_id": "m3_std_stcot", "exp_name": "m3_std_stcot", "checkpoint_dir": "mock"}],
+        }),
+        encoding="utf-8",
+    )
+    em_par = run_mod.run_sealed_test_once(
+        cfg_data=cfg_data, dataset_dir=small_dataset_dir, freeze_manifest_path=fm_req_par,
+        lock_path=tmp_path / "req_par.lock", output_dir=tmp_path / "out_req_par", ledger=ledger,
+        unlock_sealed_test=True, confirm_once=True, sealed_dense_file_override=clean_dense_j,
+        runner_factory=lambda a, s, d: ScriptedMockRunner(),
+    )
+    assert em_par["status"] == "completed_without_dense"
+    assert em_par["dense_unseal_status"] == "failed"
+    assert "test_dense" in em_par["skipped_splits"]
+
 
 
 
