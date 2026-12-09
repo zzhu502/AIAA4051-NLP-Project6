@@ -90,12 +90,21 @@ def resolve_experiment_spec(
     *,
     primary_selection_path: Path | str = "artifacts/runs/primary_selection.json",
     overrides: Optional[Mapping[str, Any]] = None,
+    run_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     exps = cfg_data.get("experiments", {})
     if exp_name not in exps:
         raise ContractError(f"Unknown experiment {exp_name!r}. Available: {sorted(exps.keys())}")
     spec = dict(exps[exp_name])
     spec["exp_name"] = exp_name
+    spec["exp_id"] = run_name or exp_name
+    data_profile = str(spec.get("data_profile", "standard"))
+    profiles = cfg_data.get("data_profiles") or {"standard": cfg_data.get("dataset_dir", "artifacts/data/standard")}
+    if data_profile not in profiles:
+        raise ContractError(f"Unknown data_profile {data_profile!r}; available: {sorted(profiles.keys())}")
+    spec["data_profile"] = data_profile
+    spec["train_dataset_dir"] = str(profiles[data_profile])
+    spec["eval_dataset_dir"] = str(profiles.get("standard", cfg_data.get("dataset_dir", "artifacts/data/standard")))
 
     model_key = spec["model_key"]
     if model_key == "PRIMARY":
@@ -189,6 +198,7 @@ def evaluate_runner_on_split(
     pb = prompt_builder or PromptBuilder()
 
     exp_name = str(spec["exp_name"])
+    exp_id = str(spec.get("exp_id", exp_name))
     cot_style = spec.get("verify_cot_style")
     use_state = bool(spec.get("repair_use_state", False))
     feedback_fmt = "state" if use_state else "basic"
@@ -203,7 +213,7 @@ def evaluate_runner_on_split(
     arms_s = list(spec.get("eval_arms_s", ["s_greedy"]))
 
     gen_cache = InitialGenCache()
-    cond_prefix = f"{exp_name}:{split}"
+    cond_prefix = f"{exp_id}:{split}"
 
     # 1. Direct Generate G (populates shared InitialGenCache)
     g_preds = run_generate_panel(
@@ -413,7 +423,9 @@ def evaluate_runner_on_split(
         "git_commit": _git_head(),
         "mode": mode,
         "split": split,
+        "exp_id": exp_id,
         "exp_name": exp_name,
+        "data_profile": spec.get("data_profile", "standard"),
         "model_key": spec["model_key"],
         "model_id": spec["model_id"],
         "n_params": resolved_n_params,
@@ -454,6 +466,7 @@ def train_and_build_runner(
     *,
     spec: Mapping[str, Any],
     dataset_dir: Path | str,
+    eval_dataset_dir: Optional[Path | str] = None,
     run_dir: Path | str,
     mode: str,
     ledger: CostLedger,
@@ -533,13 +546,14 @@ def train_and_build_runner(
             seed=int(spec.get("seed", 405106)),
             pilot_at_update=attach_pilot,
             pilot_probe_split=probe_split,
-            condition_label=f"{spec['exp_name']}:{mode}:{task_sub}",
+            condition_label=f"{spec.get('exp_id', spec['exp_name'])}:{mode}:{task_sub}",
             phase_label=phase_label,
             save_checkpoint=True,
         )
         m = train_one(
             t_cfg,
             dataset_dir=dataset_dir,
+            eval_dataset_dir=eval_dataset_dir,
             output_dir=out_dir / f"train_{task_sub}",
             allowed_splits=allowed,
             prompt_builder=prompt_builder,
@@ -891,13 +905,16 @@ def main() -> None:
         "fallback_pool_ctrl": args.fallback_pool_ctrl,
         "max_rounds": args.max_rounds,
     }
+    run_name = args.run_name or args.exp
     spec = resolve_experiment_spec(
         cfg_data,
         args.exp,
         primary_selection_path=args.primary_selection,
         overrides=overrides,
+        run_name=run_name,
     )
-    run_name = args.run_name or args.exp
+    train_dataset_dir = args.dataset_dir or spec["train_dataset_dir"]
+    eval_dataset_dir = args.dataset_dir or spec["eval_dataset_dir"]
     run_dir = Path(args.output_dir) if args.output_dir else Path(cfg_data["runs_dir"]) / args.mode / run_name
     eval_split = "inner_val" if args.mode == "inner_val" else "dev"
     phase_label = args.phase_label or ("tune" if args.mode == "inner_val" else "train")
@@ -914,7 +931,8 @@ def main() -> None:
     decoding = DecodingConfig(constrained_decoding=args.constrained_decoding)
     runner, n_params, train_manifests = train_and_build_runner(
         spec=spec,
-        dataset_dir=dataset_dir,
+        dataset_dir=train_dataset_dir,
+        eval_dataset_dir=eval_dataset_dir,
         run_dir=run_dir,
         mode=args.mode,
         ledger=ledger,
@@ -934,7 +952,7 @@ def main() -> None:
 
     try:
         summary = evaluate_runner_on_split(
-            dataset_dir=dataset_dir,
+            dataset_dir=eval_dataset_dir,
             split=eval_split,
             mode=args.mode,
             runner=runner,

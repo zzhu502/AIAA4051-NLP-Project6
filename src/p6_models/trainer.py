@@ -745,6 +745,7 @@ def train_one(
     cfg: TrainConfig,
     *,
     dataset_dir: Path | str,
+    eval_dataset_dir: Optional[Path | str] = None,
     output_dir: Path | str,
     allowed_splits: Optional[AbstractSet[str]] = None,
     prompt_builder: Optional[PromptBuilder] = None,
@@ -753,13 +754,14 @@ def train_one(
     """Train one Seq2Seq model under explicit split whitelist, <= 3 epochs, and optional continuous Pilot."""
     pb = prompt_builder or PromptBuilder()
     ds_root = Path(dataset_dir)
+    eval_ds_root = Path(eval_dataset_dir) if eval_dataset_dir is not None else ds_root
     out_root = assert_safe_output_path(output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
     data_manifest_sha = file_sha256(ds_root / "data_manifest.json")
 
     train_bundle = load_split_bundle(ds_root, cfg.train_split, allowed_splits=allowed_splits, include_private_targets=True)
     eval_bundle = (
-        load_split_bundle(ds_root, cfg.eval_split, allowed_splits=allowed_splits, include_private_targets=True)
+        load_split_bundle(eval_ds_root, cfg.eval_split, allowed_splits=allowed_splits, include_private_targets=True)
         if cfg.eval_split is not None
         else None
     )
@@ -810,7 +812,7 @@ def train_one(
         probe_bundle = (
             eval_bundle
             if (eval_bundle is not None and probe_split == cfg.eval_split)
-            else load_split_bundle(ds_root, probe_split, allowed_splits=allowed_splits, include_private_targets=True)
+            else load_split_bundle(eval_ds_root, probe_split, allowed_splits=allowed_splits, include_private_targets=True)
         )
         probes = select_stratified_pilot_probes(probe_bundle, pb, cfg)
         pilot_cb = ContinuousPilotCallback(

@@ -2,6 +2,10 @@
   "schema_version": "1.0",
   "seed": 405106,
   "dataset_dir": "artifacts/data/standard",
+  "data_profiles": {
+    "standard": "artifacts/data/standard",
+    "aug": "artifacts/data/aug"
+  },
   "runs_dir": "artifacts/runs",
   "ledger_path": "artifacts/runs/cost_ledger.jsonl",
   "ppnl_single_goal_dir": ".cache/ppnl_official/ppnl-spatial-temporal-reasoning/single_goal",
@@ -25,6 +29,7 @@
   },
   "experiments": {
     "m0_flan_t5_small": {
+      "data_profile": "standard",
       "model_key": "flan_t5_small",
       "training_regime": "per_task",
       "verify_cot_style": null,
@@ -46,6 +51,7 @@
       "fallback_pool_ctrl": "none"
     },
     "m0_bart_base": {
+      "data_profile": "standard",
       "model_key": "bart_base",
       "training_regime": "per_task",
       "verify_cot_style": null,
@@ -67,6 +73,7 @@
       "fallback_pool_ctrl": "none"
     },
     "m0_flan_t5_base": {
+      "data_profile": "standard",
       "model_key": "flan_t5_base",
       "training_regime": "per_task",
       "verify_cot_style": null,
@@ -87,7 +94,8 @@
       "fallback_pool_e2e": "none",
       "fallback_pool_ctrl": "none"
     },
-    "mt_stcot": {
+    "m3_std_stcot": {
+      "data_profile": "standard",
       "model_key": "PRIMARY",
       "training_regime": "multitask",
       "verify_cot_style": "indexed",
@@ -108,7 +116,8 @@
       "fallback_pool_e2e": "g_r1_r2",
       "fallback_pool_ctrl": "r1_r2"
     },
-    "mt_rf_weighted": {
+    "m3_std_rf_weighted": {
+      "data_profile": "standard",
       "model_key": "PRIMARY",
       "training_regime": "multitask",
       "verify_cot_style": "indexed",
@@ -129,7 +138,8 @@
       "fallback_pool_e2e": "g_r1_r2",
       "fallback_pool_ctrl": "r1_r2"
     },
-    "mt_delta_goal": {
+    "m3_std_delta_goal": {
+      "data_profile": "standard",
       "model_key": "PRIMARY",
       "training_regime": "multitask",
       "verify_cot_style": "indexed",
@@ -143,6 +153,28 @@
       "lr_scheduler_type": "linear",
       "loss_mode": "sample_mean",
       "rf_fail_weight": 3.0,
+      "verdict_token_weight": 1.0,
+      "max_rounds": 2,
+      "eval_arms_e": ["greedy", "grammar", "wholepath_ban", "cpat"],
+      "eval_arms_s": ["s_greedy", "s_grammar", "s_soft_tabu"],
+      "fallback_pool_e2e": "g_r1_r2",
+      "fallback_pool_ctrl": "r1_r2"
+    },
+    "m3_aug_stcot": {
+      "data_profile": "aug",
+      "model_key": "PRIMARY",
+      "training_regime": "multitask",
+      "verify_cot_style": "indexed",
+      "repair_use_state": true,
+      "numbered_actions": true,
+      "include_delta_to_goal": false,
+      "interleaved_plan_cot": false,
+      "num_train_epochs": 3.0,
+      "per_device_train_batch_size": 4,
+      "gradient_accumulation_steps": 1,
+      "lr_scheduler_type": "linear",
+      "loss_mode": "token_mean",
+      "rf_fail_weight": 1.0,
       "verdict_token_weight": 1.0,
       "max_rounds": 2,
       "eval_arms_e": ["greedy", "grammar", "wholepath_ban", "cpat"],

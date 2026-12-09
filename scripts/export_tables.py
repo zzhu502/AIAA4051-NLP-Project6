@@ -96,6 +96,7 @@ def build_summary_bundle(
     run_dirs: Sequence[Path | str],
     ledger_path: Path | str,
     primary_selection_path: Optional[Path | str] = None,
+    exclude_exp_prefixes: Sequence[str] = (),
 ) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     cases_by_run: Dict[str, List[Dict[str, Any]]] = {}
@@ -106,6 +107,9 @@ def build_summary_bundle(
         if not s_path.is_file():
             continue
         summary = json.loads(s_path.read_text(encoding="utf-8"))
+        exp_id = str(summary.get("exp_id", summary["exp_name"]))
+        if exclude_exp_prefixes and any(exp_id.startswith(pfx) for pfx in exclude_exp_prefixes):
+            continue
         d_path = rdir / "diagnostics.json"
         diag = json.loads(d_path.read_text(encoding="utf-8")) if d_path.is_file() else {}
 
@@ -325,6 +329,12 @@ def main() -> None:
     parser.add_argument("--ledger-path", default="artifacts/runs/cost_ledger.jsonl")
     parser.add_argument("--primary-selection", default="artifacts/runs/primary_selection.json")
     parser.add_argument("--out-dir", default="artifacts/runs/reports")
+    parser.add_argument(
+        "--exclude-exp-prefix",
+        action="append",
+        default=[],
+        help="Exclude matching exp_id prefixes from result tables while preserving full cost ledger totals.",
+    )
     args = parser.parse_args()
 
     out_dir = assert_safe_output_path(args.out_dir)
@@ -333,6 +343,7 @@ def main() -> None:
         run_dirs=args.run_dirs,
         ledger_path=args.ledger_path,
         primary_selection_path=args.primary_selection,
+        exclude_exp_prefixes=args.exclude_exp_prefix,
     )
     md = render_markdown_tables(bundle)
     (out_dir / "summary_bundle.json").write_text(
