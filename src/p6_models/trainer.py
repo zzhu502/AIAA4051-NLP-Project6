@@ -973,6 +973,15 @@ def train_one(
         for h in trainer.state.log_history
         if "eval_loss" in h
     ]
+    pre_clip_norms = [
+        float(h["grad_norm"])
+        for h in trainer.state.log_history
+        if "grad_norm" in h and h["grad_norm"] is not None and math.isfinite(float(h["grad_norm"]))
+    ]
+    non_finite_logged = sum(
+        1 for h in trainer.state.log_history
+        if "grad_norm" in h and (h["grad_norm"] is None or not math.isfinite(float(h["grad_norm"])))
+    )
     manifest = {
         "git_commit": _git_commit_or_none(),
         "data_manifest_sha256": data_manifest_sha,
@@ -997,8 +1006,10 @@ def train_one(
             "pure_train_wall_seconds": round(pure_train_wall_s, 4),
             "peak_vram_allocated_mb": peak_alloc,
             "peak_vram_reserved_mb": peak_res,
-            "max_pre_clip_grad_norm": round(max(grad_cb.pre_clip_grad_norms), 4) if grad_cb.pre_clip_grad_norms else None,
-            "non_finite_grad_steps": grad_cb.non_finite_grad_count,
+            "max_pre_clip_grad_norm": round(max(pre_clip_norms), 4) if pre_clip_norms else (
+                round(max(grad_cb.pre_clip_grad_norms), 4) if grad_cb.pre_clip_grad_norms else None
+            ),
+            "non_finite_grad_steps": max(grad_cb.non_finite_grad_count, non_finite_logged),
             "actual_optimizer_updates": grad_cb.actual_optimizer_updates,
             "skipped_updates": grad_cb.skipped_updates,
         },
