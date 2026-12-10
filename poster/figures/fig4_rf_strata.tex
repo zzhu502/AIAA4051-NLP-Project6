@@ -1,0 +1,84 @@
+% Poster Figure 4: Row-First Stratum Solve Breakdown on Sealed test_dense and test_ood
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={group size=2 by 1, horizontal sep=1.75cm},
+    height=5.3cm,
+    width=11.45cm,
+    ymin=0, ymax=56,
+    ytick={0, 10, 20, 30, 40, 50},
+    ymajorgrids=true,
+    grid style={dashed, gray!30, line width=0.7pt},
+    axis x line*=bottom,
+    axis y line*=left,
+    axis line style={line width=1.1pt, slatecol!80},
+    tick label style={font=\sffamily\fontsize{13.5}{16}\selectfont},
+    label style={font=\sffamily\fontsize{14.5}{17.5}\selectfont\bfseries, color=navycol},
+    title style={font=\sffamily\fontsize{14.5}{17.5}\selectfont\bfseries, color=navycol, yshift=1pt},
+    enlarge x limits=0.18
+]
+
+% Panel (a): test_dense (RF_valid=29, RF_fail_reorder=25, RF_fail_detour=6)
+\nextgroupplot[
+    ybar stacked,
+    bar width=25pt,
+    title={(a) \texttt{test\_dense} (29 RF-v / 25 Reord / 6 Det)},
+    ylabel={Solved Tasks (/60)},
+    symbolic x coords={RF, StdG, StdE, AugG, AugE},
+    xtick=data,
+    xticklabels={RF, \texttt{std}\\$G$, \texttt{std}\\$E_{\text{cpat}}$, \texttt{aug4k}\\$G$, \texttt{aug4k}\\$E_{\text{cpat}}$},
+    xticklabel style={align=center, font=\sffamily\fontsize{13}{15.5}\selectfont},
+    legend style={
+        at={(1.09, 1.24)},
+        anchor=south,
+        legend columns=3,
+        draw=none,
+        fill=none,
+        font=\sffamily\fontsize{14}{16.5}\selectfont,
+        column sep=18pt
+    }
+]
+\addplot[fill=navycol!65, draw=navycol!90!black, line width=0.8pt] coordinates {
+    (RF, 29) (StdG, 28) (StdE, 29) (AugG, 14) (AugE, 23)
+};
+\addplot[fill=tealcol!82, draw=tealcol!95!black, line width=0.8pt] coordinates {
+    (RF, 0) (StdG, 1) (StdE, 8) (AugG, 10) (AugE, 20)
+};
+\addplot[fill=ambercol!88, draw=ambercol!95!black, line width=0.8pt] coordinates {
+    (RF, 0) (StdG, 0) (StdE, 1) (AugG, 0) (AugE, 0)
+};
+\node[font=\sffamily\fontsize{13.5}{15.5}\selectfont\bfseries] at (axis cs:RF,32.5) {29};
+\node[font=\sffamily\fontsize{13.5}{15.5}\selectfont\bfseries] at (axis cs:StdG,32.5) {29};
+\node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, text=tealcol!80!black] at (axis cs:StdE,41.5) {38};
+\node[font=\sffamily\fontsize{13.5}{15.5}\selectfont\bfseries] at (axis cs:AugG,27.5) {24};
+\node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, text=purplecol!90!black] at (axis cs:AugE,46.5) {43};
+\node[font=\sffamily\fontsize{12}{14}\selectfont\bfseries, text=white] at (axis cs:AugE,33.0) {20/25};
+\legend{\texttt{RF\_valid}, \texttt{RF\_fail\_reorder}, \texttt{RF\_fail\_detour}}
+
+% Panel (b): test_ood (RF_valid=39, RF_fail_reorder=16, RF_fail_detour=5)
+\nextgroupplot[
+    ybar stacked,
+    bar width=25pt,
+    title={(b) \texttt{test\_ood} (39 RF-v / 16 Reord / 5 Det)},
+    symbolic x coords={RF, StdG, StdE, AugG, AugE},
+    xtick=data,
+    xticklabels={RF, \texttt{std}\\$G$, \texttt{std}\\$E_{\text{cpat}}$, \texttt{aug4k}\\$G$, \texttt{aug4k}\\$E_{\text{cpat}}$},
+    xticklabel style={align=center, font=\sffamily\fontsize{13}{15.5}\selectfont}
+]
+\addplot[fill=navycol!65, draw=navycol!90!black, line width=0.8pt] coordinates {
+    (RF, 39) (StdG, 37) (StdE, 39) (AugG, 25) (AugE, 33)
+};
+\addplot[fill=tealcol!82, draw=tealcol!95!black, line width=0.8pt] coordinates {
+    (RF, 0) (StdG, 0) (StdE, 6) (AugG, 8) (AugE, 14)
+};
+\addplot[fill=ambercol!88, draw=ambercol!95!black, line width=0.8pt] coordinates {
+    (RF, 0) (StdG, 0) (StdE, 0) (AugG, 0) (AugE, 1)
+};
+\node[font=\sffamily\fontsize{13.5}{15.5}\selectfont\bfseries] at (axis cs:RF,42.5) {39};
+\node[font=\sffamily\fontsize{13.5}{15.5}\selectfont\bfseries] at (axis cs:StdG,40.5) {37};
+\node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, text=tealcol!80!black] at (axis cs:StdE,48.5) {45};
+\node[font=\sffamily\fontsize{13.5}{15.5}\selectfont\bfseries] at (axis cs:AugG,36.5) {33};
+\node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, text=purplecol!90!black] at (axis cs:AugE,51.5) {48};
+\node[font=\sffamily\fontsize{12}{14}\selectfont\bfseries, text=white] at (axis cs:AugE,40.0) {14/16};
+
+\end{groupplot}
+\end{tikzpicture}

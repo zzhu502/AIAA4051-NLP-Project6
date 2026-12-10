@@ -1,0 +1,370 @@
+% ============================================================================
+% AIAA 4051 NLP Project 6 — Print-Grade Academic Poster (56cm x 86cm Portrait)
+% ============================================================================
+\documentclass[12pt]{article}
+
+% Exact physical print geometry: 56.0cm x 86.0cm (1587.40 x 2437.80 pts)
+\usepackage[
+    paperwidth=56cm,
+    paperheight=86cm,
+    left=1.8cm,
+    right=1.8cm,
+    top=1.20cm,
+    bottom=1.20cm
+]{geometry}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{fix-cm}
+\usepackage{anyfontsize}
+\usepackage[scaled=0.95]{helvet}
+\usepackage{courier} % Pure Type-1 vector monospace (0 bitmap PK fonts)
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{microtype}
+
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{sfmath}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,backgrounds,fit,patterns,shapes.geometric}
+\usepackage{pgfplots}
+\usetikzlibrary{pgfplots.groupplots}
+\pgfplotsset{compat=1.18}
+
+% No page numbers or headers
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+% Unified Report Color Palette
+\definecolor{navycol}{HTML}{1B3B6F}
+\definecolor{tealcol}{HTML}{0E7C7B}
+\definecolor{ambercol}{HTML}{D97706}
+\definecolor{crimsoncol}{HTML}{B91C1C}
+\definecolor{purplecol}{HTML}{6D28D9}
+\definecolor{slatecol}{HTML}{475569}
+\definecolor{inkcol}{HTML}{1E293B}
+\definecolor{softbg}{HTML}{F8FAFC}
+\definecolor{rulegray}{HTML}{CBD5E1}
+
+\color{inkcol}
+
+% Typography Hierarchy (print-readable at 1.5-2m on 56cm x 86cm)
+\newcommand{\bodyfont}{\fontsize{16.8}{20.8}\selectfont}
+\newcommand{\smallbody}{\fontsize{15.0}{18.8}\selectfont}
+\newcommand{\capfont}{\fontsize{14.0}{17.4}\selectfont}
+\newcommand{\tblfont}{\fontsize{13.8}{17.0}\selectfont}
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\sig}[1]{\textbf{\textcolor{tealcol!88!black}{#1}}}
+\newcommand{\cpat}{CPAT}
+\newcommand{\stcot}{ST-CoT}
+
+% Minimalist RQIQN-Inspired Section Heading (crisp accent rule, zero heavy box)
+\newcommand{\postersec}[2]{%
+    {\noindent\fontsize{25}{29}\selectfont\bfseries\color{navycol}%
+        \textcolor{tealcol}{#1}\hspace{0.30em}#2\par}%
+    \vspace{0.10cm}%
+    \noindent{\color{tealcol}\rule{3.8cm}{2.4pt}}{\color{navycol!22}\rule{\dimexpr\linewidth-3.8cm\relax}{1.2pt}}\par%
+    \vspace{0.16cm}%
+}
+
+% Subtle Callout Box (thin left accent bar, light neutral fill)
+\newtcolorbox{accentcard}[2][tealcol]{%
+    enhanced,
+    breakable=false,
+    colback=#1!5,
+    colframe=#1!24,
+    boxrule=0.7pt,
+    borderline west={3.0pt}{0pt}{#1},
+    arc=3.5pt,
+    left=9pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=0.18cm, after skip=0.22cm,
+    fontupper=\smallbody,
+    title={\fontsize{15.2}{18.5}\selectfont\bfseries\color{#1!85!black}#2},
+    coltitle=#1!85!black,
+    attach title to upper={\hspace{0.40em}},
+    colbacktitle=#1!5
+}
+
+% Compact bullet list styling for posters
+\setlist[itemize]{leftmargin=1.05em, itemsep=3pt, topsep=1pt, parsep=0pt, label=\textcolor{tealcol}{\scriptsize$\blacksquare$}}
+
+\begin{document}
+\bodyfont
+
+% ============================================================================
+% ZONE 1: TOP FULL-WIDTH HEADER BANNER + 4 KPI METRIC BADGES
+% ============================================================================
+\begin{tcolorbox}[
+    enhanced,
+    width=\textwidth,
+    colback=navycol,
+    colframe=navycol,
+    boxrule=0pt,
+    borderline south={4.0pt}{0pt}{tealcol},
+    arc=6pt,
+    left=1.0cm, right=1.0cm, top=0.48cm, bottom=0.48cm,
+    before skip=0pt, after skip=0.35cm
+]
+    {\fontsize{15.5}{18.5}\selectfont\bfseries\color{tealcol!32!white}%
+        HKUST (GUANGZHOU) \enspace$\cdot$\enspace AI THRUST, INFORMATION HUB \enspace$\cdot$\enspace AIAA 4051 NATURAL LANGUAGE PROCESSING (PROJECT 6)\par}
+    \vspace{0.18cm}
+    {\fontsize{58}{63}\selectfont\bfseries\color{white}%
+        Counterfactual Prefix-Action Tabu Decoding\par}
+    \vspace{0.10cm}
+    {\fontsize{31}{36}\selectfont\color{white!92!tealcol}%
+        for Generate--Verify--Repair Grid Path Planning with Small Encoder--Decoder Models\par}
+    \vspace{0.24cm}
+    {\fontsize{20.5}{25}\selectfont\bfseries\color{white}%
+        Zihong Zhu {\normalfont\color{white!82!navycol}(\texttt{00000000})} \qquad
+        Yiyang Cai {\normalfont\color{white!82!navycol}(\texttt{00000000})} \qquad
+        Kedao Feng {\normalfont\color{white!82!navycol}(\texttt{00000000})}\par}
+\end{tcolorbox}
+
+% 4 High-Impact KPI Highlight Badges (fits strictly inside 52.40cm with 0 overfull)
+\noindent%
+\begin{tikzpicture}[
+    kpi/.style={
+        draw=#1!30,
+        fill=#1!5,
+        rounded corners=4.5pt,
+        line width=0.9pt,
+        minimum width=12.56cm,
+        minimum height=2.52cm,
+        anchor=north west
+    }
+]
+    % Card 1
+    \node[kpi=tealcol] (k1) at (0, 0) {};
+    \fill[tealcol, rounded corners=2pt] (0, 0) rectangle (0.20, -2.52);
+    \node[anchor=north west, align=left, inner sep=0pt] at (0.48, -0.18) {%
+        {\fontsize{26}{29}\selectfont\bfseries\color{tealcol!88!black} 76.7\% / 75.0\% / 63.3\%}\\[2pt]
+        {\fontsize{14.2}{17}\selectfont\color{inkcol} Primary E2E SR (\texttt{id}/\texttt{ood}/\texttt{dense})}\\
+        {\fontsize{13.5}{16}\selectfont\bfseries\color{slatecol} +13.3--15.0 pp vs.\ Direct $G$ (18/18 CI $>0$)}
+    };
+
+    % Card 2
+    \node[kpi=crimsoncol] (k2) at (13.22, 0) {};
+    \fill[crimsoncol, rounded corners=2pt] (13.22, 0) rectangle (13.42, -2.52);
+    \node[anchor=north west, align=left, inner sep=0pt] at (13.70, -0.18) {%
+        {\fontsize{26}{29}\selectfont\bfseries\color{crimsoncol!90!black} 0\% R1 Repeat}\\[2pt]
+        {\fontsize{14.2}{17}\selectfont\color{inkcol} Eliminates Verbatim Collapse}\\
+        {\fontsize{13.5}{16}\selectfont\bfseries\color{slatecol} vs.\ 90.9--96.8\% Greedy Repeat (0/76)}
+    };
+
+    % Card 3
+    \node[kpi=purplecol] (k3) at (26.44, 0) {};
+    \fill[purplecol, rounded corners=2pt] (26.44, 0) rectangle (26.64, -2.52);
+    \node[anchor=north west, align=left, inner sep=0pt] at (26.92, -0.18) {%
+        {\fontsize{26}{29}\selectfont\bfseries\color{purplecol!90!black} 80.0\% / 71.7\% Peak}\\[2pt]
+        {\fontsize{14.2}{17}\selectfont\color{inkcol} De-Shortcutted OOD \& Dense E2E}\\
+        {\fontsize{13.5}{16}\selectfont\bfseries\color{slatecol} \texttt{aug\_noswap\_4k} + CPAT (20/25 Reorder)}
+    };
+
+    % Card 4
+    \node[kpi=navycol] (k4) at (39.66, 0) {};
+    \fill[navycol, rounded corners=2pt] (39.66, 0) rectangle (39.86, -2.52);
+    \node[anchor=north west, align=left, inner sep=0pt] at (40.14, -0.18) {%
+        {\fontsize{26}{29}\selectfont\bfseries\color{navycol} 7.15 GPU-h $\cdot$ 8 GB}\\[2pt]
+        {\fontsize{14.2}{17}\selectfont\color{inkcol} Single RTX 4060 Ti (0 OOM, \texttt{bf16})}\\
+        {\fontsize{13.5}{16}\selectfont\bfseries\color{slatecol} $E_{\text{cpat}}$ 139.1 ms/ex (2.81$\times$ faster than S)}
+    };
+\end{tikzpicture}
+
+\vspace{0.24cm}
+
+% ============================================================================
+% ZONE 2: FULL-WIDTH METHOD ARCHITECTURE BAND
+% ============================================================================
+\postersec{1.}{Unified Generate--Verify--Repair Architecture with CPAT \& Strict E/S Isolation}
+\vspace{0.02cm}
+{\centering\input{figures/fig1_pipeline}\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Figure 1.} One unified \texttt{flan-t5-base} checkpoint (247.6M; $3\times$ smaller than M0) serves \texttt{[GEN]}, \texttt{[VER-COT]}, and \texttt{[REP-STATE]}; initial plans $a^{(0)}$ are shared via \texttt{InitialGenCache}. The \textbf{E Panel} compiles symbolic diagnoses into prefix-action hard bans $b(a,d)$ over $K\le 2$ rounds with early stopping and candidate-pool protection (\textbf{0 regressions}); the \textbf{S Panel} runs inside \texttt{forbid\_online\_executor()} with 0 online executor calls.\par}
+
+\vspace{0.28cm}
+
+% ============================================================================
+% ZONE 3: BALANCED TWO-COLUMN BODY (25.4cm LEFT | 1.6cm GUTTER | 25.4cm RIGHT)
+% ============================================================================
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\noindent%
+\begin{minipage}[t][60.35cm][s]{25.4cm}
+
+% ---------------- LEFT SEC 2: MOTIVATION & PROTOCOL ----------------
+\postersec{2.}{Motivation \& Zero-Leakage Protocol}
+
+\begin{itemize}
+    \item \textbf{Three Failure Mechanisms ($\le 250$M, $\le 4{,}000$ train):} Small seq2seq PPNL $6\times 6$ planners (i) memorize \emph{Row-First} (RF) shortcuts, (ii) suffer \emph{exact-repetition collapse} ($90.9\%$--$96.8\%$ verbatim repeat in greedy repair), and (iii) exhibit \emph{obstacle-set blindness} under neural self-verification.
+    \item \textbf{Environment-Isolated Benchmark (0 Overlap):} Official PPNL 4 files (commit \texttt{5fd0376f}, $18{,}692$ unique tasks / $817$ envs) partitioned by 64-hex \texttt{env\_hash}: \textbf{637 train} ($557$ \texttt{train\_sub} + $80$ \texttt{inner\_val}), \textbf{60 dev}, \textbf{60 \texttt{test\_id}} (1-error), \textbf{60 \texttt{test\_ood}} (2-error), plus \textbf{150 sealed dense envs} (\texttt{test\_dense}, unread until Step 5 \texttt{O\_CREAT|O\_EXCL} lock). Layer-2 AST check vs.\ \texttt{executor-point-sg.py}: \textbf{0 mismatches} on $6{,}306$ std / $174$ dense canonical plans.
+    \item \textbf{Formal One-Shot \texttt{dev} Selection (Matched 4k, \texttt{eval\_split=None}):} Tuned strictly on \texttt{train\_sub}$\to$\texttt{inner\_val} (\texttt{bart} \texttt{no\_repeat\_ngram\_size=0} fix); \texttt{flan-t5-base} won unrounded $\text{Score}_{\text{dev}}$:
+\end{itemize}
+
+\vspace{0.16cm}
+{\centering\tblfont
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{M0 Backbone (3 per-task heads)} & \textbf{Params} & \textbf{G SR (60)} & \textbf{Ver F1 (70)} & \textbf{Ctrl $K{=}1$ (70)} & \textbf{$\text{Score}_{\text{dev}}$ (Raw)} \\
+\midrule
+\rowcolor{tealcol!8} \textbf{\texttt{flan-t5-base} (Winner)} & 247.6M & 1.67\% & \best{61.96\%} & 22.86\% & \sig{0.28826777} \\
+\texttt{flan-t5-small} & 77.0M & \best{5.00\%} & 55.45\% & \best{24.29\%} & 0.28244157 \\
+\texttt{bart-base} & 139.4M & 1.67\% & 57.30\% & \best{24.29\%} & 0.27749677 \\
+\bottomrule
+\end{tabular}\par}
+
+\vfill
+
+% ---------------- LEFT SEC 3: METHOD & THEORY ----------------
+\postersec{3.}{Method \& Theory: \stcot{}, \texttt{sample\_mean}, \& \cpat{}}
+
+\begin{itemize}
+    \item \textbf{Unified Multitask + 15\% Coord Dropout:} One \texttt{flan-t5-base} serves \texttt{[GEN]}, \texttt{[VER-COT]} (step-indexed 0-based trace \texttt{0:r,c ... || V} with 5-gate online consistency), and \texttt{[REP-STATE]} (structured feedback + 15\% synchronized 3-field coordinate dropout).
+    \item \textbf{\texttt{sample\_mean} Loss Normalization:} Equalizes per-example gradients so long Verify traces ($\approx 33$ tok) do not drown short planning sequences ($\approx 6$ tok, $\sim 5.5\times$ imbalance):
+\end{itemize}
+\vspace{-0.18cm}
+\begin{equation}
+    \mathcal{L}_{\text{sample\_mean}}(\mathcal{B}) = \frac{1}{|\mathcal{B}|}\sum_{i \in \mathcal{B}} \left( -\frac{1}{|y_i|} \sum_{j=1}^{|y_i|} \log p_\theta(y_{i,j} \mid x_i, y_{i,<j}) \right)
+\end{equation}
+\vspace{-0.22cm}
+\begin{itemize}
+    \item \textbf{\cpat{} Prefix-Action Tabu Edge:} For plan $a=(a_1,\dots,a_L)$ and failure $d=(t,r)$ ($\mathcal{R}_{\text{step}}=\{\texttt{coll},\texttt{oob},\texttt{illegal}\}$), compile exact hard ban $b(a,d)=(\pi,\bar{u})$ into a SentencePiece/BPE subword prefix trie over $K\le 2$ rounds:
+\end{itemize}
+\vspace{-0.18cm}
+\begin{equation}
+    b(a, d) = \begin{cases}
+        \big((a_1, \dots, a_{t-1}),\; a_t\big), & r \in \mathcal{R}_{\text{step}},\; 1 \le t \le L, \\
+        \big((a_1, \dots, a_L),\; \texttt{EOS}\big), & r = \texttt{goal\_not\_reached},\; t = L + 1.
+    \end{cases}
+\end{equation}
+\vspace{-0.18cm}
+\begin{itemize}
+    \item \textbf{Zero-Regression Safety:} \cpat{} never silently falls back to banned \texttt{EOS} (\textbf{0} \texttt{cpat\_infeasible} events). Valid early stop + deterministic \texttt{g\_r1\_r2} / \texttt{r1\_r2} candidate pool guarantees \textbf{0 regressions}.
+\end{itemize}
+
+\vfill
+
+% ---------------- LEFT SEC 4: SEALED-TEST MAIN RESULTS ----------------
+\postersec{4.}{Sealed-Test Main Results \& Paired Bootstrap}
+
+{\centering\input{figures/fig2_main_results}\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Figure 2.} Headline E2E SR ($N{=}60$/split; \texttt{m0\_t5\_base} \& \texttt{m0\_bart} score $0.0\%$). \texttt{std\_sm} $E_{\text{cpat}}$ beats Row-First on all splits ($+8.3$ to $+15.0$ pp); \texttt{aug\_4k} $E_{\text{cpat}}$ reaches $80.0\%$ OOD and $71.7\%$ dense.\par}
+
+\vspace{0.12cm}
+{\centering\tblfont
+\renewcommand{\arraystretch}{1.04}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}ll rrr r rr rrr r@{}}
+\toprule
+& & \multicolumn{3}{c}{\textbf{Direct $G$ (60)}} & \textbf{Ver (70)} & \multicolumn{2}{c}{\textbf{Ctrl $E$ (70)}} & \multicolumn{3}{c}{\textbf{Primary E2E $E$ (60)}} & \textbf{S E2E} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-6} \cmidrule(lr){7-8} \cmidrule(lr){9-11} \cmidrule(lr){12-12}
+\textbf{Arm} & \textbf{Split} & SR & Feas & Opt & F1 & $K{=}1$ & $K{=}2$ & SR & Feas & Opt & SR \\
+\midrule
+\texttt{m0\_t5\_base} & 3-split$^*$ & 0.0 & 3.9 & 0.0 & 61.8 & 13.8 & 16.2 & 0.0 & 3.9 & 0.0 & 0.0 \\
+\texttt{m0\_t5\_sm} & 3-split$^*$ & 8.9 & 20.6 & 8.9 & 57.8 & 15.7 & 18.1 & 9.4 & 23.3 & 9.4 & 8.9 \\
+\midrule
+\multirow{3}{*}{\texttt{m3\_std\_stcot}}
+ & \texttt{test\_id}    & 60.0 & 65.0 & 60.0 & \best{82.3} & 58.6 & 71.4 & 65.0 & 95.0 & 65.0 & 60.0 \\
+ & \texttt{test\_ood}   & 56.7 & 61.7 & 56.7 & \best{89.9} & 38.6 & 61.4 & 70.0 & 96.7 & 68.3 & 56.7 \\
+ & \texttt{test\_dense} & 45.0 & 46.7 & 45.0 & \best{81.8} & 57.1 & 67.1 & 58.3 & 88.3 & 58.3 & 45.0 \\
+\midrule
+\rowcolor{tealcol!7} & \texttt{test\_id}    & 63.3 & 66.7 & 63.3 & 72.5 & \best{64.3} & \best{80.0} & \sig{76.7} & \best{96.7} & \best{76.7} & 65.0 \\
+\rowcolor{tealcol!7} \textbf{\texttt{m3\_std\_sm}} & \texttt{test\_ood}   & \best{61.7} & \best{63.3} & \best{61.7} & 76.2 & \best{47.1} & \best{68.6} & 75.0 & 96.7 & 75.0 & \best{63.3} \\
+\rowcolor{tealcol!7} \textbf{(Primary)} & \texttt{test\_dense} & \best{48.3} & \best{48.3} & \best{48.3} & 73.8 & \best{68.6} & 74.3 & 63.3 & 88.3 & 63.3 & \best{48.3} \\
+\midrule
+\rowcolor{purplecol!5} & \texttt{test\_id}    & \best{70.0} & \best{73.3} & \best{70.0} & 74.2 & 54.3 & 70.0 & 75.0 & 95.0 & 75.0 & \best{68.3} \\
+\rowcolor{purplecol!5} \textbf{\texttt{m3\_aug\_4k}} & \texttt{test\_ood}   & 55.0 & 60.0 & 55.0 & 76.4 & 38.6 & 65.7 & \best{\color{purplecol}80.0} & \best{98.3} & \best{80.0} & 55.0 \\
+\rowcolor{purplecol!5} \textbf{(De-Shortcut)} & \texttt{test\_dense} & 40.0 & 41.7 & 40.0 & 75.3 & 60.0 & \best{78.6} & \best{\color{purplecol}71.7} & \best{93.3} & \best{71.7} & 40.0 \\
+\bottomrule
+\end{tabular}\par}
+\vspace{0.10cm}
+{\capfont\color{slatecol}\textbf{Table 1.} Aligned by \texttt{sample\_id}; $N{=}60$ (G/E2E), $N{=}70$ (Ver/Ctrl). Pools: M0=\texttt{none}; M3 $E_{\text{cpat}}$=\texttt{r1\_r2} (Ctrl)/\texttt{g\_r1\_r2} (E2E); S=\texttt{none}. $^*$3-split mean (exact \texttt{m0\_t5\_sm} E2E: 13.3/6.7/8.3\%; \texttt{m0\_bart}: 0.0\%). Row-First: \textbf{68.3 / 65.0 / 48.3\%}.\par}
+
+\begin{accentcard}[tealcol]{Paired Cluster Bootstrap ($B{=}2{,}000$, \texttt{env\_hash}) \& $K{=}1{\to}2$:}
+    \textbf{18/18} within-arm \cpat{} tests (\texttt{std\_sm}) have 95\% CI $>0$: E2E vs.\ $G$ \sig{+13.33} $[+5.0,+21.7]$, \sig{+13.33} $[+5.0,+21.7]$, \sig{+15.00} $[+6.7,+25.0]$ pp; Ctrl $K{=}2$ vs.\ $E_{\text{grd}}$ \sig{+21.43} / \sig{+15.71} / \sig{+18.57} pp. Double-error OOD $K{=}2$ rescues \textbf{+15} (\texttt{std\_sm}) / \textbf{+19} (\texttt{aug\_4k}, 0 reg.). \emph{Cross-arm:} \texttt{aug\_4k} vs.\ \texttt{std\_sm} CIs include 0 (e.g., $+8.33\,[-6.67,+23.33]$ pp dense E2E), reported as mechanistically consistent effect-size gains.
+\end{accentcard}
+
+\vfill
+
+% ---------------- LEFT SEC 5: SAME-CHECKPOINT DECODING ABLATION ----------------
+\postersec{5.}{Same-Checkpoint Decoding Ablation}
+
+{\centering\input{figures/fig3_cpat_ablation}\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Figure 3.} All 7 decoding arms on the \emph{identical} frozen \texttt{m3\_std\_sample\_mean} checkpoint. \textbf{(a)} 4-action grammar ($E_{\text{gram}}$) gives \textbf{+0.00 pp} over $E_{\text{greedy}}$ (repeated plans are already syntactically legal); whole-path ban ($E_{\text{whole}}$) adds only $0$--$1.67$ pp E2E (repeats colliding prefix and alters a trailing step). \textbf{(b)} Only prefix-step \cpat{} eliminates Round-1 verbatim repetition (\textbf{90.9\%--96.8\% $\to$ 0\%}, 0/76), yielding \textbf{+11.7--13.3 pp} E2E and \textbf{+15.7--21.4 pp} Ctrl $K{=}2$.\par}
+
+\end{minipage}%
+\hspace{1.6cm}%
+\begin{minipage}[t][60.35cm][s]{25.4cm}
+
+% ---------------- RIGHT SEC 6: DE-SHORTCUTTING & MECHANISTIC INSIGHTS ----------------
+\postersec{6.}{De-Shortcutting \& Mechanistic Insights}
+
+{\centering\input{figures/fig4_rf_strata}\par}
+\vspace{0.10cm}
+{\capfont\color{slatecol}\textbf{Figure 4.} Row-First stratum breakdown ($N{=}60$). Standard \texttt{std\_sm} imitates RF in Direct $G$ ($56/60$ dense, $54/60$ OOD; only $1/25$, $0/16$ reorder). \texttt{aug\_4k} (random BFS + 40/40/20 strata) cuts RF imitation to $13/60$, $6/60$ and solves \textbf{20/25} dense \& \textbf{14/16} OOD reorder tasks under $E_{\text{cpat}}$ (strict 2k pair = 4,000 raw / 3,988 unique, mirroring dense Ctrl $+12.86$ pp \& reorder $13/25$ vs.\ $4/25$).\par}
+
+\begin{accentcard}[crimsoncol]{Bottleneck 1 — Collision Set-Membership Blindness (0/9 across all 8 arms):}
+    \stcot{} localizes \texttt{illegal} ($8$--$9/9$) and \texttt{oob} ($5$--$9/9$; scalar boundary check), yet scores \textbf{0/9} on \texttt{collision} ($4$--$9/9$ false accepts): it computes exact coords but fails unordered tuple lookup $\in\mathcal{O}$ in cross-attention, stalling S panel near $G$. With executor coords, \cpat{} repairs \textbf{15/18} (\texttt{id}), \textbf{9/18} (\texttt{ood}), \textbf{13/18} (\texttt{dense}) collisions.
+\end{accentcard}
+
+\begin{accentcard}[navycol]{Bottleneck 2 — 1-Step Bound (83.3--95.0\%) \& Step 3 Stop-Loss Audit:}
+    Feasibility reaches \textbf{96.7/96.7/88.3\%}; a pure-diagnostic offline +1-step move when feasible routes end at \texttt{dist=1} lifts \texttt{std\_sm} $E_{\text{cpat}}$ to \textbf{56/60 (93.3\%)}, \textbf{57/60 (95.0\%)}, \textbf{50/60 (83.3\%)} (never applied to primary metrics or S). \textbf{Loss trade-off:} \texttt{token\_mean} raises Ver F1 ($82$--$90\%$, 0/35 FP) but drops E2E $-5.0$ to $-11.7$ pp. \textbf{Stopped on \texttt{inner\_val}:} \texttt{swap} aug (0/9 collision gate), Verify \texttt{vw=2.0} (hurt E2E), Min-Turn BFS (Col-First mirror shortcut $41/60$), and \texttt{bs=2} on 2k (collapse $0/60$).
+\end{accentcard}
+
+\vfill
+
+% ---------------- RIGHT SEC 7: CASE STUDIES ----------------
+\postersec{7.}{Representative $6\times 6$ Repair \& Failure Case Studies}
+
+{\centering\input{figures/fig5_case_studies}\par}
+\vspace{0.10cm}
+{\capfont\color{slatecol}\textbf{Figure 5.} Exact Step 5 traces (0-based \texttt{[row,col]}). \textbf{(a)} 2-round detour rescue via accumulated prefix bans. \textbf{(b)} Iterative 2-error OOD recovery ($K{=}1{\to}2$). \textbf{(c)} 10-obstacle \texttt{test\_dense} corridor solved by \texttt{aug\_4k}+\cpat{}. \textbf{(d)} Verbatim \stcot{} trace showing obstacle-set blindness (\texttt{2:3,4} hits \texttt{[3,4]} yet predicts \texttt{valid}).\par}
+
+\vfill
+
+% ---------------- RIGHT SEC 8: COMPUTATIONAL EFFICIENCY ----------------
+\postersec{8.}{Computational Efficiency \& Pareto Frontier}
+
+{\centering\input{figures/fig6_efficiency}\par}
+\vspace{0.10cm}
+{\capfont\color{slatecol}\textbf{Figure 6.} \textbf{(a)} \cpat{} dominates the Pareto frontier: $+4.5$ ms/ex over $E_{\text{greedy}}$ ($134.6{\to}139.1$ ms) \emph{reduces} calls ($1.84{\to}1.81$/ex via R1 early stops) while gaining $+12.78$ pp mean E2E SR, and runs \textbf{2.81$\times$ faster} than $S_{\text{soft}}$ ($391.0$ ms/ex). \textbf{(b)} Total actual GPU spend is \textbf{7.1514 GPU-h} ($35.8\%$ of 20h cap; standalone-equivalent \textbf{7.4953 GPU-h}).\par}
+
+\begin{accentcard}[slatecol]{Single-Ledger Compute Audit (\texttt{cost\_ledger.jsonl}, 143,915 records):}
+    \textbf{GPU (RTX 4060 Ti 8GB, \texttt{bf16}):} \textbf{7.1514 h} Actual / \textbf{7.4953 h} Equiv $\cdot$ Peak VRAM \textbf{4.80 / 5.60 GB} (alloc/res, \textbf{0 OOM}, 0 skipped steps) $\cdot$ \texttt{InitialGenCache} saves \textbf{16,260 calls} ($0.3439$ GPU-h). \textbf{CPU:} \textbf{18.98 s} total ($48{,}373$ online + $36{,}781$ offline exec calls; $0.026$ ms/call = \textbf{13,400$\times$} faster than neural \stcot{}).
+\end{accentcard}
+
+\vfill
+
+% ---------------- RIGHT SEC 9: TAKEAWAYS & REFERENCES ----------------
+\postersec{9.}{Key Takeaways \& Core References}
+
+\begin{itemize}[itemsep=2.5pt]
+    \item \textbf{Closed-Loop Leap:} Unified 247.6M \texttt{flan-t5-base} (\texttt{sample\_mean}+\cpat{}) leaps from $0\%$ (M0) to \textbf{76.7 / 75.0 / 63.3\%} E2E (Feas \textbf{96.7 / 96.7 / 88.3\%}, \textbf{0} regressions, 18/18 CI $>0$).
+    \item \textbf{Prefix Tabu Over Syntax:} \cpat{} cuts $90.9\%$--$96.8\%$ greedy repetition to \textbf{0\%} at $+4.5$ ms/ex; grammar ($+0$ pp) and whole-path ban ($+0$--$1.7$ pp) fail on identical weights.
+    \item \textbf{De-Shortcutting \& Neuro-Symbolic Boundary:} \texttt{aug\_4k}+\cpat{} reaches \textbf{80.0\%} OOD \& \textbf{71.7\%} dense ($20/25$ reorder); zero-executor S stalls due to $0/9$ obstacle-set lookup blindness.
+\end{itemize}
+
+\vspace{0.14cm}
+\noindent{\color{rulegray}\rule{\linewidth}{0.8pt}}\vspace{0.10cm}
+{\capfont\color{slatecol}%
+\textbf{References:}
+\textbf{[1]} Aghzal et al., \emph{PPNL}, ICLR Workshop 2024.\enspace
+\textbf{[2]} Kambhampati et al., \emph{LLM-Modulo}, ICML 2024.\enspace
+\textbf{[3]} Huang et al., \emph{LLMs Cannot Self-Correct}, ICLR 2024.\enspace
+\textbf{[4]} Chung et al., \emph{Flan-T5}, JMLR 2024.\enspace
+\textbf{[5]} Willard \& Louf, \emph{Guided Generation}, arXiv:2307.09702.\\[3pt]
+\textbf{\color{navycol}Reproducibility:} Branch \texttt{rebuild-main} $\cdot$ Commit \texttt{266b524} $\cdot$ PPNL \texttt{5fd0376f} $\cdot$ Seed \texttt{405106} $\cdot$ \texttt{pytest} 20/20 pass $\cdot$ \texttt{sealed\_test\_opened.lock} verified.\par}
+
+\end{minipage}
+
+\end{document}

@@ -1,0 +1,101 @@
+% Poster Figure 1: Full-Width Unified GVR Architecture with CPAT & Strict E/S Isolation
+% Native 52.0cm x 8.8cm canvas for 56cm x 86cm print poster (zero overlaps)
+\begin{tikzpicture}[
+    font=\sffamily\fontsize{15}{18.5}\selectfont,
+    >=Stealth,
+    box/.style={draw=#1!80!black, fill=#1!7, rounded corners=5pt, line width=1.6pt, align=center, inner sep=7pt},
+    smallbox/.style={draw=#1!80!black, fill=white, rounded corners=4.5pt, line width=1.4pt, align=center, inner sep=6pt},
+    pill/.style={draw=#1!85!black, fill=#1!16, rounded corners=7pt, line width=1.1pt, font=\sffamily\fontsize{14.5}{17}\selectfont\bfseries, text=#1!75!black, inner xsep=9pt, inner ysep=3pt},
+    arrow/.style={->, line width=2.0pt, draw=slatecol!90},
+    earrow/.style={->, line width=2.0pt, draw=tealcol!90!black},
+    sarrow/.style={->, line width=2.0pt, draw=ambercol!90!black, dashed}
+]
+
+% Left Spine: Input -> Unified Backbone -> InitialGenCache
+\node[box=slatecol, minimum width=6.6cm, minimum height=3.8cm] (env) at (3.3, 0) {
+    {\fontsize{18}{21}\selectfont\bfseries\color{navycol} 6$\times$6 Grid Task}\\[3pt]
+    Start $s$, Goal $g$,\\
+    Obstacles $\mathcal{O}$\\
+    {\fontsize{13.8}{17}\selectfont\color{slatecol}(0 env overlap)}
+};
+
+\node[box=navycol, minimum width=8.6cm, minimum height=3.8cm] (model) at (12.1, 0) {
+    {\fontsize{18}{21}\selectfont\bfseries\color{navycol} Unified Flan-T5-base}\\[3pt]
+    247.6M $\cdot$ Single Ckpt (3$\times$ smaller)\\
+    \texttt{[GEN]} / \texttt{[VER-COT]} / \texttt{[REP-STATE]}\\
+    {\fontsize{13.8}{17}\selectfont\color{navycol!85!black}\texttt{sample\_mean} + 15\% Coord Dropout}
+};
+
+\node[box=navycol, fill=navycol!4, minimum width=6.7cm, minimum height=3.5cm] (cache) at (21.0, 0) {
+    {\fontsize{18}{21}\selectfont\bfseries\color{navycol} InitialGenCache}\\[3pt]
+    Direct $G$ plan $a^{(0)}$\\
+    Shared across all 7 E/S arms\\
+    {\fontsize{13.8}{17}\selectfont\color{tealcol!85!black}\bfseries Saves 16,260 calls}
+};
+
+\draw[arrow] (env.east) -- (model.west);
+\draw[arrow] (model.east) -- (cache.west);
+
+% Background Panel Containers (Strict E/S Isolation)
+\begin{scope}[on background layer]
+    \node[draw=tealcol!80!black, fill=tealcol!4, rounded corners=7pt, line width=1.8pt,
+          fit={(26.2, 0.16) (52.0, 4.38)}] (epanel) {};
+    \node[draw=ambercol!85!black, fill=ambercol!5, rounded corners=7pt, line width=1.8pt, dashed,
+          fit={(26.2, -4.38) (52.0, -0.16)}] (spanel) {};
+\end{scope}
+
+% Panel Header Pills (ample vertical air above/below loop-back text)
+\node[pill=tealcol, anchor=north west] at (26.6, 4.24) {E Panel: Symbolic Executor + CPAT (Hard Tabu)};
+\node[pill=ambercol, anchor=north west] at (26.6, -0.30) {S Panel: Zero-Executor Self-Verification (\texttt{forbid\_online\_executor()})};
+
+% E Panel Nodes (y = 1.24, inner sep=4.5pt -> top ~ 2.26, bottom ~ 0.24)
+\node[smallbox=tealcol, inner sep=4.5pt, minimum width=7.2cm, minimum height=1.82cm] (exec) at (30.4, 1.24) {
+    {\fontsize{16}{19}\selectfont\bfseries\color{tealcol!80!black} 1-Based Executor}\\[1.5pt]
+    Exact $(t, r, p_{\text{safe}}, p_{\text{att}})$\\
+    {\fontsize{13.5}{16}\selectfont Valid $\Rightarrow$ Early Stop}
+};
+
+\node[smallbox=tealcol, inner sep=4.5pt, minimum width=8.0cm, minimum height=1.82cm] (cpat) at (39.2, 1.24) {
+    {\fontsize{16}{19}\selectfont\bfseries\color{tealcol!80!black} CPAT Prefix Trie}\\[1.5pt]
+    Compile hard ban $b(a, d)$:\\
+    {\fontsize{13.5}{16}\selectfont $(a_{1:t-1}, a_t)$ or $(a_{1:L}, \texttt{EOS})$}
+};
+
+\node[smallbox=tealcol, inner sep=4.5pt, minimum width=7.1cm, minimum height=1.82cm] (erep) at (47.9, 1.24) {
+    {\fontsize{16}{19}\selectfont\bfseries\color{tealcol!80!black} Repair $R_1, R_2$}\\[1.5pt]
+    Trie-Masked Logits ($-\infty$)\\
+    {\fontsize{13.5}{16}\selectfont Pool \texttt{g\_r1\_r2} $\cdot$ \textbf{0 Reg.}}
+};
+
+\draw[earrow] (cache.east) -- ++(0.95, 0) |- (exec.west);
+\draw[earrow] (exec.east) -- (cpat.west);
+\draw[earrow] (cpat.east) -- (erep.west);
+% Loop-back arrow cleanly below pill (pill bottom ~ 3.60, loop line ~ 2.58, label top ~ 3.12)
+\draw[earrow] (erep.north) -- ++(0, 0.34) -| node[pos=0.25, above=2pt, font=\sffamily\fontsize{13.2}{15.5}\selectfont\bfseries, text=tealcol!85!black] {if invalid \& $k < 2$: accumulate $b(a, d)$ into $\mathcal{H}$} (exec.north);
+
+% S Panel Nodes (y = -2.18, inner sep=4.5pt -> top ~ -1.16, bottom ~ -3.20)
+\node[smallbox=ambercol, inner sep=4.5pt, minimum width=7.2cm, minimum height=1.82cm] (stcot) at (30.4, -2.18) {
+    {\fontsize{16}{19}\selectfont\bfseries\color{ambercol!80!black} ST-CoT Verifier}\\[1.5pt]
+    \texttt{0:r,c 1:r,c ... || V}\\
+    {\fontsize{13.5}{16}\selectfont 5-Gate Consistency}
+};
+
+\node[smallbox=ambercol, inner sep=4.5pt, minimum width=8.0cm, minimum height=1.82cm] (soft) at (39.2, -2.18) {
+    {\fontsize{16}{19}\selectfont\bfseries\color{ambercol!80!black} Soft Tabu Penalty}\\[1.5pt]
+    \texttt{hard\_bans = $\varnothing$}\\
+    {\fontsize{13.5}{16}\selectfont Finite $-\lambda w$ if 5-gate ok}
+};
+
+\node[smallbox=ambercol, inner sep=4.5pt, minimum width=7.1cm, minimum height=1.82cm] (srep) at (47.9, -2.18) {
+    {\fontsize{16}{19}\selectfont\bfseries\color{ambercol!80!black} Self-Repair $R_1, R_2$}\\[1.5pt]
+    Pool \texttt{none} (no oracle)\\
+    {\fontsize{13.5}{16}\selectfont \textbf{0 Online Exec Calls}}
+};
+
+\draw[sarrow] (cache.east) -- ++(0.95, 0) |- (stcot.west);
+\draw[sarrow] (stcot.east) -- (soft.west);
+\draw[sarrow] (soft.east) -- (srep.west);
+% Loop-back arrow cleanly inside container bottom (-4.38)
+\draw[sarrow] (srep.south) -- ++(0, -0.36) -| node[pos=0.25, below=2pt, font=\sffamily\fontsize{13.2}{15.5}\selectfont\bfseries, text=ambercol!85!black] {if predicted invalid \& $k < 2$ (strictly isolated)} (stcot.south);
+
+\end{tikzpicture}
