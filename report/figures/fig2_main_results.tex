@@ -1,0 +1,92 @@
+% Figure 2: Headline End-to-End Success Rate Across test_id, test_ood, and Sealed test_dense
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=0.98\textwidth,
+    height=5.6cm,
+    bar width=7.5pt,
+    ymin=0, ymax=94,
+    ytick={0, 20, 40, 60, 80},
+    ylabel={End-to-End Success Rate (\%)},
+    ylabel style={font=\sffamily\footnotesize},
+    symbolic x coords={testid, testood, testdense},
+    xtick=data,
+    xticklabels={\textbf{\texttt{test\_id}} ($N{=}60$), \textbf{\texttt{test\_ood}} ($N{=}60$), \textbf{\texttt{test\_dense}} ($N{=}60$)},
+    xticklabel style={font=\sffamily\footnotesize},
+    yticklabel style={font=\sffamily\scriptsize},
+    enlarge x limits=0.22,
+    ymajorgrids=true,
+    grid style={dashed, gray!28},
+    axis x line*=bottom,
+    axis y line*=left,
+    legend style={
+        at={(0.5, 1.03)},
+        anchor=south,
+        legend columns=4,
+        draw=none,
+        font=\sffamily\scriptsize,
+        column sep=6pt,
+        /tikz/every even column/.append style={column sep=8pt}
+    },
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny, rotate=90, anchor=west, inner sep=1pt},
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=1}
+]
+
+% Row-First Heuristic Baseline
+\addplot[fill=gray!40, draw=gray!75!black] coordinates {
+    (testid, 68.33) (testood, 65.00) (testdense, 48.33)
+};
+
+% m0_flan_t5_small E_greedy (strongest M0)
+\addplot[fill=slatecol!45, draw=slatecol!85!black] coordinates {
+    (testid, 13.33) (testood, 6.67) (testdense, 8.33)
+};
+
+% m3_std_sample_mean Direct G
+\addplot[fill=navycol!35, draw=navycol!85!black] coordinates {
+    (testid, 63.33) (testood, 61.67) (testdense, 48.33)
+};
+
+% m3_std_sample_mean S_s_soft_tabu
+\addplot[fill=ambercol!65, draw=ambercol!85!black] coordinates {
+    (testid, 65.00) (testood, 63.33) (testdense, 48.33)
+};
+
+% m3_std_sample_mean E_greedy
+\addplot[fill=navycol!65, draw=navycol!90!black, postaction={pattern=north east lines, pattern color=white!40}] coordinates {
+    (testid, 63.33) (testood, 63.33) (testdense, 50.00)
+};
+
+% m3_std_sample_mean E_cpat (Main Primary)
+\addplot[fill=tealcol!85, draw=tealcol!95!black] coordinates {
+    (testid, 76.67) (testood, 75.00) (testdense, 63.33)
+};
+
+% m3_aug_noswap_4k Direct G
+\addplot[fill=purplecol!35, draw=purplecol!85!black] coordinates {
+    (testid, 70.00) (testood, 55.00) (testdense, 40.00)
+};
+
+% m3_aug_noswap_4k E_cpat
+\addplot[fill=purplecol!80, draw=purplecol!95!black] coordinates {
+    (testid, 75.00) (testood, 80.00) (testdense, 71.67)
+};
+
+\legend{
+    Row-First Heuristic,
+    M0 \texttt{flan-t5-small} ($E_{\text{greedy}}$),
+    \texttt{std\_sm} Direct $G$,
+    \texttt{std\_sm} $S_{\text{soft\_tabu}}$,
+    \texttt{std\_sm} $E_{\text{greedy}}$,
+    \textbf{\texttt{std\_sm} $E_{\text{cpat}}$},
+    \texttt{aug\_4k} Direct $G$,
+    \textbf{\texttt{aug\_4k} $E_{\text{cpat}}$}
+}
+\end{axis}
+\end{tikzpicture}
+\caption{\textbf{End-to-End Success Rate ($N{=}60$ per split) across \texttt{test\_id}, \texttt{test\_ood}, and sealed \texttt{test\_dense}.} Both \texttt{m0\_flan\_t5\_base} and \texttt{m0\_bart\_base} score $0.0\%$ on all three splits (omitted for visual clarity; \texttt{m0\_flan\_t5\_small} is the strongest M0 baseline). On the standard main line (\texttt{m3\_std\_sample\_mean}), $E_{\text{cpat}}$ surpasses the deterministic Row-First heuristic across all three splits ($+8.33$, $+10.00$, $+15.00$ pp) and significantly outperforms Direct $G$, $E_{\text{greedy}}$, and $S_{\text{soft\_tabu}}$ ($95\%$ clustered Bootstrap CI strictly $>0$ on every split). With shortcut-breaking training (\texttt{m3\_aug\_noswap\_4k}), $E_{\text{cpat}}$ achieves the highest overall E2E success on \texttt{test\_ood} ($80.00\%$) and \texttt{test\_dense} ($71.67\%$, $+23.33$ pp over Row-First).}
+\label{fig:main_results}
+\end{figure}

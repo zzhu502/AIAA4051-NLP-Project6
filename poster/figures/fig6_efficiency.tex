@@ -1,100 +1,67 @@
-% Poster Figure 6: Quality vs. Computational Cost Frontier & Phase Spend Breakdown
+% Poster Figure 4 (fig6 file): Enlarged Zero-Overlap Quality-Latency Pareto Frontier (24.2cm wide)
 \begin{tikzpicture}
-\begin{groupplot}[
-    group style={group size=2 by 1, horizontal sep=3.0cm},
-    height=5.55cm,
-    tick label style={font=\sffamily\fontsize{13}{15.5}\selectfont},
-    label style={font=\sffamily\fontsize{14}{17}\selectfont\bfseries, color=navycol},
-    title style={font=\sffamily\fontsize{14.8}{17.5}\selectfont\bfseries, color=navycol, yshift=2pt},
+\begin{axis}[
+    width=24.2cm,
+    height=6.5cm,
+    xlabel={Standalone Latency (ms / example)},
+    ylabel={3-Split Mean E2E SR (\%)},
+    label style={font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=navycol},
+    tick label style={font=\sffamily\fontsize{14}{16.5}\selectfont},
+    xmin=35, xmax=435,
+    ymin=-8, ymax=94,
+    xtick={50, 100, 150, 200, 250, 300, 350, 400},
+    ytick={0, 20, 40, 60, 80},
+    ymajorgrids=true,
+    xmajorgrids=true,
+    grid style={dashed, gray!28, line width=0.7pt},
     axis x line*=bottom,
     axis y line*=left,
     axis line style={line width=1.1pt, slatecol!80}
 ]
 
-% Left Panel: Pareto Frontier (Avg E2E SR across 3 test splits vs Latency ms/example)
-\nextgroupplot[
-    width=13.0cm,
-    title={(a) Quality--Latency Pareto Frontier},
-    xlabel={Standalone Latency (ms / example)},
-    ylabel={3-Split Mean E2E SR (\%)},
-    xmin=25, xmax=445,
-    ymin=-6, ymax=94,
-    xtick={50, 100, 150, 200, 250, 300, 350, 400},
-    ytick={0, 20, 40, 60, 80},
-    ymajorgrids=true,
-    xmajorgrids=true,
-    grid style={dashed, gray!28, line width=0.7pt}
-]
-% Pareto frontier dashed guide connecting Direct G -> aug_4k E_cpat
-\addplot[color=tealcol!75, line width=2.0pt, dashed, no markers] coordinates {
-    (71.4, 57.78) (136.1, 75.56)
+% Exact 3-point non-dominated discrete frontier: Direct G -> Primary Greedy -> Aug-4k CPAT
+\addplot[color=tealcol!80, line width=2.2pt, dashed, no markers] coordinates {
+    (71.4, 57.78) (134.6, 58.89) (136.1, 75.56)
 };
 
 % M0 baselines (gray squares)
-\addplot[only marks, mark=square*, mark size=4.4pt, color=gray!80!black] coordinates {
+\addplot[only marks, mark=square*, mark size=5.4pt, color=gray!75!black] coordinates {
     (93.7, 0.00) (172.8, 9.44) (289.0, 0.00)
 };
-\node[font=\sffamily\fontsize{11.5}{13.5}\selectfont, anchor=south west, text=gray!65!black] at (axis cs:97, 3.0) {M0 BART};
-\node[font=\sffamily\fontsize{11.5}{13.5}\selectfont, anchor=south, text=gray!65!black] at (axis cs:173, 14.5) {M0 T5-S};
-\node[font=\sffamily\fontsize{11.5}{13.5}\selectfont, anchor=south, text=gray!65!black] at (axis cs:289, 3.5) {M0 T5-B};
+\node[font=\sffamily\fontsize{14}{16}\selectfont, anchor=south, text=slatecol] at (axis cs:94, 5.0) {M0 BART};
+\node[font=\sffamily\fontsize{14}{16}\selectfont, anchor=south, text=slatecol] at (axis cs:173, 15.0) {M0 T5-Small};
+\node[font=\sffamily\fontsize{14}{16}\selectfont, anchor=south, text=slatecol] at (axis cs:289, 5.0) {M0 T5-Base};
 
-% S panel (amber diamond)
-\addplot[only marks, mark=diamond*, mark size=5.8pt, color=ambercol!90!black] coordinates {
+% S panel (amber diamond) — wide-open right side!
+\addplot[only marks, mark=diamond*, mark size=7.0pt, color=ambercol!90!black] coordinates {
     (391.0, 58.89)
 };
-\node[font=\sffamily\fontsize{12}{14.5}\selectfont\bfseries, anchor=north east, text=ambercol!80!black, align=right] at (axis cs:438, 52.5) {\texttt{std\_sm} $S_{\text{soft}}$\\(2.81$\times$ slower)};
+\node[font=\sffamily\fontsize{14}{16.5}\selectfont\bfseries, anchor=north east, text=ambercol!85!black, align=right] at (axis cs:425, 48.0) {Self-Verify ($S_{\text{soft}}$)\\391.0 ms (2.81$\times$ slower)};
 
-% M3 Direct G & E_greedy & 2k & stcot (navy circles)
-\addplot[only marks, mark=*, mark size=4.2pt, color=navycol] coordinates {
+% Intermediate M3 points (Direct G, Greedy, 2k, token_mean)
+\addplot[only marks, mark=*, mark size=5.2pt, color=navycol] coordinates {
     (71.4, 57.78) (134.6, 58.89) (179.0, 45.56) (142.8, 64.44)
 };
-\node[font=\sffamily\fontsize{12}{14}\selectfont, anchor=north, text=navycol] at (axis cs:72, 52.5) {\texttt{std\_sm} $G$};
-% Clean non-overlapping callouts with subtle leader ticks
-\draw[navycol!50, thin] (axis cs:134.6, 58.89) -- (axis cs:162, 53.0);
-\node[font=\sffamily\fontsize{11.8}{13.8}\selectfont, anchor=west, text=navycol] at (axis cs:163, 52.5) {\texttt{std\_sm} $E_{\text{greedy}}$};
-\node[font=\sffamily\fontsize{11.8}{13.8}\selectfont, anchor=west, text=navycol] at (axis cs:188, 41.5) {\texttt{std\_2k} $E_{\text{cpat}}$};
-\draw[navycol!50, thin] (axis cs:142.8, 64.44) -- (axis cs:162, 64.44);
-\node[font=\sffamily\fontsize{11.8}{13.8}\selectfont, anchor=west, text=navycol] at (axis cs:163, 64.44) {\texttt{stcot} $E_{\text{cpat}}$};
+\node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, anchor=north west, text=navycol, align=left] at (axis cs:42, 53.0) {Primary $G$\\(71.4 ms)};
+\draw[navycol!60, line width=0.9pt] (axis cs:134.6, 58.89) -- (axis cs:168, 53.0);
+\node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, anchor=west, text=navycol] at (axis cs:170, 53.0) {Primary Greedy (134.6 ms)};
+\node[font=\sffamily\fontsize{14}{16}\selectfont, anchor=west, text=slatecol] at (axis cs:187, 42.5) {Std-2k CPAT};
+\draw[slatecol!60, line width=0.9pt] (axis cs:142.8, 64.44) -- (axis cs:168, 64.0);
+\node[font=\sffamily\fontsize{14}{16}\selectfont, anchor=west, text=slatecol] at (axis cs:170, 64.0) {Token-Mean CPAT};
 
-% Pareto winners (teal & purple stars)
-\addplot[only marks, mark=star, mark size=6.8pt, line width=1.8pt, color=tealcol!90!black] coordinates {
+% Hero Primary CPAT
+\addplot[only marks, mark=star, mark size=8.2pt, line width=2.0pt, color=tealcol!90!black] coordinates {
     (139.1, 71.67)
 };
-\draw[tealcol!70, thin] (axis cs:145, 72.5) -- (axis cs:163, 75.5);
-\node[font=\sffamily\fontsize{12.5}{14.5}\selectfont\bfseries, anchor=west, text=tealcol!85!black] at (axis cs:164, 75.5) {\texttt{std\_sm} $E_{\text{cpat}}$ (71.7\%)};
+\draw[tealcol!85, line width=1.0pt] (axis cs:146, 72.2) -- (axis cs:168, 75.0);
+\node[font=\sffamily\fontsize{14.5}{17}\selectfont\bfseries, anchor=west, text=tealcol!85!black] at (axis cs:170, 75.0) {Primary + CPAT (71.7\%, +4.5 ms)};
 
-\addplot[only marks, mark=star, mark size=6.8pt, line width=1.8pt, color=purplecol!90!black] coordinates {
+% Frontier peak: Aug-4k CPAT
+\addplot[only marks, mark=star, mark size=8.2pt, line width=2.0pt, color=navycol] coordinates {
     (136.1, 75.56)
 };
-\draw[purplecol!70, thin] (axis cs:141, 78.5) -- (axis cs:163, 86.5);
-\node[font=\sffamily\fontsize{12.5}{14.5}\selectfont\bfseries, anchor=west, text=purplecol!90!black] at (axis cs:164, 87.0) {\texttt{aug\_4k} $E_{\text{cpat}}$ (75.6\%)};
+\draw[navycol!85, line width=1.0pt] (axis cs:143, 77.5) -- (axis cs:168, 86.5);
+\node[font=\sffamily\fontsize{14.5}{17}\selectfont\bfseries, anchor=west, text=navycol] at (axis cs:170, 86.5) {Aug-4k + CPAT (75.6\%, 136.1 ms)};
 
-% Right Panel: Standalone Compute Ledger Phase Breakdown (Horizontal Bars)
-\nextgroupplot[
-    width=8.6cm,
-    xbar,
-    bar width=16pt,
-    title={(b) GPU-h by Phase (7.15 / 20h)},
-    xlabel={Actual GPU-h (RTX 4060 Ti)},
-    xmin=0, xmax=4.7,
-    xtick={0, 1, 2, 3, 4},
-    symbolic y coords={Pilot,Train,EvalS5,EvalPre,Tune},
-    ytick=data,
-    yticklabels={Pilot, Train (8), Eval S5, Eval Val, Tuning},
-    xmajorgrids=true,
-    grid style={dashed, gray!28, line width=0.7pt},
-    enlarge y limits=0.18,
-    nodes near coords,
-    nodes near coords style={font=\sffamily\fontsize{12.5}{14.5}\selectfont\bfseries, anchor=west, inner sep=3pt, color=navycol},
-    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=2}
-]
-\addplot[fill=navycol!78, draw=navycol!95!black, line width=0.9pt] coordinates {
-    (0.0078,Pilot)
-    (0.9705,Train)
-    (1.1573,EvalS5)
-    (1.4071,EvalPre)
-    (3.6086,Tune)
-};
-
-\end{groupplot}
+\end{axis}
 \end{tikzpicture}

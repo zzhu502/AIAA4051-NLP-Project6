@@ -1,153 +1,87 @@
-% Poster Figure 5: Four Exact 6x6 Grid Case Studies in Compact High-Legibility 2x2 Layout
-% Total width: 25.2cm, height: ~12.8cm (each 6x6 grid is 4.32cm x 4.32cm)
+% Poster Figure 6 (fig5 file): Two Enlarged, High-Legibility 6x6 Case Studies (24.7cm x 11.4cm, >=14pt sans-serif)
 \begin{tikzpicture}[
-    font=\sffamily\fontsize{13.5}{16.5}\selectfont,
+    font=\sffamily\fontsize{14}{17.5}\selectfont,
     >=Stealth,
-    obs/.style={fill=slatecol!72, draw=slatecol!90},
-    startnode/.style={circle, fill=navycol, text=white, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries, inner sep=1.4pt, minimum size=15pt},
-    goalnode/.style={star, star points=5, star point ratio=2.1, fill=tealcol, text=white, inner sep=1.0pt, minimum size=17pt},
-    badpath/.style={draw=crimsoncol, line width=2.0pt, dashed, ->},
-    r1path/.style={draw=ambercol!90!black, line width=1.9pt, densely dotted, ->},
-    okpath/.style={draw=tealcol!90!black, line width=2.5pt, ->},
-    okpathp/.style={draw=purplecol!90!black, line width=2.5pt, ->},
-    casecard/.style={draw=slatecol!25, fill=slatecol!3, rounded corners=4.5pt, line width=0.9pt},
-    tracebox/.style={anchor=north west, text width=6.55cm, align=left, font=\sffamily\fontsize{12.8}{16.2}\selectfont, inner sep=0pt}
+    obs/.style={fill=slatecol!68, draw=slatecol!88},
+    startnode/.style={circle, fill=navycol, text=white, font=\sffamily\fontsize{13.5}{14}\selectfont\bfseries, inner sep=1.5pt, minimum size=18pt},
+    goalnode/.style={star, star points=5, star point ratio=2.1, fill=tealcol, text=white, inner sep=1.2pt, minimum size=20pt},
+    failbadge/.style={circle, fill=white, draw=#1, line width=1.3pt, text=#1, font=\sffamily\fontsize{11.5}{12}\selectfont\bfseries, inner sep=1.0pt},
+    badpath/.style={draw=crimsoncol, line width=2.4pt, dashed, ->},
+    r1path/.style={draw=ambercol!92!black, line width=2.2pt, densely dotted, ->},
+    okpath/.style={draw=tealcol!90!black, line width=2.8pt, ->},
+    heroteal/.style={draw=tealcol!80, fill=tealcol!3, rounded corners=5pt, line width=1.6pt},
+    herored/.style={draw=crimsoncol!75, fill=crimsoncol!3, rounded corners=5pt, line width=1.6pt},
+    tracebox/.style={anchor=north west, text width=11.1cm, align=left, font=\sffamily\fontsize{14}{17.5}\selectfont, inner sep=0pt}
 ]
 
-\def\u{0.72}
+\def\u{0.82}
 
-% ================= CARD (a): Case 1 - test_id_generate_00021 (rf_fail_detour) =================
-\draw[casecard] (0.0, 6.70) rectangle (12.38, 12.65);
-\node[anchor=north west, font=\sffamily\fontsize{14}{16.5}\selectfont\bfseries, color=navycol] at (0.30, 12.46)
-    {(a) \texttt{test\_id\_gen\_00021} {\normalfont\color{slatecol}\fontsize{12.5}{15}\selectfont(\texttt{rf\_fail\_detour}, Opt=6)}};
+% ================= LEFT CARD (a): 2-Round CPAT Detour Rescue =================
+\draw[heroteal] (0.0, 0.85) rectangle (12.05, 11.50);
+\node[anchor=north west, font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=tealcol!85!black] at (0.40, 11.22)
+    {(a) CPAT Detour Rescue {\normalfont\color{slatecol}(ID \#21 $\cdot$ Opt=6)}};
 
-\begin{scope}[shift={(0.62, 7.22)}, scale=\u]
+\begin{scope}[shift={(3.55, 5.55)}, scale=\u]
     \draw[gray!35, line width=0.6pt] (0,0) grid (6,6);
-    \draw[slatecol!85, line width=1.3pt] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (\c+0.5, -0.40) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (-0.40, 5.5-\r) {\r};}
+    \draw[slatecol!85, line width=1.4pt] (0,0) rectangle (6,6);
+    \foreach \c in {0,...,5} {\node[font=\sffamily\fontsize{12.5}{13}\selectfont, gray!80!black] at (\c+0.5, -0.38) {\c};}
+    \foreach \r in {0,...,5} {\node[font=\sffamily\fontsize{12.5}{13}\selectfont, gray!80!black] at (-0.38, 5.5-\r) {\r};}
     \foreach \r/\c in {0/2, 1/4, 2/4, 3/0, 5/4} {
         \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
     }
-    \draw[badpath] (1.5, 5.5) -- (2.32, 5.5);
-    \node[crimsoncol, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries] at (2.56, 5.5) {$\times_0$};
-    \draw[r1path] (1.35, 5.5) -- (1.35, 4.35) -- (4.30, 4.35);
-    \node[ambercol!85!black, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries] at (4.55, 4.5) {$\times_1$};
-    \draw[okpath] (1.62, 5.45) -- (1.62, 4.66) -- (3.5, 4.66) -- (3.5, 5.5) -- (5.22, 5.5);
+    \draw[badpath] (1.5, 5.5) -- (2.22, 5.5);
+    \node[failbadge=crimsoncol] at (2.54, 5.5) {$\times_0$};
+    \draw[r1path] (1.34, 5.5) -- (1.34, 4.30) -- (4.20, 4.30);
+    \node[failbadge=ambercol!90!black] at (4.54, 4.46) {$\times_1$};
+    \draw[okpath] (1.64, 5.45) -- (1.64, 4.68) -- (3.5, 4.68) -- (3.5, 5.5) -- (5.18, 5.5);
     \node[startnode] at (1.5, 5.5) {S};
     \node[goalnode] at (5.5, 5.5) {};
-    \node[font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries, tealcol!85!black] at (5.5, 4.96) {G};
+    \node[font=\sffamily\fontsize{12.5}{13}\selectfont\bfseries, tealcol!85!black] at (5.5, 4.92) {G};
 \end{scope}
 
-\node[tracebox] at (5.45, 11.52) {%
-    \textbf{\color{navycol}Model:} \texttt{m3\_std\_sm}\\[3pt]
-    \textbf{\color{crimsoncol}Init $G$ ($\times_0$):} \texttt{r r r r} hits \texttt{[0,2]}@1 ($E_{\text{grd}}$ repeats; $S_{\text{soft}}$ accepts).\\[3pt]
-    \textbf{\color{ambercol!85!black}$R_1$ ($\times_1$):} Ban $(\varnothing,\texttt{r}){\to}$\texttt{d r r r r}, hits \texttt{[1,4]}@4.\\[3pt]
-    \textbf{\color{tealcol!85!black}$R_2$ (Opt=6):} Add $([\texttt{d,r,r}],\texttt{r})$\\
-    $\to$ \mbox{\texttt{d r r u r r} $\checkmark$}
+\node[tracebox] at (0.45, 4.80) {%
+    \textbf{\color{crimsoncol}Init $G$ ($\times_0$):} \textbf{r r r r} — hits $[0,2]$@1 (Greedy repeats).\\[4pt]
+    \textbf{\color{ambercol!85!black}Round 1 ($\times_1$):} Ban $(\varnothing,\text{r}) \to$ \textbf{d r r r r} — hits $[1,4]$@4.\\[4pt]
+    \textbf{\color{tealcol!85!black}Round 2 (Opt=6):} Add $([\text{d,r,r}],\text{r}) \to$ \textbf{d r r u r r} $\checkmark$
 };
 
-% ================= CARD (b): Case 2 - test_ood_repair_00029 (2-error OOD) =================
-\draw[casecard] (12.82, 6.70) rectangle (25.20, 12.65);
-\node[anchor=north west, font=\sffamily\fontsize{14}{16.5}\selectfont\bfseries, color=navycol] at (13.12, 12.46)
-    {(b) \texttt{test\_ood\_rep\_00029} {\normalfont\color{slatecol}\fontsize{12.5}{15}\selectfont(2-Error OOD, Opt=7)}};
+% ================= RIGHT CARD (b): ST-CoT Verification Failure =================
+\draw[herored] (12.65, 0.85) rectangle (24.70, 11.50);
+\node[anchor=north west, font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=crimsoncol!90!black] at (13.05, 11.22)
+    {(b) ST-CoT Collision Miss {\normalfont\color{slatecol}(ID \#36 $\cdot$ Verify)}};
 
-\begin{scope}[shift={(13.52, 7.22)}, scale=\u]
+\begin{scope}[shift={(16.20, 5.55)}, scale=\u]
     \draw[gray!35, line width=0.6pt] (0,0) grid (6,6);
-    \draw[slatecol!85, line width=1.3pt] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (\c+0.5, -0.40) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (-0.40, 5.5-\r) {\r};}
-    \foreach \r/\c in {0/2, 0/4, 2/0, 3/0} {
-        \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
-    }
-    \draw[badpath] (0.5, 4.5) -- (-0.28, 4.5);
-    \node[crimsoncol, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries] at (-0.15, 5.02) {$\times_0$};
-    \draw[r1path] (0.5, 4.5) -- (0.5, 3.66);
-    \node[ambercol!85!black, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries] at (0.5, 3.40) {$\times_1$};
-    \draw[okpath] (0.5, 4.5) -- (1.5, 4.5) -- (1.5, 1.5) -- (4.22, 1.5);
-    \node[startnode] at (0.5, 4.5) {S};
-    \node[goalnode] at (4.5, 1.5) {};
-    \node[font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries, tealcol!85!black] at (4.5, 0.96) {G};
-\end{scope}
-
-\node[tracebox] at (18.30, 11.52) {%
-    \textbf{\color{navycol}Task:} Ctrl $K{=}1{\to}2$ (\texttt{std\_sm})\\[3pt]
-    \textbf{\color{crimsoncol}Cand ($\times_0$):} \texttt{l d d d r r} $\to$ OOB \texttt{[1,-1]}@1 + short by 1.\\[3pt]
-    \textbf{\color{ambercol!85!black}$R_1$ ($\times_1$):} Ban $(\varnothing,\texttt{l}){\to}$\texttt{d d d r r r r}; fixes OOB, hits \texttt{[2,0]}@1.\\[3pt]
-    \textbf{\color{tealcol!85!black}$R_2$ (Opt=7):} Add $(\varnothing,\texttt{d})$\\
-    $\to$ \mbox{\texttt{r d d d r r r} $\checkmark$}
-};
-
-% ================= CARD (c): Case 3 - test_dense_generate_00001 (aug_4k dense) =================
-\draw[casecard] (0.0, 0.42) rectangle (12.38, 6.37);
-\node[anchor=north west, font=\sffamily\fontsize{14}{16.5}\selectfont\bfseries, color=navycol] at (0.30, 6.18)
-    {(c) \texttt{test\_dense\_gen\_00001} {\normalfont\color{slatecol}\fontsize{12.5}{15}\selectfont(10 Obs., Opt=5)}};
-
-\begin{scope}[shift={(0.62, 0.94)}, scale=\u]
-    \draw[gray!35, line width=0.6pt] (0,0) grid (6,6);
-    \draw[slatecol!85, line width=1.3pt] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (\c+0.5, -0.40) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (-0.40, 5.5-\r) {\r};}
-    \foreach \r/\c in {0/0, 1/0, 2/1, 2/3, 2/4, 3/1, 3/3, 3/4, 4/5, 5/0} {
-        \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
-    }
-    \draw[badpath] (4.5, 1.5) -- (4.5, 2.34);
-    \node[crimsoncol, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries] at (4.5, 2.58) {$\times_0$};
-    \draw[r1path] (4.5, 1.38) -- (3.5, 1.38) -- (3.5, 2.34);
-    \node[ambercol!85!black, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries] at (3.5, 2.58) {$\times_1$};
-    \draw[okpathp] (4.5, 1.62) -- (2.5, 1.62) -- (2.5, 4.22);
-    \node[startnode] at (4.5, 1.5) {S};
-    \node[goalnode] at (2.5, 4.5) {};
-    \node[font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries, tealcol!85!black] at (2.5, 5.02) {G};
-\end{scope}
-
-\node[tracebox] at (5.45, 5.24) {%
-    \textbf{\color{purplecol}Model:} \texttt{m3\_aug\_noswap\_4k}\\[3pt]
-    \textbf{\color{crimsoncol}Init $G$ ($\times_0$):} \texttt{u u l l u} hits \texttt{[3,4]}@1 (\texttt{std\_sm} overshoots).\\[3pt]
-    \textbf{\color{ambercol!85!black}$R_1$ ($\times_1$):} Ban $(\varnothing,\texttt{u}){\to}$\texttt{l u l u u}, hits \texttt{[3,3]}@2.\\[3pt]
-    \textbf{\color{purplecol}$R_2$ (Opt=5):} Add $([\texttt{l}],\texttt{u})$\\
-    $\to$ \mbox{\texttt{l l u u u} $\checkmark$}
-};
-
-% ================= CARD (d): Case 4 - test_id_verify_00036 (Obstacle-Set Blindness) =================
-\draw[casecard, fill=crimsoncol!3, draw=crimsoncol!30] (12.82, 0.42) rectangle (25.20, 6.37);
-\node[anchor=north west, font=\sffamily\fontsize{14}{16.5}\selectfont\bfseries, color=crimsoncol!90!black] at (13.12, 6.18)
-    {(d) \texttt{test\_id\_ver\_00036} {\normalfont\color{slatecol}\fontsize{12.5}{15}\selectfont(ST-CoT Blindness)}};
-
-\begin{scope}[shift={(13.52, 0.94)}, scale=\u]
-    \draw[gray!35, line width=0.6pt] (0,0) grid (6,6);
-    \draw[slatecol!85, line width=1.3pt] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (\c+0.5, -0.40) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\fontsize{11}{12}\selectfont, gray!80!black] at (-0.40, 5.5-\r) {\r};}
+    \draw[slatecol!85, line width=1.4pt] (0,0) rectangle (6,6);
+    \foreach \c in {0,...,5} {\node[font=\sffamily\fontsize{12.5}{13}\selectfont, gray!80!black] at (\c+0.5, -0.38) {\c};}
+    \foreach \r in {0,...,5} {\node[font=\sffamily\fontsize{12.5}{13}\selectfont, gray!80!black] at (-0.38, 5.5-\r) {\r};}
     \foreach \r/\c in {0/0, 3/4, 3/5, 5/3} {
         \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
     }
-    \draw[crimsoncol, line width=2.2pt] (4, 2) rectangle (5, 3);
-    \draw[badpath] (3.5, 1.5) -- (3.5, 2.5) -- (4.40, 2.5);
-    \node[white, font=\sffamily\fontsize{12.5}{13.5}\selectfont\bfseries] at (4.52, 2.5) {!};
-    \draw[draw=crimsoncol!75, line width=1.6pt, densely dotted, ->] (4.5, 2.68) -- (4.5, 4.5) -- (5.36, 4.5);
-    \node[crimsoncol, font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries] at (5.5, 4.05) {?G};
+    \draw[crimsoncol, line width=2.4pt] (4, 2) rectangle (5, 3);
+    \draw[badpath] (3.5, 1.5) -- (3.5, 2.5) -- (4.30, 2.5);
+    \node[failbadge=crimsoncol] at (4.54, 2.5) {!};
+    \draw[draw=crimsoncol!78, line width=1.8pt, densely dotted, ->] (4.5, 2.78) -- (4.5, 4.5) -- (5.30, 4.5);
+    \node[crimsoncol, font=\sffamily\fontsize{13}{14}\selectfont\bfseries] at (5.5, 3.98) {?G};
     \node[startnode] at (3.5, 1.5) {S};
     \node[goalnode] at (4.5, 5.5) {};
-    \node[font=\sffamily\fontsize{11.5}{12.5}\selectfont\bfseries, tealcol!85!black] at (4.5, 4.96) {G};
+    \node[font=\sffamily\fontsize{12.5}{13}\selectfont\bfseries, tealcol!85!black] at (4.5, 4.92) {G};
 \end{scope}
 
-\node[tracebox] at (18.30, 5.24) {%
-    \textbf{\color{crimsoncol}Diagnostic Failure Trace:}\\[3pt]
-    Cand \texttt{u r u u r} (\texttt{[4,3]}$\to$\texttt{[0,4]}); obs \texttt{[3,4]}.\\[3pt]
-    \textbf{Verbatim ST-CoT:}\\
-    {\fontsize{11.5}{14.5}\selectfont\texttt{0:4,3 1:3,3 \textbf{\color{crimsoncol}2:3,4} 3:2,4 4:1,4 5:1,5=G || valid}}\\[3pt]
-    Tracks \texttt{2:3,4} \emph{exactly}, yet fails unordered $\in\mathcal{O}$ lookup!
+\node[tracebox] at (13.10, 4.80) {%
+    \textbf{\color{navycol}Candidate:} \textbf{u r u u r} ($[4,3]\!\to\![0,4]$).\\[4pt]
+    \textbf{ST-CoT:} 0:4,3 1:3,3 \textbf{\color{crimsoncol}2:3,4} 3:2,4 4:1,4 \textbf{\color{crimsoncol}5:1,5=G} $|$ valid\\[4pt]
+    \textbf{\color{crimsoncol}Dual error:} Misses obs $[3,4]$ \& false goal $[1,5]$ (true $[0,4]$).
 };
 
 % Shared Legend Row at Bottom
-\node[anchor=north, font=\sffamily\fontsize{13}{15.5}\selectfont] at (12.6, 0.25) {%
-    \tikz{\node[circle, fill=navycol, text=white, font=\sffamily\fontsize{9.5}{10.5}\selectfont\bfseries, inner sep=1.2pt] {S};} Start \enspace
-    \tikz{\node[star, star points=5, star point ratio=2.1, fill=tealcol, inner sep=1.2pt] {};} Goal \enspace
-    \tikz{\fill[slatecol!72] (0,0) rectangle (0.30,0.30);} Obs. \enspace
-    \tikz{\draw[crimsoncol, line width=1.8pt, dashed, ->] (0,0.14)--(0.68,0.14);} Init/Cand ($\times_0$) \enspace
-    \tikz{\draw[ambercol!90!black, line width=1.8pt, densely dotted, ->] (0,0.14)--(0.68,0.14);} $R_1$ ($\times_1$) \enspace
-    \tikz{\draw[tealcol!90!black, line width=2.2pt, ->] (0,0.14)--(0.68,0.14);} / \tikz{\draw[purplecol!90!black, line width=2.2pt, ->] (0,0.14)--(0.68,0.14);} $R_2$ Rescue (\texttt{std}/\texttt{aug4k})
+\node[anchor=north, font=\sffamily\fontsize{14}{16.5}\selectfont] at (12.35, 0.58) {%
+    \tikz{\node[circle, fill=navycol, text=white, font=\sffamily\fontsize{10.5}{11}\selectfont\bfseries, inner sep=1.4pt] {S};} Start \quad
+    \tikz{\node[star, star points=5, star point ratio=2.1, fill=tealcol, inner sep=1.4pt] {};} Goal \quad
+    \tikz{\fill[slatecol!68] (0,0) rectangle (0.34,0.34);} Obstacle \quad
+    \tikz{\draw[crimsoncol, line width=2.0pt, dashed, ->] (0,0.16)--(0.75,0.16);} Init ($\times_0$) \quad
+    \tikz{\draw[ambercol!90!black, line width=2.0pt, densely dotted, ->] (0,0.16)--(0.75,0.16);} $R_1$ ($\times_1$) \quad
+    \tikz{\draw[tealcol!90!black, line width=2.4pt, ->] (0,0.16)--(0.75,0.16);} $R_2$ Rescue
 };
 
 \end{tikzpicture}

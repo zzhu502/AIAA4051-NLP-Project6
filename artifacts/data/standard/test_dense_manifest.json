@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "dataset_version": "standard-6x6-seed405106",
+  "lock_path": "/home/zzhu/projects/NLP_Project6/artifacts/runs/sealed_test_opened.lock",
+  "source_path": ".cache/ppnl_official/ppnl-spatial-temporal-reasoning/single_goal/1_goals_test_unseen_6x6more_obstacles_samples.json",
+  "source_sha256": {
+    "1_goals_test_unseen_6x6more_obstacles_samples.json": "8825fee0599751b4da946b9b6a75808bd9aeff8a5595e8db9e833ee38828b16d"
+  },
+  "n_unique_envs": 150,
+  "overlap_with_standard_817_envs": 0,
+  "filter_counts": {
+    "total_raw_records": 4500,
+    "bad_encoding_or_shape": 0,
+    "non_single_goal_or_mismatch": 0,
+    "start_equals_goal": 0,
+    "unreachable": 386,
+    "shortest_len_lt_min": 992,
+    "duplicate_task_merged": 64,
+    "accepted_unique_tasks": 3058
+  },
+  "stats": {
+    "n_unique_env": 150,
+    "n_available_tasks": 3058,
+    "n_task_records": {
+      "generate": 60,
+      "verify": 70,
+      "repair": 70,
+      "total": 200
+    },
+    "n_unique_tasks_used": 196,
+    "n_unique_candidates": 140,
+    "verify_repair_candidate_overlap": 0,
+    "verify_invalid_by_reason": {
+      "collision": 9,
+      "out_of_bounds": 9,
+      "illegal_action": 9,
+      "goal_not_reached": 8
+    },
+    "repair_invalid_by_reason": {
+      "collision": 18,
+      "out_of_bounds": 18,
+      "illegal_action": 17,
+      "goal_not_reached": 17
+    },
+    "edit_type_counts": {
+      "substitute": 44,
+      "delete": 12,
+      "insert": 40,
+      "truncate": 9
+    },
+    "proposals_total": 330,
+    "reject_counts": {
+      "reason_mismatch": 190
+    },
+    "shortfalls": [],
+    "invalid_length_bins": {
+      "3-4": 47,
+      "5-6": 39,
+      "7+": 19
+    },
+    "invalid_length_bin_ratios": {
+      "3-4": 0.44761904761904764,
+      "5-6": 0.37142857142857144,
+      "7+": 0.18095238095238095
+    },
+    "bin_deviation_exceeds_10pp": false
+  },
+  "file_sha256": {
+    "environments/test_dense.jsonl": "b3ae38b42d9aa6212c3064e2a82985fbbb38238b2a1967cc21b2384733940066",
+    "perturbations/test_dense.jsonl": "898d57c8bec7c9c50a08c5030336dd3f17116042d59f983da1b5f06b582e3f43",
+    "private/targets/test_dense.jsonl": "f1a3eb21988c03e02c7597ebe7155e87dd0a8bb14b5f2c5d4d30f9f2bc664990",
+    "samples/generate_test_dense.jsonl": "b08b10a48c2026c637cc3264ce147c0a07d24ac04361380a6e85ae444c71f772",
+    "samples/repair_test_dense.jsonl": "90200149886dd7e306161c084a0281d5ef2a1facfd2a4067230ad3bb5f41e10a",
+    "samples/verify_test_dense.jsonl": "8aa2fa10a02f1d5acecc0327b5b46e5df10de208d25143856d0e8a6cab80b779",
+    "tasks/test_dense.jsonl": "be792dfee6cdb72de44ce26bf0e8e225abd243a153f70af2ee9ae9a91e749530"
+  }
+}

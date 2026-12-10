@@ -1,0 +1,9 @@
+{
+  "freeze_manifest_path": "artifacts/runs/freeze_manifest.json",
+  "freeze_manifest_sha256": "372032cd94831bf54fd11a5f70615287739f6304a693557b25975ad38a8c1199",
+  "eval_manifest_path": "/home/zzhu/projects/NLP_Project6/artifacts/runs/test_once/eval_manifest.json",
+  "sealed_dense_file": ".cache/ppnl_official/ppnl-spatial-temporal-reasoning/single_goal/1_goals_test_unseen_6x6more_obstacles_samples.json",
+  "opened_at_utc": "2026-12-09T18:48:33.866470+00:00",
+  "git_commit": "266b5245f7cbf286ee6c321c7ee8788d987dea39",
+  "pid": 185118
+}

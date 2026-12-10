@@ -24,11 +24,60 @@ htmlcov/
 venv/
 env/
 
-# Generated datasets, model weights, logs, scratch files, and caches (rebuilt deterministically on target hosts)
-artifacts/
+# LaTeX build artifacts
+report/*.aux
+report/*.bbl
+report/*.blg
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+poster/*.aux
+poster/*.log
+poster/*.out
+poster/*.fls
+poster/*.fdb_latexmk
+poster/*.synctex.gz
+
+# Caches, legacy logs, scratch, checkpoints
 checkpoints/
 logs/
 scratch/
 .cache/
 wandb/
 .ipynb_checkpoints/
+
+# Artifacts: ignore everything by default (keeps legacy formal/, practice/, 41GB inner_val/, and 89MB raw cost_ledger.jsonl out of Git),
+# then allowlist frozen single-track datasets, manifests, prediction logs, reports, and gzipped ledger.
+artifacts/*
+!artifacts/data/
+artifacts/data/*
+!artifacts/data/standard/
+!artifacts/data/standard_2k/
+!artifacts/data/aug_noswap_2k/
+!artifacts/data/aug_noswap_4k/
+!artifacts/data/aug_noswap_layer2_parity_audit.json
+!artifacts/data/cross_profile_budget_audit.json
+
+!artifacts/runs/
+artifacts/runs/*
+!artifacts/runs/freeze_manifest.json
+!artifacts/runs/primary_selection.json
+!artifacts/runs/sealed_test_opened.lock
+!artifacts/runs/step2_frozen_m0_hparams.json
+!artifacts/runs/cost_ledger.jsonl.gz
+!artifacts/runs/reports/
+!artifacts/runs/test_once/
+!artifacts/runs/dev/
+!artifacts/runs/final_train/
+
+# Large model weight binaries & training states (hosted in GitHub Release v2.0-rebuild-weights)
+artifacts/runs/**/final_model/model.safetensors
+artifacts/runs/**/final_model/pytorch_model.bin
+artifacts/runs/**/final_model/training_args.bin
+artifacts/runs/**/final_model/tokenizer.json
+artifacts/runs/**/optimizer.pt
+artifacts/runs/**/scheduler.pt
+artifacts/runs/**/rng_state.pth
+artifacts/runs/**/checkpoint-*/

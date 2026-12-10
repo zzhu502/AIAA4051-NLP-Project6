@@ -1,0 +1,243 @@
+{
+  "split": "dev",
+  "run_dir": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_base",
+  "row_first_baseline": {
+    "n_total": 60,
+    "n_rf_valid": 36,
+    "rf_success_rate": 0.6,
+    "n_rf_fail": 24
+  },
+  "direct_G": {
+    "n_total": 60,
+    "n_success": 1,
+    "n_feasible": 4,
+    "n_optimal": 1,
+    "success_rate": 0.016666666666666666,
+    "feasibility": 0.06666666666666667,
+    "exact_matches_row_first": 1,
+    "rf_fail_detours_solved": 0,
+    "by_rf_stratum": {
+      "rf_valid": {
+        "n_total": 36,
+        "n_success": 1,
+        "n_feasible": 4,
+        "success_rate": 0.027777777777777776,
+        "feasibility": 0.1111111111111111
+      },
+      "rf_fail_reorder": {
+        "n_total": 18,
+        "n_success": 0,
+        "n_feasible": 0,
+        "success_rate": 0.0,
+        "feasibility": 0.0
+      },
+      "rf_fail_detour": {
+        "n_total": 6,
+        "n_success": 0,
+        "n_feasible": 0,
+        "success_rate": 0.0,
+        "feasibility": 0.0
+      },
+      "rf_fail_all": {
+        "n_total": 24,
+        "n_success": 0,
+        "n_feasible": 0,
+        "success_rate": 0.0,
+        "feasibility": 0.0
+      }
+    },
+    "failure_reasons": {
+      "collision": 17,
+      "out_of_bounds": 39,
+      "illegal_action": 0,
+      "goal_not_reached": 3,
+      "inference_error": 0
+    },
+    "gnr_dist_to_goal": {
+      "3": 3
+    }
+  },
+  "verify": {
+    "n_total": 70,
+    "macro_f1": 0.6195652173913044,
+    "loc_acc": 0.05714285714285714,
+    "n_correct_step": 2,
+    "n_gold_invalid": 35,
+    "valid_false_reject": 0,
+    "n_parse_error": 2,
+    "by_reason": {
+      "collision": {
+        "n": 9,
+        "det": 2,
+        "loc": 0,
+        "reason_ok": 0,
+        "joint": 0,
+        "false_accept": 7
+      },
+      "out_of_bounds": {
+        "n": 9,
+        "det": 0,
+        "loc": 0,
+        "reason_ok": 0,
+        "joint": 0,
+        "false_accept": 9
+      },
+      "illegal_action": {
+        "n": 9,
+        "det": 9,
+        "loc": 2,
+        "reason_ok": 9,
+        "joint": 2,
+        "false_accept": 0
+      },
+      "goal_not_reached": {
+        "n": 8,
+        "det": 0,
+        "loc": 0,
+        "reason_ok": 0,
+        "joint": 0,
+        "false_accept": 6
+      }
+    },
+    "stcot_diagnostics": null
+  },
+  "e2e_arms": {
+    "pred_e2e_E_greedy": {
+      "n_total": 60,
+      "candidate_pool_mode": "none",
+      "n_success": 1,
+      "n_feasible": 4,
+      "n_optimal": 1,
+      "success_rate": 0.016666666666666666,
+      "feasibility": 0.06666666666666667,
+      "rf_fail_detours_solved": 0,
+      "by_rf_stratum": {
+        "rf_valid": {
+          "n_total": 36,
+          "n_success": 1,
+          "n_feasible": 4,
+          "success_rate": 0.027777777777777776,
+          "feasibility": 0.1111111111111111
+        },
+        "rf_fail_reorder": {
+          "n_total": 18,
+          "n_success": 0,
+          "n_feasible": 0,
+          "success_rate": 0.0,
+          "feasibility": 0.0
+        },
+        "rf_fail_detour": {
+          "n_total": 6,
+          "n_success": 0,
+          "n_feasible": 0,
+          "success_rate": 0.0,
+          "feasibility": 0.0
+        },
+        "rf_fail_all": {
+          "n_total": 24,
+          "n_success": 0,
+          "n_feasible": 0,
+          "success_rate": 0.0,
+          "feasibility": 0.0
+        }
+      },
+      "gnr_dist_to_goal": {
+        "3": 3
+      },
+      "failed_g_count": 59,
+      "failed_g_r1_triggered": 59,
+      "failed_g_r1_exact_repeat": 59,
+      "rescued_from_g": 0,
+      "regressed_from_g": 0
+    },
+    "pred_e2e_S_s_greedy": {
+      "n_total": 60,
+      "candidate_pool_mode": "none",
+      "n_success": 1,
+      "n_feasible": 4,
+      "n_optimal": 1,
+      "success_rate": 0.016666666666666666,
+      "feasibility": 0.06666666666666667,
+      "rf_fail_detours_solved": 0,
+      "by_rf_stratum": {
+        "rf_valid": {
+          "n_total": 36,
+          "n_success": 1,
+          "n_feasible": 4,
+          "success_rate": 0.027777777777777776,
+          "feasibility": 0.1111111111111111
+        },
+        "rf_fail_reorder": {
+          "n_total": 18,
+          "n_success": 0,
+          "n_feasible": 0,
+          "success_rate": 0.0,
+          "feasibility": 0.0
+        },
+        "rf_fail_detour": {
+          "n_total": 6,
+          "n_success": 0,
+          "n_feasible": 0,
+          "success_rate": 0.0,
+          "feasibility": 0.0
+        },
+        "rf_fail_all": {
+          "n_total": 24,
+          "n_success": 0,
+          "n_feasible": 0,
+          "success_rate": 0.0,
+          "feasibility": 0.0
+        }
+      },
+      "gnr_dist_to_goal": {
+        "3": 3
+      },
+      "failed_g_count": 59,
+      "failed_g_r1_triggered": 0,
+      "failed_g_r1_exact_repeat": 0,
+      "rescued_from_g": 0,
+      "regressed_from_g": 0
+    }
+  },
+  "ctrl_arms": {
+    "pred_ctrl_E_greedy": {
+      "n_total": 70,
+      "candidate_pool_mode": "none",
+      "n_success": 16,
+      "n_feasible": 36,
+      "n_optimal": 16,
+      "repair_success_rate": 0.22857142857142856,
+      "feasibility": 0.5142857142857142,
+      "gnr_dist_to_goal": {
+        "1": 13,
+        "2": 7
+      },
+      "by_reason_succ": {
+        "collision": "2/18",
+        "out_of_bounds": "5/18",
+        "illegal_action": "8/17",
+        "goal_not_reached": "1/17"
+      }
+    },
+    "pred_ctrl_S_s_greedy": {
+      "n_total": 70,
+      "candidate_pool_mode": "none",
+      "n_success": 8,
+      "n_feasible": 30,
+      "n_optimal": 8,
+      "repair_success_rate": 0.11428571428571428,
+      "feasibility": 0.42857142857142855,
+      "gnr_dist_to_goal": {
+        "1": 12,
+        "2": 8,
+        "5": 2
+      },
+      "by_reason_succ": {
+        "collision": "0/18",
+        "out_of_bounds": "0/18",
+        "illegal_action": "8/17",
+        "goal_not_reached": "0/17"
+      }
+    }
+  }
+}

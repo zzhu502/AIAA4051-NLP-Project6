@@ -1,101 +1,91 @@
-% Poster Figure 1: Full-Width Unified GVR Architecture with CPAT & Strict E/S Isolation
-% Native 52.0cm x 8.8cm canvas for 56cm x 86cm print poster (zero overlaps)
+% Poster Figure 1: Unified GVR Architecture & Strict E/S Isolation (24.7cm x 11.7cm, >=14pt sans-serif)
 \begin{tikzpicture}[
-    font=\sffamily\fontsize{15}{18.5}\selectfont,
+    font=\sffamily\fontsize{14}{17.2}\selectfont,
     >=Stealth,
-    box/.style={draw=#1!80!black, fill=#1!7, rounded corners=5pt, line width=1.6pt, align=center, inner sep=7pt},
-    smallbox/.style={draw=#1!80!black, fill=white, rounded corners=4.5pt, line width=1.4pt, align=center, inner sep=6pt},
-    pill/.style={draw=#1!85!black, fill=#1!16, rounded corners=7pt, line width=1.1pt, font=\sffamily\fontsize{14.5}{17}\selectfont\bfseries, text=#1!75!black, inner xsep=9pt, inner ysep=3pt},
-    arrow/.style={->, line width=2.0pt, draw=slatecol!90},
-    earrow/.style={->, line width=2.0pt, draw=tealcol!90!black},
-    sarrow/.style={->, line width=2.0pt, draw=ambercol!90!black, dashed}
+    topbox/.style={draw=#1!85!black, fill=#1!6, rounded corners=5pt, line width=1.4pt, align=center, inner sep=5pt},
+    subbox/.style={draw=#1!80!black, fill=white, rounded corners=4.5pt, line width=1.2pt, align=center, inner sep=4.5pt},
+    pill/.style={draw=#1!85!black, fill=#1!14, rounded corners=5pt, line width=1.0pt, font=\sffamily\fontsize{14}{16.5}\selectfont\bfseries, text=#1!85!black, inner xsep=7pt, inner ysep=3pt},
+    arrow/.style={->, line width=1.8pt, draw=slatecol},
+    earrow/.style={->, line width=1.8pt, draw=tealcol!90!black},
+    sarrow/.style={->, line width=1.8pt, draw=ambercol!90!black, dashed}
 ]
 
-% Left Spine: Input -> Unified Backbone -> InitialGenCache
-\node[box=slatecol, minimum width=6.6cm, minimum height=3.8cm] (env) at (3.3, 0) {
-    {\fontsize{18}{21}\selectfont\bfseries\color{navycol} 6$\times$6 Grid Task}\\[3pt]
-    Start $s$, Goal $g$,\\
-    Obstacles $\mathcal{O}$\\
-    {\fontsize{13.8}{17}\selectfont\color{slatecol}(0 env overlap)}
+% ---- TOP ROW: Grid -> Unified Model -> InitialGenCache ----
+\node[topbox=slatecol, minimum width=6.4cm, minimum height=2.25cm] (env) at (3.20, 0) {
+    {\fontsize{15}{18}\selectfont\bfseries\color{navycol} 6$\times$6 Grid Task}\\[2pt]
+    Start $s$, Goal $g$, Obs.\ $\mathcal{O}$\\
+    {\color{slatecol}0 grid overlap across splits}
 };
 
-\node[box=navycol, minimum width=8.6cm, minimum height=3.8cm] (model) at (12.1, 0) {
-    {\fontsize{18}{21}\selectfont\bfseries\color{navycol} Unified Flan-T5-base}\\[3pt]
-    247.6M $\cdot$ Single Ckpt (3$\times$ smaller)\\
-    \texttt{[GEN]} / \texttt{[VER-COT]} / \texttt{[REP-STATE]}\\
-    {\fontsize{13.8}{17}\selectfont\color{navycol!85!black}\texttt{sample\_mean} + 15\% Coord Dropout}
+\node[topbox=navycol, minimum width=9.7cm, minimum height=2.25cm] (model) at (12.25, 0) {
+    {\fontsize{15}{18}\selectfont\bfseries\color{navycol} Unified Flan-T5-base}\\[2pt]
+    247.6M $\cdot$ 1 Ckpt (3$\times$ fewer params)\\
+    {\bfseries\color{navycol!90!black}Gen \enspace$\cdot$\enspace Verify-CoT \enspace$\cdot$\enspace Repair}
 };
 
-\node[box=navycol, fill=navycol!4, minimum width=6.7cm, minimum height=3.5cm] (cache) at (21.0, 0) {
-    {\fontsize{18}{21}\selectfont\bfseries\color{navycol} InitialGenCache}\\[3pt]
-    Direct $G$ plan $a^{(0)}$\\
-    Shared across all 7 E/S arms\\
-    {\fontsize{13.8}{17}\selectfont\color{tealcol!85!black}\bfseries Saves 16,260 calls}
+\node[topbox=tealcol, fill=tealcol!7, minimum width=6.6cm, minimum height=2.25cm] (cache) at (21.40, 0) {
+    {\fontsize{15}{18}\selectfont\bfseries\color{tealcol!85!black} InitialGenCache}\\[2pt]
+    Shared initial plan $a^{(0)}$\\
+    {\bfseries\color{tealcol!85!black}Saves 16,260 calls}
 };
 
 \draw[arrow] (env.east) -- (model.west);
 \draw[arrow] (model.east) -- (cache.west);
 
-% Background Panel Containers (Strict E/S Isolation)
+% ---- BACKGROUND PANEL CONTAINERS (Side-by-Side E vs S Isolation) ----
 \begin{scope}[on background layer]
-    \node[draw=tealcol!80!black, fill=tealcol!4, rounded corners=7pt, line width=1.8pt,
-          fit={(26.2, 0.16) (52.0, 4.38)}] (epanel) {};
-    \node[draw=ambercol!85!black, fill=ambercol!5, rounded corners=7pt, line width=1.8pt, dashed,
-          fit={(26.2, -4.38) (52.0, -0.16)}] (spanel) {};
+    \node[draw=tealcol!85!black, fill=tealcol!4, rounded corners=6pt, line width=1.6pt,
+          fit={(0.00, -10.35) (12.05, -1.95)}] (epanel) {};
+    \node[draw=ambercol!85!black, fill=ambercol!5, rounded corners=6pt, line width=1.6pt, dashed,
+          fit={(12.55, -10.35) (24.65, -1.95)}] (spanel) {};
 \end{scope}
 
-% Panel Header Pills (ample vertical air above/below loop-back text)
-\node[pill=tealcol, anchor=north west] at (26.6, 4.24) {E Panel: Symbolic Executor + CPAT (Hard Tabu)};
-\node[pill=ambercol, anchor=north west] at (26.6, -0.30) {S Panel: Zero-Executor Self-Verification (\texttt{forbid\_online\_executor()})};
+% ---- PANEL HEADER PILLS ----
+\node[pill=tealcol] (epill) at (6.00, -2.46) {E Panel: Executor $\rightarrow$ CPAT Hard Tabu};
+\node[pill=ambercol] (spill) at (18.72, -2.46) {S Panel: Self-Verify (0 Online Exec)};
 
-% E Panel Nodes (y = 1.24, inner sep=4.5pt -> top ~ 2.26, bottom ~ 0.24)
-\node[smallbox=tealcol, inner sep=4.5pt, minimum width=7.2cm, minimum height=1.82cm] (exec) at (30.4, 1.24) {
-    {\fontsize{16}{19}\selectfont\bfseries\color{tealcol!80!black} 1-Based Executor}\\[1.5pt]
-    Exact $(t, r, p_{\text{safe}}, p_{\text{att}})$\\
-    {\fontsize{13.5}{16}\selectfont Valid $\Rightarrow$ Early Stop}
+% ---- BRANCH CONNECTORS FROM InitialGenCache ----
+\draw[earrow] (cache.south) -- (21.40, -1.52) -| (6.00, -1.95);
+\draw[sarrow] (cache.south) -- (21.40, -1.52) -| (18.72, -1.95);
+
+% ---- E PANEL STACK ----
+\node[subbox=tealcol, minimum width=9.8cm, minimum height=1.68cm] (exec) at (6.72, -4.02) {
+    {\fontsize{15}{17.5}\selectfont\bfseries\color{tealcol!85!black} 1. Symbolic Executor}\\[1.5pt]
+    Finds first error $(t,r)$ \& state; Valid $\Rightarrow$ Stop
 };
 
-\node[smallbox=tealcol, inner sep=4.5pt, minimum width=8.0cm, minimum height=1.82cm] (cpat) at (39.2, 1.24) {
-    {\fontsize{16}{19}\selectfont\bfseries\color{tealcol!80!black} CPAT Prefix Trie}\\[1.5pt]
-    Compile hard ban $b(a, d)$:\\
-    {\fontsize{13.5}{16}\selectfont $(a_{1:t-1}, a_t)$ or $(a_{1:L}, \texttt{EOS})$}
+\node[subbox=tealcol, minimum width=9.8cm, minimum height=1.68cm] (cpat) at (6.72, -6.42) {
+    {\fontsize{15}{17.5}\selectfont\bfseries\color{tealcol!85!black} 2. CPAT Prefix Trie}\\[1.5pt]
+    Hard-ban failed move $a_t$ after $a_{1:t-1}$ (or EOS)
 };
 
-\node[smallbox=tealcol, inner sep=4.5pt, minimum width=7.1cm, minimum height=1.82cm] (erep) at (47.9, 1.24) {
-    {\fontsize{16}{19}\selectfont\bfseries\color{tealcol!80!black} Repair $R_1, R_2$}\\[1.5pt]
-    Trie-Masked Logits ($-\infty$)\\
-    {\fontsize{13.5}{16}\selectfont Pool \texttt{g\_r1\_r2} $\cdot$ \textbf{0 Reg.}}
+\node[subbox=tealcol, minimum width=9.8cm, minimum height=1.68cm] (erep) at (6.72, -8.82) {
+    {\fontsize{15}{17.5}\selectfont\bfseries\color{tealcol!85!black} 3. Repair ($R_1, R_2$)}\\[1.5pt]
+    Exact error state + masked logits (\textbf{0 regressions})
 };
 
-\draw[earrow] (cache.east) -- ++(0.95, 0) |- (exec.west);
-\draw[earrow] (exec.east) -- (cpat.west);
-\draw[earrow] (cpat.east) -- (erep.west);
-% Loop-back arrow cleanly below pill (pill bottom ~ 3.60, loop line ~ 2.58, label top ~ 3.12)
-\draw[earrow] (erep.north) -- ++(0, 0.34) -| node[pos=0.25, above=2pt, font=\sffamily\fontsize{13.2}{15.5}\selectfont\bfseries, text=tealcol!85!black] {if invalid \& $k < 2$: accumulate $b(a, d)$ into $\mathcal{H}$} (exec.north);
+\draw[earrow] (exec.south) -- (cpat.north);
+\draw[earrow] (cpat.south) -- (erep.north);
+\draw[earrow] (erep.west) -- ++(-0.82, 0) |- node[pos=0.25, rotate=90, above=3pt, font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, text=tealcol!85!black] {$k < 2$: add tabu edge} (exec.west);
 
-% S Panel Nodes (y = -2.18, inner sep=4.5pt -> top ~ -1.16, bottom ~ -3.20)
-\node[smallbox=ambercol, inner sep=4.5pt, minimum width=7.2cm, minimum height=1.82cm] (stcot) at (30.4, -2.18) {
-    {\fontsize{16}{19}\selectfont\bfseries\color{ambercol!80!black} ST-CoT Verifier}\\[1.5pt]
-    \texttt{0:r,c 1:r,c ... || V}\\
-    {\fontsize{13.5}{16}\selectfont 5-Gate Consistency}
+% ---- S PANEL STACK ----
+\node[subbox=ambercol, minimum width=9.8cm, minimum height=1.68cm] (stcot) at (17.98, -4.02) {
+    {\fontsize{15}{17.5}\selectfont\bfseries\color{ambercol!85!black} 1. ST-CoT Self-Verifier}\\[1.5pt]
+    Traces \textbf{0:r,c \dots\ $|$ V} (5-gate consistency)
 };
 
-\node[smallbox=ambercol, inner sep=4.5pt, minimum width=8.0cm, minimum height=1.82cm] (soft) at (39.2, -2.18) {
-    {\fontsize{16}{19}\selectfont\bfseries\color{ambercol!80!black} Soft Tabu Penalty}\\[1.5pt]
-    \texttt{hard\_bans = $\varnothing$}\\
-    {\fontsize{13.5}{16}\selectfont Finite $-\lambda w$ if 5-gate ok}
+\node[subbox=ambercol, minimum width=9.8cm, minimum height=1.68cm] (soft) at (17.98, -6.42) {
+    {\fontsize{15}{17.5}\selectfont\bfseries\color{ambercol!85!black} 2. Soft Tabu Penalty}\\[1.5pt]
+    No hard bans ($\mathcal{H}=\varnothing$); finite penalty $-\lambda w$
 };
 
-\node[smallbox=ambercol, inner sep=4.5pt, minimum width=7.1cm, minimum height=1.82cm] (srep) at (47.9, -2.18) {
-    {\fontsize{16}{19}\selectfont\bfseries\color{ambercol!80!black} Self-Repair $R_1, R_2$}\\[1.5pt]
-    Pool \texttt{none} (no oracle)\\
-    {\fontsize{13.5}{16}\selectfont \textbf{0 Online Exec Calls}}
+\node[subbox=ambercol, minimum width=9.8cm, minimum height=1.68cm] (srep) at (17.98, -8.82) {
+    {\fontsize{15}{17.5}\selectfont\bfseries\color{ambercol!85!black} 3. Self-Repair ($R_1, R_2$)}\\[1.5pt]
+    Self-diagnosis only (\textbf{0 online executor calls})
 };
 
-\draw[sarrow] (cache.east) -- ++(0.95, 0) |- (stcot.west);
-\draw[sarrow] (stcot.east) -- (soft.west);
-\draw[sarrow] (soft.east) -- (srep.west);
-% Loop-back arrow cleanly inside container bottom (-4.38)
-\draw[sarrow] (srep.south) -- ++(0, -0.36) -| node[pos=0.25, below=2pt, font=\sffamily\fontsize{13.2}{15.5}\selectfont\bfseries, text=ambercol!85!black] {if predicted invalid \& $k < 2$ (strictly isolated)} (stcot.south);
+\draw[sarrow] (stcot.south) -- (soft.north);
+\draw[sarrow] (soft.south) -- (srep.north);
+\draw[sarrow] (srep.east) -- ++(0.82, 0) |- node[pos=0.25, rotate=-90, above=3pt, font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, text=ambercol!85!black] {$k < 2$ (strictly isolated)} (stcot.east);
 
 \end{tikzpicture}

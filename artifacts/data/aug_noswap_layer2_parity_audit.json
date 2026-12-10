@@ -1,0 +1,622 @@
+{
+  "executor_path": ".cache/ppnl_official/ppnl-spatial-temporal-reasoning/evaluate/executor-point-sg.py",
+  "profiles": {
+    "aug_noswap_4k": {
+      "layer": "layer2_real_file_ast",
+      "executor_sha256": "375462625e1c133d5b469037c03a18cbc33160a31b2ba88a0da89a127364a6e4",
+      "canonical_checked": 6275,
+      "canonical_mismatches": 0,
+      "non_canonical_checked": 525,
+      "non_canonical_divergence_count": 327,
+      "non_canonical_divergences_sample": [
+        {
+          "index": 3204,
+          "actions": [
+            "jump",
+            "down",
+            "down",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 3206,
+          "actions": [
+            "up",
+            "up",
+            "up",
+            "jump"
+          ],
+          "strict_valid": false,
+          "strict_step": 4,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3210,
+          "actions": [
+            "down",
+            "right",
+            "jump",
+            "down",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3212,
+          "actions": [
+            "down",
+            "jump",
+            "down",
+            "right",
+            "down",
+            "down",
+            "left",
+            "left",
+            "left",
+            "left"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 3214,
+          "actions": [
+            "down",
+            "jump",
+            "down",
+            "down",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3218,
+          "actions": [
+            "right",
+            "down",
+            "down",
+            "down",
+            "jump",
+            "down",
+            "left"
+          ],
+          "strict_valid": false,
+          "strict_step": 5,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3222,
+          "actions": [
+            "right",
+            "right",
+            "jump",
+            "right",
+            "right",
+            "right",
+            "up",
+            "up",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3224,
+          "actions": [
+            "jump",
+            "right",
+            "right",
+            "right",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 3226,
+          "actions": [
+            "right",
+            "right",
+            "right",
+            "jump",
+            "right",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 4,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3230,
+          "actions": [
+            "jump",
+            "right",
+            "up",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3232,
+          "actions": [
+            "jump",
+            "left",
+            "left",
+            "down",
+            "down",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 3234,
+          "actions": [
+            "jump",
+            "up",
+            "left",
+            "left",
+            "up",
+            "left"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3236,
+          "actions": [
+            "left",
+            "down",
+            "jump",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 3238,
+          "actions": [
+            "up",
+            "jump",
+            "right",
+            "up",
+            "up",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3240,
+          "actions": [
+            "up",
+            "right",
+            "jump",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 3242,
+          "actions": [
+            "right",
+            "down",
+            "jump",
+            "right",
+            "right",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3244,
+          "actions": [
+            "jump",
+            "left",
+            "left",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 3246,
+          "actions": [
+            "up",
+            "right",
+            "up",
+            "right",
+            "jump",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 5,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3250,
+          "actions": [
+            "down",
+            "left",
+            "down",
+            "left",
+            "left",
+            "jump",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 6,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 3254,
+          "actions": [
+            "right",
+            "jump",
+            "down",
+            "down",
+            "down",
+            "down",
+            "down",
+            "right",
+            "right",
+            "right",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        }
+      ]
+    },
+    "aug_noswap_2k": {
+      "layer": "layer2_real_file_ast",
+      "executor_sha256": "375462625e1c133d5b469037c03a18cbc33160a31b2ba88a0da89a127364a6e4",
+      "canonical_checked": 3138,
+      "canonical_mismatches": 0,
+      "non_canonical_checked": 262,
+      "non_canonical_divergence_count": 160,
+      "non_canonical_divergences_sample": [
+        {
+          "index": 1604,
+          "actions": [
+            "down",
+            "right",
+            "jump",
+            "down",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1606,
+          "actions": [
+            "down",
+            "jump",
+            "down",
+            "down",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1612,
+          "actions": [
+            "right",
+            "right",
+            "jump",
+            "right",
+            "right",
+            "right",
+            "up",
+            "up",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1614,
+          "actions": [
+            "jump",
+            "right",
+            "up",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1616,
+          "actions": [
+            "jump",
+            "left",
+            "left",
+            "down",
+            "down",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 1618,
+          "actions": [
+            "jump",
+            "up",
+            "left",
+            "left",
+            "up",
+            "left"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1620,
+          "actions": [
+            "jump",
+            "left",
+            "left",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 2
+        },
+        {
+          "index": 1622,
+          "actions": [
+            "up",
+            "right",
+            "up",
+            "right",
+            "jump",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 5,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1626,
+          "actions": [
+            "down",
+            "left",
+            "down",
+            "left",
+            "left",
+            "jump",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 6,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1628,
+          "actions": [
+            "jump",
+            "left",
+            "left",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1630,
+          "actions": [
+            "down",
+            "down",
+            "right",
+            "right",
+            "jump",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 5,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1632,
+          "actions": [
+            "right",
+            "jump",
+            "up",
+            "right",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1636,
+          "actions": [
+            "right",
+            "down",
+            "jump",
+            "down",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1638,
+          "actions": [
+            "down",
+            "left",
+            "down",
+            "left",
+            "jump",
+            "down",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 5,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1640,
+          "actions": [
+            "up",
+            "jump",
+            "left",
+            "left",
+            "left",
+            "left",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1642,
+          "actions": [
+            "down",
+            "jump",
+            "left",
+            "left"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1646,
+          "actions": [
+            "up",
+            "right",
+            "right",
+            "jump",
+            "up",
+            "right",
+            "up"
+          ],
+          "strict_valid": false,
+          "strict_step": 4,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1650,
+          "actions": [
+            "jump",
+            "down",
+            "down",
+            "right",
+            "right",
+            "right",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 1,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1654,
+          "actions": [
+            "down",
+            "jump",
+            "down",
+            "down",
+            "down",
+            "right",
+            "right",
+            "right",
+            "down",
+            "right"
+          ],
+          "strict_valid": false,
+          "strict_step": 2,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        },
+        {
+          "index": 1658,
+          "actions": [
+            "left",
+            "down",
+            "jump",
+            "down"
+          ],
+          "strict_valid": false,
+          "strict_step": 3,
+          "strict_reason": "illegal_action",
+          "upstream_code": 1
+        }
+      ]
+    }
+  }
+}

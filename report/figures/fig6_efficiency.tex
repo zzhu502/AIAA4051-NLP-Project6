@@ -1,0 +1,99 @@
+% Figure 6: Quality vs. Computational Cost Frontier & Phase Spend Breakdown
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={group size=2 by 1, horizontal sep=1.75cm},
+    height=4.8cm,
+    tick label style={font=\sffamily\scriptsize},
+    label style={font=\sffamily\footnotesize},
+    title style={font=\sffamily\footnotesize\bfseries, yshift=2pt},
+    axis x line*=bottom,
+    axis y line*=left
+]
+
+% Left Panel: Pareto Frontier (Avg E2E SR across 3 test splits vs Latency ms/example)
+\nextgroupplot[
+    width=0.51\textwidth,
+    title={(a) Quality--Latency Frontier},
+    xlabel={Standalone Inference Latency (ms / example)},
+    ylabel={Mean E2E Success Rate (\%)},
+    xmin=25, xmax=435,
+    ymin=-6, ymax=89,
+    xtick={50, 100, 150, 200, 250, 300, 350, 400},
+    ytick={0, 20, 40, 60, 80},
+    ymajorgrids=true,
+    xmajorgrids=true,
+    grid style={dashed, gray!25}
+]
+% Pareto frontier dashed guide connecting Direct G -> aug_4k E_cpat
+\addplot[color=tealcol!70, thick, dashed, no markers] coordinates {
+    (71.4, 57.78) (136.1, 75.56)
+};
+
+% M0 baselines (gray squares)
+\addplot[only marks, mark=square*, mark size=2.6pt, color=gray!80!black] coordinates {
+    (93.7, 0.00) (172.8, 9.44) (289.0, 0.00)
+};
+\node[font=\sffamily\tiny, anchor=south west, text=gray!70!black] at (axis cs:96, 1.5) {M0 BART};
+\node[font=\sffamily\tiny, anchor=south, text=gray!70!black] at (axis cs:173, 12.2) {M0 T5-S};
+\node[font=\sffamily\tiny, anchor=south, text=gray!70!black] at (axis cs:289, 2.5) {M0 T5-B};
+
+% S panel (amber diamond)
+\addplot[only marks, mark=diamond*, mark size=3.4pt, color=ambercol!90!black] coordinates {
+    (391.0, 58.89)
+};
+\node[font=\sffamily\tiny, anchor=north east, text=ambercol!85!black, align=right] at (axis cs:425, 55.5) {\texttt{std\_sm} $S_{\text{soft}}$\\(2.81$\times$ slower)};
+
+% M3 Direct G & E_greedy & 2k & stcot (navy circles)
+\addplot[only marks, mark=*, mark size=2.5pt, color=navycol] coordinates {
+    (71.4, 57.78) (134.6, 58.89) (179.0, 45.56) (142.8, 64.44)
+};
+\node[font=\sffamily\tiny, anchor=north, text=navycol] at (axis cs:71.4, 55.2) {\texttt{std\_sm} $G$};
+\node[font=\sffamily\tiny, anchor=west, text=navycol] at (axis cs:141, 56.5) {\texttt{std\_sm} $E_{\text{greedy}}$};
+\node[font=\sffamily\tiny, anchor=west, text=navycol] at (axis cs:184, 45.5) {\texttt{std\_2k} $E_{\text{cpat}}$};
+\node[font=\sffamily\tiny, anchor=west, text=navycol] at (axis cs:148, 64.5) {\texttt{stcot} $E_{\text{cpat}}$};
+
+% Pareto winners (teal & purple stars)
+\addplot[only marks, mark=star, mark size=4.0pt, very thick, color=tealcol!90!black] coordinates {
+    (139.1, 71.67)
+};
+\node[font=\sffamily\tiny\bfseries, anchor=west, text=tealcol!85!black] at (axis cs:146, 72.0) {\texttt{std\_sm} $E_{\text{cpat}}$ (71.7\%)};
+
+\addplot[only marks, mark=star, mark size=4.0pt, very thick, color=purplecol!90!black] coordinates {
+    (136.1, 75.56)
+};
+\node[font=\sffamily\tiny\bfseries, anchor=west, text=purplecol!90!black] at (axis cs:144, 79.5) {\texttt{aug\_4k} $E_{\text{cpat}}$ (75.6\%)};
+
+% Right Panel: Standalone Compute Ledger Phase Breakdown (Horizontal Bars)
+\nextgroupplot[
+    width=0.37\textwidth,
+    xbar,
+    bar width=9pt,
+    title={(b) GPU-h by Phase (7.15 / 20 h)},
+    xlabel={Actual GPU-hours (RTX 4060 Ti)},
+    xmin=0, xmax=4.55,
+    xtick={0, 1, 2, 3, 4},
+    symbolic y coords={Pilot,Train,EvalS5,EvalPre,Tune},
+    ytick=data,
+    yticklabels={Pilot (GPU), Final Train, Eval (Step 5), Eval (Val/Dev), Tuning},
+    xmajorgrids=true,
+    grid style={dashed, gray!25},
+    enlarge y limits=0.18,
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny, anchor=west, inner sep=2pt},
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=2}
+]
+\addplot[fill=navycol!75, draw=navycol!95!black] coordinates {
+    (0.0078,Pilot)
+    (0.9705,Train)
+    (1.1573,EvalS5)
+    (1.4071,EvalPre)
+    (3.6086,Tune)
+};
+
+\end{groupplot}
+\end{tikzpicture}
+\caption{\textbf{Quality--cost frontier and project-wide resource breakdown.} \textbf{(a)} Adding CPAT to greedy executor-guided repair (\texttt{std\_sm} $E_{\text{greedy}} \to E_{\text{cpat}}$) costs only $+4.5$ ms/example ($134.6 \to 139.1$ ms) while reducing model calls ($1.84 \to 1.81$/ex) and raising 3-split mean E2E SR by $+12.78$ pp. Compared with zero-executor self-verification ($S_{\text{soft}}$, $391.0$ ms/ex), $E_{\text{cpat}}$ is \textbf{2.81$\times$ faster} and $+12.78$ pp more accurate. \textbf{(b)} Complete single-ledger actual spend totals \textbf{7.1514 GPU-h} ($35.8\%$ of the 20 GPU-h allocation cap; standalone-equivalent $7.4953$ GPU-h, peak VRAM $4.80/5.60$ GB, 0 OOM).}
+\label{fig:efficiency}
+\end{figure}

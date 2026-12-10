@@ -1,0 +1,105 @@
+% Figure 3: Same-Checkpoint Decoding Ablation & Round-1 Repetition Collapse Elimination
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={group size=2 by 1, horizontal sep=1.45cm},
+    height=4.9cm,
+    ymajorgrids=true,
+    grid style={dashed, gray!28},
+    axis x line*=bottom,
+    axis y line*=left,
+    tick label style={font=\sffamily\scriptsize},
+    label style={font=\sffamily\footnotesize},
+    title style={font=\sffamily\footnotesize\bfseries, yshift=2pt}
+]
+
+% Left Panel: Same-checkpoint decoding ladder on m3_std_sample_mean
+\nextgroupplot[
+    width=0.54\textwidth,
+    title={(a) Decoding Ablation (\texttt{std\_sm})},
+    ylabel={Success Rate (\%)},
+    ymin=40, ymax=94,
+    ytick={40, 50, 60, 70, 80, 90},
+    symbolic x coords={DirectG, Ssoft, Egrd, Egram, Ewhole, Ecpat},
+    xtick=data,
+    xticklabels={Direct $G$, $S_{\text{soft}}$, $E_{\text{greedy}}$, $E_{\text{gram}}$, $E_{\text{whole}}$, \textbf{$E_{\text{cpat}}$}},
+    xticklabel style={rotate=18, anchor=east},
+    legend style={
+        at={(0.02, 0.98)},
+        anchor=north west,
+        legend columns=2,
+        font=\sffamily\tiny,
+        draw=gray!35,
+        fill=white,
+        fill opacity=0.92,
+        inner sep=2pt,
+        column sep=3pt
+    }
+]
+% test_id E2E
+\addplot[color=navycol, thick, mark=*, mark size=2pt] coordinates {
+    (DirectG, 63.33) (Ssoft, 65.00) (Egrd, 63.33) (Egram, 63.33) (Ewhole, 65.00) (Ecpat, 76.67)
+};
+% test_ood E2E
+\addplot[color=tealcol, thick, mark=square*, mark size=2pt] coordinates {
+    (DirectG, 61.67) (Ssoft, 63.33) (Egrd, 63.33) (Egram, 63.33) (Ewhole, 63.33) (Ecpat, 75.00)
+};
+% test_dense E2E
+\addplot[color=crimsoncol, thick, mark=triangle*, mark size=2.3pt] coordinates {
+    (DirectG, 48.33) (Ssoft, 48.33) (Egrd, 50.00) (Egram, 50.00) (Ewhole, 50.00) (Ecpat, 63.33)
+};
+% test_id Ctrl K2 (dashed)
+\addplot[color=navycol!75, thick, dashed, mark=o, mark size=2pt] coordinates {
+    (Egrd, 58.57) (Egram, 58.57) (Ewhole, 64.29) (Ecpat, 80.00)
+};
+% test_dense Ctrl K2 (dashed)
+\addplot[color=crimsoncol!75, thick, dashed, mark=triangle, mark size=2.2pt] coordinates {
+    (Egrd, 55.71) (Egram, 55.71) (Ewhole, 57.14) (Ecpat, 74.29)
+};
+\legend{\texttt{test\_id} E2E, \texttt{test\_ood} E2E, \texttt{test\_dense} E2E, \texttt{id} Ctrl $K{=}2$, \texttt{dense} Ctrl $K{=}2$}
+
+% Right Panel: Round-1 exact repetition rate on failed initial G
+\nextgroupplot[
+    width=0.38\textwidth,
+    ybar,
+    bar width=9.5pt,
+    title={(b) R1 Exact Repeat on Failed $G$},
+    ylabel={Exact Repeat Rate (\%)},
+    ymin=0, ymax=126,
+    ytick={0, 25, 50, 75, 100},
+    symbolic x coords={testid, testood, testdense},
+    xtick=data,
+    xticklabels={\texttt{test\_id}, \texttt{test\_ood}, \texttt{test\_dense}},
+    enlarge x limits=0.25,
+    legend style={
+        at={(0.5, 0.98)},
+        anchor=north,
+        legend columns=2,
+        font=\sffamily\scriptsize,
+        draw=none,
+        fill=white,
+        fill opacity=0.85,
+        inner sep=1pt
+    },
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny, above, inner sep=1.5pt},
+    point meta=explicit symbolic
+]
+\addplot[fill=crimsoncol!75, draw=crimsoncol!95!black] coordinates {
+    (testid, 90.91) [20/22]
+    (testood, 95.65) [22/23]
+    (testdense, 96.77) [30/31]
+};
+\addplot[fill=tealcol!85, draw=tealcol!95!black] coordinates {
+    (testid, 0.0) [0/22]
+    (testood, 0.0) [0/23]
+    (testdense, 0.0) [0/31]
+};
+\legend{$E_{\text{greedy}}$, $E_{\text{cpat}}$}
+
+\end{groupplot}
+\end{tikzpicture}
+\caption{\textbf{Mechanistic isolation of CPAT on the identical \texttt{m3\_std\_sample\_mean} checkpoint.} \textbf{(a)} Grammar masking ($E_{\text{gram}}$) matches greedy repair ($E_{\text{greedy}}$) identically across all splits, and whole-path deduplication ($E_{\text{whole}}$) adds only $0$--$1.67$ pp on E2E; only prefix-step tabu decoding ($E_{\text{cpat}}$) unlocks the $+11.67$--$13.33$ pp E2E jump and $+15.71$--$21.43$ pp Ctrl $K{=}2$ jump. \textbf{(b)} Under $E_{\text{greedy}}$, $90.9\%$--$96.8\%$ of failed initial generations trigger verbatim Round-1 repetition despite executor feedback; $E_{\text{cpat}}$ eliminates exact repetition completely ($0/76$ across all three test splits).}
+\label{fig:cpat_ablation}
+\end{figure}

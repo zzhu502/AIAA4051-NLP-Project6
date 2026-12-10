@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "dataset_version": "standard-6x6-seed405106",
+  "data_manifest_sha256": "0d58af9e7e797af726897da709bea7eb9261b6308ec67d2026325765d4b71daa",
+  "selection_formula": "(Gen_SR + Verify_Macro_F1 + Ctrl_Repair_E_K1_SR) / 3.0 (unrounded)",
+  "tie_breaker": "exact_unrounded_tie -> smallest_n_params -> lexicographic_model_key",
+  "sealed_test_not_yet_loaded": true,
+  "timestamp_utc": "2026-12-09T11:38:00.616234+00:00",
+  "primary_model_key": "flan_t5_base",
+  "primary_model_id": "google/flan-t5-base",
+  "primary_score_dev_raw": 0.28826777087646654,
+  "primary_score_dev_display": 0.288268,
+  "ranked_candidates": [
+    {
+      "model_key": "flan_t5_base",
+      "model_id": "google/flan-t5-base",
+      "exp_name": "m0_flan_t5_base",
+      "run_dir": "artifacts/runs/dev/m0_flan_t5_base",
+      "n_params": 247577856,
+      "gen_sr": 0.016666666666666666,
+      "verify_macro_f1": 0.6195652173913044,
+      "ctrl_repair_e_sr": 0.22857142857142856,
+      "checkpoint_hash": "04c74f95912c2dddb44a5aa46691747db801a65cf7e2500acf65f50b2f1aa4f9",
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "score_dev_raw": 0.28826777087646654,
+      "score_dev_display": 0.288268
+    },
+    {
+      "model_key": "flan_t5_small",
+      "model_id": "google/flan-t5-small",
+      "exp_name": "m0_flan_t5_small",
+      "run_dir": "artifacts/runs/dev/m0_flan_t5_small",
+      "n_params": 76961152,
+      "gen_sr": 0.05,
+      "verify_macro_f1": 0.5544675642594858,
+      "ctrl_repair_e_sr": 0.24285714285714285,
+      "checkpoint_hash": "c3b6ca0ebb1994378eb143e1230b4549b2a2df4d554c5313f08d518a33c0b117",
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "score_dev_raw": 0.28244156903887624,
+      "score_dev_display": 0.282442
+    },
+    {
+      "model_key": "bart_base",
+      "model_id": "facebook/bart-base",
+      "exp_name": "m0_bart_base",
+      "run_dir": "artifacts/runs/dev/m0_bart_base",
+      "n_params": 139420416,
+      "gen_sr": 0.016666666666666666,
+      "verify_macro_f1": 0.5729665071770335,
+      "ctrl_repair_e_sr": 0.24285714285714285,
+      "checkpoint_hash": "d420ce7568e9bb91b58ee776858d6fa3419a82942b024216d204b8c485917de9",
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "score_dev_raw": 0.27749677223361435,
+      "score_dev_display": 0.277497
+    }
+  ]
+}

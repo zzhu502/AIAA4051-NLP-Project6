@@ -1,0 +1,718 @@
+{
+  "schema_version": "2.0",
+  "created_at_utc": "2026-12-09T18:45:26.556085+00:00",
+  "git_commit": "266b5245f7cbf286ee6c321c7ee8788d987dea39",
+  "seed": 405106,
+  "dataset_dir": "artifacts/data/standard",
+  "standard_data_manifest_sha256": "0d58af9e7e797af726897da709bea7eb9261b6308ec67d2026325765d4b71daa",
+  "primary_selection_path": "artifacts/runs/primary_selection.json",
+  "primary_selection_sha256": "8d004223e4846b892586c62303690977c6c517e0455f292a4251d2d3df6bd7ff",
+  "template_bundle_hash": "aa6855da737aaf821196a3faf29726eec951e5acaffedf1acc1aeeba7ad141bd",
+  "splits": [
+    "test_id",
+    "test_ood",
+    "test_dense"
+  ],
+  "expected_split_quotas": {
+    "generate": 60,
+    "verify": 70,
+    "repair": 70
+  },
+  "non_dense_split_file_sha256": {
+    "test_id": {
+      "environments/test_id.jsonl": "3c880262158332386c6885b2b8ad539ca987a43eddbc0d0199db16a78aa5bcf9",
+      "tasks/test_id.jsonl": "950d93bf4381336fd56e97df17b23500a27bd9097d934f34e99ec6cfa617a9cf",
+      "samples/generate_test_id.jsonl": "ef99c4e1b0a838c248bfdff10f31cb1c1e563b9354bb3b0350bfdf8cc030d554",
+      "samples/verify_test_id.jsonl": "31c33bc8dc060c02c049278971afb8a80360cb21453c2a3af878abbe0e335c7a",
+      "samples/repair_test_id.jsonl": "6adc4eab16df477edc5b1f6e4d18644dbb825b5c28229b998e44f743652c3679",
+      "private/targets/test_id.jsonl": "b3b06a9ea30c1902802e563933c0262a9f2dc3f30338f99d4e4e82ecd1f6a257"
+    },
+    "test_ood": {
+      "environments/test_ood.jsonl": "76edf27bc19af9852bc1e9ddbe7d4a831290f7a755c17efc1e339a45b89c586b",
+      "tasks/test_ood.jsonl": "56d87dcc0e0ee04120774a95b655dc4e3ee5521ca0b5838db774af4c8ad56311",
+      "samples/generate_test_ood.jsonl": "96bf0fe1763aa3cfd72866c896f98062f1c5b92002638afc392149f33a986e97",
+      "samples/verify_test_ood.jsonl": "59e35f22aecb03244d2b3fbcb402f1e99fb33ea13791546fa031d1cd6b91e395",
+      "samples/repair_test_ood.jsonl": "ed2bdb976b7846db9095cf612f3846663f35d888a98942d37cbd9e71c098dcd0",
+      "private/targets/test_ood.jsonl": "263cbf59173e4a387509b60c970db5fbb06d0397bc8e4c11ef405da0b8bf2104"
+    }
+  },
+  "continue_mandatory_on_dense_failure": true,
+  "require_dense_layer2_parity": true,
+  "arms": [
+    {
+      "arm_id": "m0_flan_t5_base",
+      "exp_name": "m0_flan_t5_base",
+      "provenance_summary": "artifacts/runs/dev/m0_flan_t5_base/eval_summary.json",
+      "provenance_summary_sha256": "89cb275a2f9e92eb660ae153e19815b11a7c05c03c58d15fe74c451036ddf882",
+      "frozen_spec": {
+        "data_profile": "standard",
+        "model_key": "flan_t5_base",
+        "training_regime": "per_task",
+        "verify_cot_style": null,
+        "repair_use_state": false,
+        "numbered_actions": false,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "token_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy"
+        ],
+        "eval_arms_s": [
+          "s_greedy"
+        ],
+        "fallback_pool_e2e": "none",
+        "fallback_pool_ctrl": "none",
+        "exp_name": "m0_flan_t5_base",
+        "exp_id": "m0_flan_t5_base",
+        "train_dataset_dir": "artifacts/data/standard",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "model_id": "google/flan-t5-base",
+        "learning_rate": 0.0001,
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 247577856,
+      "tokenizer_class": "T5Tokenizer",
+      "checkpoints_by_task": {
+        "generate": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_base/train_generate/final_model",
+        "verify": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_base/train_verify/final_model",
+        "repair": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_base/train_repair/final_model"
+      },
+      "checkpoint_hash": "04c74f95912c2dddb44a5aa46691747db801a65cf7e2500acf65f50b2f1aa4f9",
+      "checkpoint_file_sha256": {
+        "generate": {
+          "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+          "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+          "model.safetensors": "53793dc038f2871c5d83f1d3a52d4f81450d9503c89153dae617739911bef5d4",
+          "tokenizer_config.json": "a31d846bdb8ccdd09149192ab55b81b88ab2fc240ddb2a0bbbd5f79f0e205100",
+          "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+        },
+        "verify": {
+          "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+          "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+          "model.safetensors": "ea0219d68fb6dd85e6caace4f86163830aee7c703a3174796429523d79dcfee7",
+          "tokenizer_config.json": "a31d846bdb8ccdd09149192ab55b81b88ab2fc240ddb2a0bbbd5f79f0e205100",
+          "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+        },
+        "repair": {
+          "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+          "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+          "model.safetensors": "787fd744ef7a67574b7cbb13c84e84b16a4520347aab255d71b44d8d0403bfdc",
+          "tokenizer_config.json": "a31d846bdb8ccdd09149192ab55b81b88ab2fc240ddb2a0bbbd5f79f0e205100",
+          "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+        }
+      },
+      "train_manifest_paths": {
+        "generate": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_base/train_generate/train_manifest.json",
+        "verify": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_base/train_verify/train_manifest.json",
+        "repair": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_base/train_repair/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "generate": "62c650de06b1d099be64fb0e7ace60e524ba78186b04af30d4c8d0bb7bfed514",
+        "verify": "63d5165bbfc458a310c9f9acab6f05a49ab6389ffd58b6365087e84dc5505f78",
+        "repair": "b1c59dac35eaef09764b8b5ec901ff2446a2c5b3557fc5031ac2e9637c0b92d0"
+      },
+      "expected_train_data_manifest_sha256": "0d58af9e7e797af726897da709bea7eb9261b6308ec67d2026325765d4b71daa"
+    },
+    {
+      "arm_id": "m0_flan_t5_small",
+      "exp_name": "m0_flan_t5_small",
+      "provenance_summary": "artifacts/runs/dev/m0_flan_t5_small/eval_summary.json",
+      "provenance_summary_sha256": "cb26f50cb793acf822a8a134c43550d667b7ac52555af58fd61cfda64aceec4d",
+      "frozen_spec": {
+        "data_profile": "standard",
+        "model_key": "flan_t5_small",
+        "training_regime": "per_task",
+        "verify_cot_style": null,
+        "repair_use_state": false,
+        "numbered_actions": false,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "token_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy"
+        ],
+        "eval_arms_s": [
+          "s_greedy"
+        ],
+        "fallback_pool_e2e": "none",
+        "fallback_pool_ctrl": "none",
+        "exp_name": "m0_flan_t5_small",
+        "exp_id": "m0_flan_t5_small",
+        "train_dataset_dir": "artifacts/data/standard",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "model_id": "google/flan-t5-small",
+        "learning_rate": 0.001,
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 76961152,
+      "tokenizer_class": "T5Tokenizer",
+      "checkpoints_by_task": {
+        "generate": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_small/train_generate/final_model",
+        "verify": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_small/train_verify/final_model",
+        "repair": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_small/train_repair/final_model"
+      },
+      "checkpoint_hash": "c3b6ca0ebb1994378eb143e1230b4549b2a2df4d554c5313f08d518a33c0b117",
+      "checkpoint_file_sha256": {
+        "generate": {
+          "config.json": "fcc3edbb6fe7c968fdddd420da174981c1344839f37295abe43219926b2e3fe9",
+          "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+          "model.safetensors": "bb3c40935561e7c445bd5ee7e8b9db3a6231ed4e52e285ee1ec094f336ab7da4",
+          "tokenizer_config.json": "a31d846bdb8ccdd09149192ab55b81b88ab2fc240ddb2a0bbbd5f79f0e205100",
+          "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+        },
+        "verify": {
+          "config.json": "fcc3edbb6fe7c968fdddd420da174981c1344839f37295abe43219926b2e3fe9",
+          "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+          "model.safetensors": "64ee4f3d4797c66e151c3a2beed6602408871c1fa1b176ca1ec0d77ce31da89a",
+          "tokenizer_config.json": "a31d846bdb8ccdd09149192ab55b81b88ab2fc240ddb2a0bbbd5f79f0e205100",
+          "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+        },
+        "repair": {
+          "config.json": "fcc3edbb6fe7c968fdddd420da174981c1344839f37295abe43219926b2e3fe9",
+          "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+          "model.safetensors": "2550ed58e976cd9fd3be5e690345de446d77ffa1760a493f7b2c3cd07a552bee",
+          "tokenizer_config.json": "a31d846bdb8ccdd09149192ab55b81b88ab2fc240ddb2a0bbbd5f79f0e205100",
+          "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+        }
+      },
+      "train_manifest_paths": {
+        "generate": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_small/train_generate/train_manifest.json",
+        "verify": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_small/train_verify/train_manifest.json",
+        "repair": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_flan_t5_small/train_repair/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "generate": "84bb0c69f6ff0cc25e9340cbe70d4ad84fe0879df97cd92ba07bb6f9c473b624",
+        "verify": "fd720e0ab767bd21d101499df0f7e99325fc691e56be3286569786ec7c6a159c",
+        "repair": "7bbfc274ecb38dba92d23fd85aa65e9ca5d7f36bf48d04729382afd594648187"
+      },
+      "expected_train_data_manifest_sha256": "0d58af9e7e797af726897da709bea7eb9261b6308ec67d2026325765d4b71daa"
+    },
+    {
+      "arm_id": "m0_bart_base",
+      "exp_name": "m0_bart_base",
+      "provenance_summary": "artifacts/runs/dev/m0_bart_base/eval_summary.json",
+      "provenance_summary_sha256": "56c3ff67d2da64bcf1f2a67290ba60c13336d363942a375dbe6c58855cf5b27a",
+      "frozen_spec": {
+        "data_profile": "standard",
+        "model_key": "bart_base",
+        "training_regime": "per_task",
+        "verify_cot_style": null,
+        "repair_use_state": false,
+        "numbered_actions": false,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "token_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy"
+        ],
+        "eval_arms_s": [
+          "s_greedy"
+        ],
+        "fallback_pool_e2e": "none",
+        "fallback_pool_ctrl": "none",
+        "exp_name": "m0_bart_base",
+        "exp_id": "m0_bart_base",
+        "train_dataset_dir": "artifacts/data/standard",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "model_id": "facebook/bart-base",
+        "learning_rate": 0.0001,
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 139420416,
+      "tokenizer_class": "RobertaTokenizer",
+      "checkpoints_by_task": {
+        "generate": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_bart_base/train_generate/final_model",
+        "verify": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_bart_base/train_verify/final_model",
+        "repair": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_bart_base/train_repair/final_model"
+      },
+      "checkpoint_hash": "d420ce7568e9bb91b58ee776858d6fa3419a82942b024216d204b8c485917de9",
+      "checkpoint_file_sha256": {
+        "generate": {
+          "config.json": "cd4956c0c7ce285897ef6305bd0f57ba09406f94a62fe6db8b71c2b04506350c",
+          "generation_config.json": "378c6429e34c20ae70f2250c13e15e76f647e7ae7c210d3eb4d3af89032ed258",
+          "model.safetensors": "981884a368db04e70769aed32f8165a7df2a009a6bc0460441a33ce9c41e1e54",
+          "tokenizer_config.json": "e11541aaa232fb19242946ffbf1c78337b99d9910d646bcaf40c7e123366a46b",
+          "tokenizer.json": "2bb1a22cfbe25b8e5a232b7fc4d7fc5073923b45724a5f813b00811bb6620f66"
+        },
+        "verify": {
+          "config.json": "cd4956c0c7ce285897ef6305bd0f57ba09406f94a62fe6db8b71c2b04506350c",
+          "generation_config.json": "378c6429e34c20ae70f2250c13e15e76f647e7ae7c210d3eb4d3af89032ed258",
+          "model.safetensors": "bf39d4f4d736324b04568b2bb68e9ec5919693c1c345555ab51b35ec09d1c8c0",
+          "tokenizer_config.json": "e11541aaa232fb19242946ffbf1c78337b99d9910d646bcaf40c7e123366a46b",
+          "tokenizer.json": "2bb1a22cfbe25b8e5a232b7fc4d7fc5073923b45724a5f813b00811bb6620f66"
+        },
+        "repair": {
+          "config.json": "cd4956c0c7ce285897ef6305bd0f57ba09406f94a62fe6db8b71c2b04506350c",
+          "generation_config.json": "378c6429e34c20ae70f2250c13e15e76f647e7ae7c210d3eb4d3af89032ed258",
+          "model.safetensors": "72be09f847cf95be80ddcb407bd8bda21a9000a199811b79809d376b7959f2b2",
+          "tokenizer_config.json": "e11541aaa232fb19242946ffbf1c78337b99d9910d646bcaf40c7e123366a46b",
+          "tokenizer.json": "2bb1a22cfbe25b8e5a232b7fc4d7fc5073923b45724a5f813b00811bb6620f66"
+        }
+      },
+      "train_manifest_paths": {
+        "generate": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_bart_base/train_generate/train_manifest.json",
+        "verify": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_bart_base/train_verify/train_manifest.json",
+        "repair": "/home/zzhu/projects/NLP_Project6/artifacts/runs/dev/m0_bart_base/train_repair/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "generate": "f39bd850ce8ff25130b52d3f5a9c991511d0097d64df347a98d6d2775e68be48",
+        "verify": "7688c79bb7460c7b26c565f02537689d4779f88666cb52ab6340b7ca277c40c0",
+        "repair": "b4e873fb61ab5802776f6a3b2496f0dd72080919dadbc39387c13a2985c929d7"
+      },
+      "expected_train_data_manifest_sha256": "0d58af9e7e797af726897da709bea7eb9261b6308ec67d2026325765d4b71daa"
+    },
+    {
+      "arm_id": "m3_std_sample_mean",
+      "exp_name": "m3_std_sample_mean",
+      "provenance_summary": "artifacts/runs/final_train/m3_std_sample_mean/train_only_summary.json",
+      "provenance_summary_sha256": "be075b63ecf04b4e0872ce5ce50a47b2f48b461b11e5655b56f2db916e738880",
+      "frozen_spec": {
+        "data_profile": "standard",
+        "model_key": "flan_t5_base",
+        "training_regime": "multitask",
+        "verify_cot_style": "indexed",
+        "repair_use_state": true,
+        "numbered_actions": true,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "learning_rate": 0.0005,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "sample_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "verify_task_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy",
+          "grammar",
+          "wholepath_ban",
+          "cpat"
+        ],
+        "eval_arms_s": [
+          "s_greedy",
+          "s_grammar",
+          "s_soft_tabu"
+        ],
+        "fallback_pool_e2e": "g_r1_r2",
+        "fallback_pool_ctrl": "r1_r2",
+        "exp_name": "m3_std_sample_mean",
+        "exp_id": "m3_std_sample_mean",
+        "train_dataset_dir": "artifacts/data/standard",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "resolved_from_primary_selection": "artifacts/runs/primary_selection.json",
+        "model_id": "google/flan-t5-base",
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 247577856,
+      "tokenizer_class": "T5Tokenizer",
+      "checkpoint_dir": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_std_sample_mean/train_all/final_model",
+      "checkpoint_hash": "ff449ffc8bc3177293e04c8a871dccdb620192b5048e138917f0d3fadb36bce8",
+      "checkpoint_file_sha256": {
+        "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+        "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+        "model.safetensors": "f9dbf8caa610a4498938ea5387c290745f504580506ad06aafafa9a9c5e60d55",
+        "tokenizer_config.json": "3239e1d2715ab96d3eb84aa30a6cfa93e632155a28e4510165828315202e31ed",
+        "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+      },
+      "train_manifest_paths": {
+        "all": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_std_sample_mean/train_all/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "all": "f53c2386516b5504416d60c54481b0b139096cf9aa6d711937daccfe0c32ec39"
+      },
+      "expected_train_data_manifest_sha256": "0d58af9e7e797af726897da709bea7eb9261b6308ec67d2026325765d4b71daa"
+    },
+    {
+      "arm_id": "m3_std_stcot",
+      "exp_name": "m3_std_stcot",
+      "provenance_summary": "artifacts/runs/final_train/m3_std_stcot/train_only_summary.json",
+      "provenance_summary_sha256": "0bcc40546fc4a4433bf12c4296639baf0bb727450ef37c95fce77bf015b91f26",
+      "frozen_spec": {
+        "data_profile": "standard",
+        "model_key": "flan_t5_base",
+        "training_regime": "multitask",
+        "verify_cot_style": "indexed",
+        "repair_use_state": true,
+        "numbered_actions": true,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "learning_rate": 0.0005,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "token_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "verify_task_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy",
+          "grammar",
+          "wholepath_ban",
+          "cpat"
+        ],
+        "eval_arms_s": [
+          "s_greedy",
+          "s_grammar",
+          "s_soft_tabu"
+        ],
+        "fallback_pool_e2e": "g_r1_r2",
+        "fallback_pool_ctrl": "r1_r2",
+        "exp_name": "m3_std_stcot",
+        "exp_id": "m3_std_stcot",
+        "train_dataset_dir": "artifacts/data/standard",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "resolved_from_primary_selection": "artifacts/runs/primary_selection.json",
+        "model_id": "google/flan-t5-base",
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 247577856,
+      "tokenizer_class": "T5Tokenizer",
+      "checkpoint_dir": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_std_stcot/train_all/final_model",
+      "checkpoint_hash": "212bd39d10db6b5621b55c13241c4a1bcbb37a32a470222768cc762ec7856335",
+      "checkpoint_file_sha256": {
+        "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+        "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+        "model.safetensors": "abde26ef1ab14a3f23522b17670563fed75c0f9784836122e8b354e86943c431",
+        "tokenizer_config.json": "3239e1d2715ab96d3eb84aa30a6cfa93e632155a28e4510165828315202e31ed",
+        "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+      },
+      "train_manifest_paths": {
+        "all": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_std_stcot/train_all/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "all": "c04e17634c37289067af68a06f984b327b5f4ffbcb7ac0ce968fccab2765ecdf"
+      },
+      "expected_train_data_manifest_sha256": "0d58af9e7e797af726897da709bea7eb9261b6308ec67d2026325765d4b71daa"
+    },
+    {
+      "arm_id": "m3_std_2k",
+      "exp_name": "m3_std_2k",
+      "provenance_summary": "artifacts/runs/final_train/m3_std_2k/train_only_summary.json",
+      "provenance_summary_sha256": "93cea8c6a5ae067eae44c783920f4031c862fc728d5b41ae2d9890b35ecd49eb",
+      "frozen_spec": {
+        "data_profile": "standard_2k",
+        "model_key": "flan_t5_base",
+        "training_regime": "multitask",
+        "verify_cot_style": "indexed",
+        "repair_use_state": true,
+        "numbered_actions": true,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "learning_rate": 0.0005,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "sample_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "verify_task_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy",
+          "grammar",
+          "wholepath_ban",
+          "cpat"
+        ],
+        "eval_arms_s": [
+          "s_greedy",
+          "s_grammar",
+          "s_soft_tabu"
+        ],
+        "fallback_pool_e2e": "g_r1_r2",
+        "fallback_pool_ctrl": "r1_r2",
+        "exp_name": "m3_std_2k",
+        "exp_id": "m3_std_2k",
+        "train_dataset_dir": "artifacts/data/standard_2k",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "resolved_from_primary_selection": "artifacts/runs/primary_selection.json",
+        "model_id": "google/flan-t5-base",
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 247577856,
+      "tokenizer_class": "T5Tokenizer",
+      "checkpoint_dir": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_std_2k/train_all/final_model",
+      "checkpoint_hash": "b0ab5e913e0ebed7f7800f271bf2e4e81ae6c6c8ab78207e3038af471ec4471e",
+      "checkpoint_file_sha256": {
+        "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+        "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+        "model.safetensors": "1e8e4066b8c81917a48fa1fd530b58af82554d3475a8acac09e2cc2fbbad983f",
+        "tokenizer_config.json": "3239e1d2715ab96d3eb84aa30a6cfa93e632155a28e4510165828315202e31ed",
+        "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+      },
+      "train_manifest_paths": {
+        "all": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_std_2k/train_all/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "all": "c0265d14c2a763b585d0c050a27a3fec1d4ad4e10e631625f9939ecafd03e396"
+      },
+      "expected_train_data_manifest_sha256": "7db016cad7b82b78d9e64e352e9a6cd2e4b4e3493e09fb4d346d1a02ce189507"
+    },
+    {
+      "arm_id": "m3_aug_noswap_2k",
+      "exp_name": "m3_aug_noswap_2k",
+      "provenance_summary": "artifacts/runs/final_train/m3_aug_noswap_2k/train_only_summary.json",
+      "provenance_summary_sha256": "a0af4f542df24dc4c5554222b12990eaa8bbe181f517a62d2c8ea0808943802e",
+      "frozen_spec": {
+        "data_profile": "aug_noswap_2k",
+        "model_key": "flan_t5_base",
+        "training_regime": "multitask",
+        "verify_cot_style": "indexed",
+        "repair_use_state": true,
+        "numbered_actions": true,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "learning_rate": 0.0005,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "sample_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "verify_task_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy",
+          "grammar",
+          "wholepath_ban",
+          "cpat"
+        ],
+        "eval_arms_s": [
+          "s_greedy",
+          "s_grammar",
+          "s_soft_tabu"
+        ],
+        "fallback_pool_e2e": "g_r1_r2",
+        "fallback_pool_ctrl": "r1_r2",
+        "exp_name": "m3_aug_noswap_2k",
+        "exp_id": "m3_aug_noswap_2k",
+        "train_dataset_dir": "artifacts/data/aug_noswap_2k",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "resolved_from_primary_selection": "artifacts/runs/primary_selection.json",
+        "model_id": "google/flan-t5-base",
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 247577856,
+      "tokenizer_class": "T5Tokenizer",
+      "checkpoint_dir": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_aug_noswap_2k/train_all/final_model",
+      "checkpoint_hash": "ee2497e76d1eb3cfb51a025edfc8aec7589418ee6f15e3c691c486e46bdbdb57",
+      "checkpoint_file_sha256": {
+        "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+        "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+        "model.safetensors": "07b511b89748567e692bf52af84faebe19d9c0c5ec986840c680002ce6ed5aef",
+        "tokenizer_config.json": "3239e1d2715ab96d3eb84aa30a6cfa93e632155a28e4510165828315202e31ed",
+        "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+      },
+      "train_manifest_paths": {
+        "all": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_aug_noswap_2k/train_all/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "all": "85747ae73a6a25093efde95dac400bcbbfca08f0af97c5ba9ffedf3b94f12ded"
+      },
+      "expected_train_data_manifest_sha256": "289c743b976131796edb67a877791a10ba1ea8e8ac5137d5e2ddd0917dc8f805"
+    },
+    {
+      "arm_id": "m3_aug_noswap_4k",
+      "exp_name": "m3_aug_noswap_4k",
+      "provenance_summary": "artifacts/runs/final_train/m3_aug_noswap_4k/train_only_summary.json",
+      "provenance_summary_sha256": "e682f4add739f38df82aa12d12921ad32586d04350ee9b8832810d45b56e5a01",
+      "frozen_spec": {
+        "data_profile": "aug_noswap_4k",
+        "model_key": "flan_t5_base",
+        "training_regime": "multitask",
+        "verify_cot_style": "indexed",
+        "repair_use_state": true,
+        "numbered_actions": true,
+        "include_delta_to_goal": false,
+        "interleaved_plan_cot": false,
+        "learning_rate": 0.0005,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 4,
+        "gradient_accumulation_steps": 1,
+        "lr_scheduler_type": "linear",
+        "loss_mode": "sample_mean",
+        "rf_fail_weight": 1.0,
+        "verdict_token_weight": 1.0,
+        "verify_task_weight": 1.0,
+        "max_rounds": 2,
+        "eval_arms_e": [
+          "greedy",
+          "grammar",
+          "wholepath_ban",
+          "cpat"
+        ],
+        "eval_arms_s": [
+          "s_greedy",
+          "s_grammar",
+          "s_soft_tabu"
+        ],
+        "fallback_pool_e2e": "g_r1_r2",
+        "fallback_pool_ctrl": "r1_r2",
+        "exp_name": "m3_aug_noswap_4k",
+        "exp_id": "m3_aug_noswap_4k",
+        "train_dataset_dir": "artifacts/data/aug_noswap_4k",
+        "eval_dataset_dir": "artifacts/data/standard",
+        "resolved_from_primary_selection": "artifacts/runs/primary_selection.json",
+        "model_id": "google/flan-t5-base",
+        "seed": 405106
+      },
+      "decoding": {
+        "do_sample": false,
+        "num_beams": 1,
+        "no_repeat_ngram_size": 0,
+        "max_input_tokens": 384,
+        "max_new_tokens_generate": 32,
+        "max_new_tokens_verify_direct": 32,
+        "max_new_tokens_verify_stcot": 128,
+        "max_new_tokens_repair": 32,
+        "constrained_decoding": false,
+        "interleaved_plan_cot": false,
+        "dtype": "bfloat16"
+      },
+      "config_hash": "da77b0a18bf7880c64c98be86f0a0ac2024065529a67a737238c16a7ca54080f",
+      "n_params": 247577856,
+      "tokenizer_class": "T5Tokenizer",
+      "checkpoint_dir": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_aug_noswap_4k/train_all/final_model",
+      "checkpoint_hash": "9c0e981020b0d7359e62664c05efe87717aa243f02fad83c6379ceb28cb53920",
+      "checkpoint_file_sha256": {
+        "config.json": "45bf5f98ca86a02839dedc282b2f2bd9572f416791955f72cb6c3ea559fb63b5",
+        "generation_config.json": "285dc84448e46441659424a4f0c4706dd097ea342f36ab4c41d188f158368858",
+        "model.safetensors": "0a83e610643fddcd1ea8c54ee707542d808ab8573e84dc8b799f30c7f445f24b",
+        "tokenizer_config.json": "3239e1d2715ab96d3eb84aa30a6cfa93e632155a28e4510165828315202e31ed",
+        "tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e"
+      },
+      "train_manifest_paths": {
+        "all": "/home/zzhu/projects/NLP_Project6/artifacts/runs/final_train/m3_aug_noswap_4k/train_all/train_manifest.json"
+      },
+      "train_manifest_sha256": {
+        "all": "c014812bc9ac374096029d30c9d69585d771cd93f010912d1d9f59fe439c7724"
+      },
+      "expected_train_data_manifest_sha256": "597597dc8a4d42a1459626ac89e2c762273336fa4d396cb7e09e50494b2229bb"
+    }
+  ]
+}
