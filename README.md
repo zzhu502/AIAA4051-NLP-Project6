@@ -1,10 +1,10 @@
 # AIAA 4051 NLP Project 6 — Counterfactual Prefix-Action Tabu (CPAT) Decoding for Small-LM Grid Path Planning
 
 > **Standalone Single-Track Release (`rebuild-main`, anchored at sealed freeze `266b5245f7cb`)** · **Private Team Repository**
-> **Authors:** Zihong Zhu (`50026640`, `zzhu502@connect.hkust-gz.edu.cn`) · Yiyang Cai (`50026949`, `ycai514@connect.hkust-gz.edu.cn`) · Kedao Feng (`00000000`, `placeholder@connect.hkust-gz.edu.cn`) — AI Thrust, Information Hub, HKUST (Guangzhou)
+> **Authors:** Zihong Zhu (`50026640`, `zzhu502@connect.hkust-gz.edu.cn`) · Yiyang Cai (`50026949`, `ycai514@connect.hkust-gz.edu.cn`) · Kedao Feng (`50026030`, `kfeng005@connect.hkust-gz.edu.cn`) — AI Thrust, Information Hub, HKUST (Guangzhou) *(Equal contribution: 33.3% each)*
 > **Regression Suite:** `20 passed, 0 failed, 0 skipped` · **Total Accountable GPU Spend:** `7.1514 actual GPU-h` (`7.4953 standalone-equiv GPU-h`, `35.8%` of 20 GPU-h cap on 1× RTX 4060 Ti 8GB; Peak VRAM `4.80 / 5.60 GB`, `0` OOM)
 
-This repository contains the complete refactored single-track source code (`src/p6_core/` pure-stdlib + `src/p6_models/`), audited frozen datasets, complete per-sample sealed-test prediction logs, compressed full compute ledger, final deliverables (LaTeX Report PDF, 56×86 cm Print Poster PDF & editable PowerPoint PPTX, 2.5-min Oral Script), and all **14 formal trained model checkpoints** (hosted in Release [`v2.0-rebuild-weights`](https://github.com/zzhu502/AIAA4051-NLP-Project6/releases/tag/v2.0-rebuild-weights)).
+This repository contains the complete refactored single-track source code (`src/p6_core/` pure-stdlib + `src/p6_models/`), audited frozen datasets, complete per-sample sealed-test prediction logs, compressed full compute ledger, final deliverables (LaTeX Report PDF, 56×86 cm Print Poster PDF & editable PowerPoint PPTX, 6–7 min Oral Script + 12-question Q&A guide), and all **14 formal trained model checkpoints** (hosted in Release [`v2.0-rebuild-weights`](https://github.com/zzhu502/AIAA4051-NLP-Project6/releases/tag/v2.0-rebuild-weights)).
 
 ---
 
@@ -14,7 +14,7 @@ Primary backbone selected formally on `dev` alone (`Score_dev = 0.288268` vs `fl
 
 | Model / Decoding Arm | `test_id` E2E SR / Feas | `test_ood` E2E SR / Feas | `test_dense` E2E SR / Feas | Ctrl Repair `K=2` SR (ID / OOD / Dense) |
 | :--- | :---: | :---: | :---: | :---: |
-| `m3_std_sample_mean` — Direct `G` | `63.33%` / `68.33%` | `61.67%` / `63.33%` | `48.33%` / `50.00%` | — |
+| `m3_std_sample_mean` — Direct `G` | `63.33%` / `66.67%` | `61.67%` / `63.33%` | `48.33%` / `48.33%` | — |
 | `m3_std_sample_mean` — `E_greedy` | `63.33%` / `68.33%` | `63.33%` / `65.00%` | `50.00%` / `50.00%` | `58.57%` / `52.86%` / `55.71%` |
 | `m3_std_sample_mean` — `S_s_greedy` (0 online exec) | `65.00%` / `68.33%` | `63.33%` / `65.00%` | `48.33%` / `48.33%` | `22.86%` / `21.43%` / `35.71%` |
 | **`m3_std_sample_mean` — `E_cpat` (Primary Std)** | **`76.67%` / `96.67%`** | **`75.00%` / `96.67%`** | **`63.33%` / `88.33%`** | **`80.00%` / `68.57%` / `74.29%`** |
@@ -101,6 +101,8 @@ AIAA4051-NLP-Project6/
 ├── 项目要求/ & 数据与接口约定/           # Official AIAA 4051 project specification & evaluation rubric PDFs
 └── AGENTS.md                           # Workspace architecture, hardware disclosure, and reproducibility guardrails
 ```
+
+> **Quick Result Trace (Table → Raw JSON → Per-Sample Trace):** To verify e.g. Primary `test_dense` `E_cpat` (`38/60 = 63.33%`), look up key `m3_std_sample_mean:test_dense` in `artifacts/runs/test_once/eval_manifest.json` → open `eval_summary.json` (`scores.end_to_end.E_cpat`) → inspect per-sample rounds in `pred_e2e_E_cpat.jsonl` (e.g., `p6_test_dense_generate_00007`).
 
 ---
 

@@ -56,6 +56,8 @@ FORBIDDEN_MODEL_INPUT_KEYS = frozenset(
 
 @dataclass(frozen=True)
 class RenderedPrompt:
+    """Immutable rendered prompt bundle carrying cryptographic prompt and template hashes."""
+
     task: str
     text: str
     prompt_hash: str
@@ -64,6 +66,7 @@ class RenderedPrompt:
 
 
 def assert_public_input_only(payload: Mapping[str, Any]) -> None:
+    """Reject any model-input dictionary that contains forbidden gold-label or split-metadata keys."""
     leaked = FORBIDDEN_MODEL_INPUT_KEYS.intersection(payload.keys())
     if leaked:
         raise ContractError(f"Forbidden private/metadata keys passed to model input: {sorted(leaked)}")
@@ -76,6 +79,7 @@ def precheck_token_length(
     max_input_tokens: int,
     context_label: str = "input",
 ) -> int:
+    """Assert `prompt_text` fits within `max_input_tokens` so silent truncation never occurs."""
     n_tokens = int(tokenizer_len_fn(prompt_text))
     if n_tokens > max_input_tokens:
         raise ContractError(
@@ -88,6 +92,7 @@ class PromptBuilder:
     """Single source of truth for identical train/inference prompt rendering."""
 
     def __init__(self, prompts_dir: Path | str = DEFAULT_PROMPTS_DIR) -> None:
+        """Load `grid.txt` and `tasks.json` templates and compute `template_bundle_hash`."""
         self.prompts_dir = Path(prompts_dir)
         grid_path = self.prompts_dir / "grid.txt"
         tasks_path = self.prompts_dir / "tasks.json"
@@ -104,6 +109,7 @@ class PromptBuilder:
         self.template_bundle_hash: str = sha256_canon(self.template_file_hashes)
 
     def render_grid(self, task: TaskView) -> str:
+        """Render the public 0-based `[row,col]` grid description (size, start, goal, obstacles)."""
         validate_task(task)
         obs = task.obstacles()
         obs_str = ", ".join(f"[{r},{c}]" for r, c in obs) if obs else "none"
@@ -118,6 +124,7 @@ class PromptBuilder:
         )
 
     def _hash(self, task: str, text: str, options: Mapping[str, Any]) -> str:
+        """Compute canonical SHA-256 digest binding template bundle, options, and rendered text."""
         return sha256_canon(
             {
                 "template_bundle_hash": self.template_bundle_hash,
@@ -128,6 +135,7 @@ class PromptBuilder:
         )
 
     def render_generate(self, task: TaskView, *, interleaved_cot: bool = False) -> RenderedPrompt:
+        """Render the `[GEN]` prompt for direct plan generation."""
         grid_text = self.render_grid(task)
         key = "generate_interleaved" if interleaved_cot else "generate"
         text = self.task_templates[key].format(grid_text=grid_text)
@@ -142,6 +150,7 @@ class PromptBuilder:
         cot_style: Optional[str] = None,
         numbered_actions: bool = False,
     ) -> RenderedPrompt:
+        """Render the `[VER]` or Indexed ST-CoT `[VER-COT]` prompt for plan verification."""
         if cot_style is not None and cot_style not in VALID_STCOT_STYLES:
             raise ContractError(f"Invalid cot_style {cot_style!r}; expected None or {VALID_STCOT_STYLES}")
         grid_text = self.render_grid(task)
@@ -161,6 +170,7 @@ class PromptBuilder:
         numbered_actions: bool = False,
         interleaved_cot: bool = False,
     ) -> RenderedPrompt:
+        """Render the `[REP]` or state-conditioned `[REP-STATE]` prompt after feedback whitelist validation."""
         assert_feedback_whitelist(feedback.to_dict())
         grid_text = self.render_grid(task)
         cand_text = format_candidate_actions(candidate_actions, numbered=numbered_actions)
@@ -197,6 +207,7 @@ class PromptBuilder:
         interleaved_plan_cot: bool = False,
         coord_null_ids: Optional[Set[str]] = None,
     ) -> Dict[str, Any]:
+        """Build one `(input_text, target_text)` supervised training record identical to inference prompts."""
         sid = sample_record["sample_id"]
         task_name = sample_record["task"]
 
@@ -294,6 +305,7 @@ class PromptBuilder:
         ratio: float = 0.15,
         base_seed: int = 405106,
     ) -> Set[str]:
+        """Select a deterministic reason-stratified subset (default 15%) of Repair IDs for coordinate nulling."""
         reason_by_id = {
             s["sample_id"]: targets_by_id[s["sample_id"]]["gold_execution"]["reason"]
             for s in repair_samples

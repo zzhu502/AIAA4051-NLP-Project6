@@ -58,6 +58,7 @@ class TabuEdge:
                 raise ContractError(f"TabuEdge prefix must contain only canonical actions, got {self.prefix!r}")
 
     def to_dict(self) -> Dict[str, Any]:
+        """Serialize this tabu edge to a JSON-compatible dictionary."""
         return {"prefix": list(self.prefix), "banned_action": self.banned_action}
 
 
@@ -104,6 +105,11 @@ def extract_whole_path_ban_edge(candidate_actions: Sequence[str]) -> Optional[Ta
 def route_violates_hard_bans(
     actions: Sequence[str], hard_bans: Iterable[TabuEdge], *, allow_empty: bool = False
 ) -> bool:
+    """Return True if a decoded action sequence violates any CPAT hard-ban edge.
+
+    Used as a post-decode safety invariant check inside `invoke_repair_with_cpat`
+    to guarantee that length truncation or tokenizer edge cases never bypass a ban.
+    """
     act_tuple = tuple(actions)
     if not act_tuple and not allow_empty:
         return True
@@ -112,9 +118,11 @@ def route_violates_hard_bans(
     for edge in hard_bans:
         plen = len(edge.prefix)
         if edge.banned_action == EOS_ACTION:
+            # Terminal ban forbids terminating at the exact complete sequence.
             if act_tuple == edge.prefix:
                 return True
         else:
+            # Step-level ban forbids emitting `banned_action` immediately after `prefix`.
             if len(act_tuple) > plen and act_tuple[:plen] == edge.prefix and act_tuple[plen] == edge.banned_action:
                 return True
     return False
@@ -124,6 +132,7 @@ class _TokenTrie:
     """Compact token-ID prefix trie with O(|prefix|) allowed-next lookup."""
 
     def __init__(self, sequences: Iterable[Sequence[int]]) -> None:
+        """Build the prefix trie from an iterable of token-ID sequences."""
         self._root: Dict[int, Dict[int, Any]] = {}
         self.max_len: int = 0
         for seq in sequences:
@@ -134,6 +143,7 @@ class _TokenTrie:
                 node = node.setdefault(int(tid), {})
 
     def allowed_next(self, prefix: Sequence[int]) -> Set[int]:
+        """Return the set of legal next token IDs continuing `prefix` (empty if off-trie)."""
         node = self._root
         for tid in prefix:
             nxt = node.get(int(tid))
@@ -144,6 +154,7 @@ class _TokenTrie:
 
 
 def enumerate_legal_verdicts(candidate_length: int) -> List[str]:
+    """Enumerate all syntactically legal 1-based verdict strings for a plan of length `candidate_length`."""
     if candidate_length < 0:
         raise ContractError(f"candidate_length must be >= 0, got {candidate_length}")
     verdicts: List[str] = [format_verdict(True)]
@@ -156,12 +167,14 @@ def enumerate_legal_verdicts(candidate_length: int) -> List[str]:
 
 
 def _mask_exact_inplace(scores_row: torch.Tensor, allowed_ids: Sequence[int]) -> None:
+    """Set every logit outside `allowed_ids` to -inf in place, preserving allowed logits verbatim."""
     keep = scores_row[list(allowed_ids)].clone()
     scores_row.fill_(float("-inf"))
     scores_row[list(allowed_ids)] = keep
 
 
 def _mask_with_eos_fallback(scores_row: torch.Tensor, allowed_ids: Set[int], eos_id: int) -> None:
+    """Mask logits to `allowed_ids`, falling back to `eos_id` only for non-CPAT grammar processors."""
     vocab_size = int(scores_row.shape[-1])
     valid_ids = [tid for tid in allowed_ids if 0 <= tid < vocab_size]
     if not valid_ids:
@@ -169,10 +182,21 @@ def _mask_with_eos_fallback(scores_row: torch.Tensor, allowed_ids: Set[int], eos
     _mask_exact_inplace(scores_row, valid_ids)
 
 
+# =============================================================================
+# Subword Action Table Construction & Prefix Parsing (SentencePiece + BPE)
+# =============================================================================
+
+
 def _build_action_subword_tables(
     tokenizer: Any,
 ) -> Tuple[Dict[str, Tuple[int, ...]], Dict[str, Tuple[int, ...]]]:
-    """Extract prefix-invariant first-word and space-prefixed continuation subword tuples."""
+    """Extract prefix-invariant first-word and space-prefixed continuation subword tuples.
+
+    SentencePiece (Flan-T5) and byte-level BPE (BART) tokenize bare first words ("up")
+    differently from space-preceded continuations (" up"). Encoding `"up {act}"` and
+    stripping the `"up"` anchor recovers the exact continuation subword IDs for every
+    canonical action, then verifies no action's token tuple is a prefix of another.
+    """
     anchor_ids = [int(t) for t in tokenizer.encode("up", add_special_tokens=False)]
     first_seqs: Dict[str, Tuple[int, ...]] = {
         act: tuple(int(t) for t in tokenizer.encode(act, add_special_tokens=False))
@@ -185,6 +209,7 @@ def _build_action_subword_tables(
             raise ContractError(f"Tokenizer failed prefix-invariant split for 'up {act}': {pair_ids}")
         cont_seqs[act] = tuple(pair_ids[len(anchor_ids) :])
 
+    # Enforce prefix-free property within both tables so greedy tokenization is unambiguous.
     for table_name, seq_map in (("first_seqs", first_seqs), ("cont_seqs", cont_seqs)):
         items = list(seq_map.items())
         for i, (a1, s1) in enumerate(items):
@@ -201,6 +226,10 @@ def _parse_action_prefix(
     first_seqs: Mapping[str, Tuple[int, ...]],
     cont_seqs: Mapping[str, Tuple[int, ...]],
 ) -> Optional[Tuple[Tuple[str, ...], Tuple[int, ...]]]:
+    """Parse generated token IDs into `(completed_actions, partial_subword_remainder)`.
+
+    Returns None if `content_ids` has diverged outside the 4-action subword grammar.
+    """
     pos = 0
     n_toks = len(content_ids)
     completed: List[str] = []
@@ -218,6 +247,7 @@ def _parse_action_prefix(
             completed.append(matched_act)
             pos += matched_len
             continue
+        # No complete action matched; verify remaining tokens form a strict prefix of >=1 action.
         rem = tuple(content_ids[pos:])
         if not any(len(seq) > len(rem) and seq[: len(rem)] == rem for seq in seq_map.values()):
             return None
@@ -225,8 +255,16 @@ def _parse_action_prefix(
     return tuple(completed), ()
 
 
+# =============================================================================
+# LogitsProcessors: Grammar, CPAT Prefix-Action Tabu, and Verdict Tries
+# =============================================================================
+
+
 class _BaseConstrainedProcessor(LogitsProcessor):
+    """Shared base processor tracking decoder start length and optional forced BOS token."""
+
     def __init__(self, tokenizer: Any, *, forced_bos_token_id: Optional[int] = None) -> None:
+        """Initialize tokenizer EOS ID and optional forced BOS handling (e.g., BART)."""
         self.tokenizer = tokenizer
         if tokenizer.eos_token_id is None:
             raise ContractError("Tokenizer must define eos_token_id.")
@@ -235,6 +273,7 @@ class _BaseConstrainedProcessor(LogitsProcessor):
         self._initial_prefix_len: Optional[int] = None
 
     def _extract_content_ids(self, row_ids: Sequence[int]) -> Tuple[List[int], bool]:
+        """Strip decoder prompt prefix (and forced BOS if emitted), returning `(content_ids, need_bos)`."""
         assert self._initial_prefix_len is not None
         gen_ids = [int(t) for t in row_ids[self._initial_prefix_len :]]
         if self.forced_bos_token_id is not None:
@@ -335,6 +374,7 @@ class CounterfactualTabuLogitsProcessor(_BaseConstrainedProcessor):
     def _continuations(
         self, completed: Tuple[str, ...], rem: Tuple[int, ...]
     ) -> Tuple[List[Tuple[str, int]], List[Tuple[str, int]]]:
+        """Compute `(grammar_legal, hard_ban_legal)` `(action_label, next_token_id)` continuations."""
         grammar: List[Tuple[str, int]] = []
         hard_ok: List[Tuple[str, int]] = []
         if len(completed) < self.max_actions:
@@ -345,6 +385,7 @@ class CounterfactualTabuLogitsProcessor(_BaseConstrainedProcessor):
                     grammar.append((act, tid))
                     if TabuEdge(completed, act) not in self.hard_bans:
                         hard_ok.append((act, tid))
+        # EOS is legal only at action boundaries (no partial subword `rem`) and respecting `allow_empty`.
         if not rem and (len(completed) >= 1 or self.allow_empty):
             grammar.append((EOS_ACTION, self.eos_token_id))
             if TabuEdge(completed, EOS_ACTION) not in self.hard_bans:
@@ -352,6 +393,7 @@ class CounterfactualTabuLogitsProcessor(_BaseConstrainedProcessor):
         return grammar, hard_ok
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor) -> torch.FloatTensor:
+        """Mask out-of-grammar and hard-banned tokens to -inf, then apply finite soft penalties (Arm S+)."""
         if self._initial_prefix_len is None:
             self._initial_prefix_len = int(input_ids.shape[1])
         vocab_size = int(scores.shape[-1])
@@ -380,6 +422,7 @@ class CounterfactualTabuLogitsProcessor(_BaseConstrainedProcessor):
             grammar_tids = sorted({tid for _, tid in grammar_conts if 0 <= tid < vocab_size})
             hard_ok_tids = sorted({tid for _, tid in hard_ok_conts if 0 <= tid < vocab_size})
 
+            # Strict CPAT infeasibility boundary: never silently accept a hard-banned EOS.
             if not hard_ok_tids:
                 self.infeasible_rows.add(row_idx)
                 self.infeasible_reasons[row_idx] = (
@@ -391,6 +434,7 @@ class CounterfactualTabuLogitsProcessor(_BaseConstrainedProcessor):
                 _mask_exact_inplace(scores[row_idx], [self.eos_token_id])
                 continue
 
+            # Telemetry: record whether the unconstrained grammar argmax was blocked by a hard ban.
             if self.hard_bans and grammar_tids:
                 best_gram = grammar_tids[int(torch.argmax(scores[row_idx, grammar_tids]).item())]
                 if best_gram not in hard_ok_tids:
@@ -398,6 +442,8 @@ class CounterfactualTabuLogitsProcessor(_BaseConstrainedProcessor):
 
             _mask_exact_inplace(scores[row_idx], hard_ok_tids)
 
+            # Soft-tabu penalty (used exclusively in Control Arm S+): if multiple actions share
+            # a first subword token ID, apply `min` penalty so unpenalized siblings stay unharmed.
             if self.soft_lambda > 0.0 and self.soft_penalties:
                 acts_by_tid: Dict[int, List[str]] = {}
                 for act_label, tid in hard_ok_conts:
@@ -418,7 +464,10 @@ class CounterfactualTabuLogitsProcessor(_BaseConstrainedProcessor):
 
 
 class DirectVerdictLogitsProcessor(_BaseConstrainedProcessor):
+    """Trie-constrained logits processor restricting direct Verify output to legal verdict strings."""
+
     def __init__(self, tokenizer: Any, *, candidate_length: int, forced_bos_token_id: Optional[int] = None) -> None:
+        """Pre-build the token trie over all legal verdicts for `candidate_length`."""
         super().__init__(tokenizer, forced_bos_token_id=forced_bos_token_id)
         seqs = [
             tokenizer.encode(s, add_special_tokens=False) + [self.eos_token_id]
@@ -427,6 +476,7 @@ class DirectVerdictLogitsProcessor(_BaseConstrainedProcessor):
         self._trie = _TokenTrie(seqs)
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor) -> torch.FloatTensor:
+        """Mask next-token logits to valid continuations in the verdict trie."""
         if self._initial_prefix_len is None:
             self._initial_prefix_len = int(input_ids.shape[1])
         for row_idx in range(input_ids.shape[0]):
@@ -520,6 +570,7 @@ def build_logits_processors(
     max_actions: int = 32,
     forced_bos_token_id: Optional[int] = None,
 ) -> LogitsProcessorList:
+    """Factory returning the task-appropriate grammar/verdict `LogitsProcessorList`."""
     if task in ("generate", "repair"):
         return LogitsProcessorList(
             [ActionSequenceLogitsProcessor(tokenizer, max_actions=max_actions, allow_empty=False, forced_bos_token_id=forced_bos_token_id)]

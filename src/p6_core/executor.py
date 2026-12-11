@@ -238,6 +238,8 @@ class EditOp:
 
 @dataclass(frozen=True)
 class ParsedVerdict:
+    """Parsed direct verification verdict (`valid` or `invalid | step=t | reason=r`)."""
+
     parse_ok: bool
     valid: Optional[bool]
     step: Optional[int]
@@ -248,6 +250,8 @@ class ParsedVerdict:
 
 @dataclass(frozen=True)
 class CotTraceEntry:
+    """One 0-based coordinate step inside an Indexed ST-CoT trace (e.g., `2:3,4!`)."""
+
     step_index: int
     coord: Optional[Coord]
     marker: Optional[str]
@@ -255,6 +259,8 @@ class CotTraceEntry:
 
 @dataclass(frozen=True)
 class ParsedCotTrace:
+    """Parsed coordinate trajectory preceding `||` in an Indexed ST-CoT verification output."""
+
     style: str
     entries: Tuple[CotTraceEntry, ...]
     terminal_marker: Optional[str]
@@ -263,11 +269,14 @@ class ParsedCotTrace:
     raw_trace: str
 
     def coords_prefix(self) -> Tuple[Coord, ...]:
+        """Return all non-null `(row, col)` coordinates in step order."""
         return tuple(e.coord for e in self.entries if e.coord is not None)
 
 
 @dataclass(frozen=True)
 class ParsedCotVerdict:
+    """Combined ST-CoT trace, verdict, and 5-gate online self-consistency check outcome."""
+
     verdict: ParsedVerdict
     trace: ParsedCotTrace
     has_single_delimiter: bool
@@ -329,6 +338,8 @@ class Feedback:
 
 @dataclass(frozen=True)
 class ModelCallResult:
+    """Standardized return record for every model inference call with token, latency, and hash telemetry."""
+
     request_id: str
     status: str  # "ok" | "error"
     raw_text: Optional[str]
@@ -345,6 +356,8 @@ class ModelCallResult:
 
 @dataclass(frozen=True)
 class CostRecord:
+    """One append-only event logged to `cost_ledger.jsonl` (CPU or GPU, actual vs cache-hit)."""
+
     call_id: str
     device_bucket: str  # "cpu" | "gpu_4060ti"
     phase: str  # "data_build" | "pilot" | "pilot_decode" | "tune" | "train" | "eval" | "eval_offline"
@@ -369,6 +382,7 @@ class CostRecord:
 
 
 def is_strict_int(value: Any) -> bool:
+    """Return True iff `value` is an `int` and NOT a `bool`."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -388,6 +402,7 @@ def _assert_no_floats(obj: Any) -> None:
 
 
 def canon(obj: Any) -> bytes:
+    """Serialize an integer/string-only JSON object into canonical sorted-key UTF-8 bytes (rejects floats)."""
     _assert_no_floats(obj)
     return json.dumps(
         obj,
@@ -399,10 +414,12 @@ def canon(obj: Any) -> bytes:
 
 
 def sha256_canon(obj: Any) -> str:
+    """Return the 64-char hex SHA-256 digest of `canon(obj)`."""
     return hashlib.sha256(canon(obj)).hexdigest()
 
 
 def flatten_row_major(cells: Sequence[Sequence[int]]) -> List[int]:
+    """Validate a rectangular 0/1 obstacle grid and flatten it in row-major order."""
     if isinstance(cells, (str, bytes)) or not isinstance(cells, Sequence) or len(cells) == 0:
         raise DatasetError("cells must be a non-empty 2D sequence.")
     width = None
@@ -432,6 +449,7 @@ def compute_env_hash(height: int, width: int, cells: Sequence[Sequence[int]]) ->
 
 
 def compute_task_hash(env_hash: str, start: Sequence[int], goal: Sequence[int]) -> str:
+    """Compute canonical 64-hex SHA-256 identifying `(env_hash, start, goal)`."""
     if not isinstance(env_hash, str) or len(env_hash) != 64:
         raise DatasetError(f"env_hash must be a 64-char hex string, got {env_hash!r}")
     for name, coord in (("start", start), ("goal", goal)):
@@ -447,6 +465,7 @@ def compute_task_hash(env_hash: str, start: Sequence[int], goal: Sequence[int]) 
 
 
 def compute_candidate_id(task_hash: str, actions: Sequence[str]) -> str:
+    """Compute canonical 64-hex SHA-256 identifying `(task_hash, candidate_actions)` for deduplication."""
     if not isinstance(task_hash, str) or len(task_hash) != 64:
         raise DatasetError(f"task_hash must be a 64-char hex string, got {task_hash!r}")
     if isinstance(actions, (str, bytes)) or not isinstance(actions, Sequence):
@@ -460,6 +479,7 @@ def compute_candidate_id(task_hash: str, actions: Sequence[str]) -> str:
 
 
 def derive_seed(base_seed: int, purpose: str, key: Any) -> int:
+    """Derive a deterministic 64-bit sub-seed from `(base_seed, purpose, key)` via SHA-256."""
     if not is_strict_int(base_seed):
         raise ContractError(f"base_seed must be strict int, got {base_seed!r}")
     if not isinstance(purpose, str) or not purpose:
@@ -469,6 +489,7 @@ def derive_seed(base_seed: int, purpose: str, key: Any) -> int:
 
 
 def file_sha256(path: Path | str) -> str:
+    """Compute the streaming SHA-256 hex digest of a file on disk."""
     h = hashlib.sha256()
     with Path(path).open("rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
@@ -496,6 +517,7 @@ def forbid_online_executor(reason: str = "S/S+ branch must not call online execu
 
 
 def validate_task(task: TaskView) -> None:
+    """Assert grid dimensions, 0/1 obstacle mask, and in-bounds obstacle-free start/goal cells."""
     if not isinstance(task, TaskView):
         raise DatasetError(f"Expected TaskView, got {type(task).__name__}")
     if not is_strict_int(task.height) or not is_strict_int(task.width) or task.height <= 0 or task.width <= 0:
@@ -520,6 +542,7 @@ def validate_task(task: TaskView) -> None:
 
 
 def validate_action_sequence(actions: Sequence[str], *, require_lowercase: bool = False) -> List[str]:
+    """Validate that `actions` is a sequence of non-empty whitespace-free string tokens."""
     if isinstance(actions, (str, bytes)) or not isinstance(actions, Sequence):
         raise DatasetError(f"actions must be a sequence of non-empty tokens, got {type(actions).__name__}")
     out: List[str] = []
@@ -539,6 +562,7 @@ def _in_grid(pos: Coord, height: int, width: int) -> bool:
 
 
 def manhattan_distance(a: Coord, b: Coord) -> int:
+    """Return the L1 (Manhattan) grid distance `|r1 - r2| + |c1 - c2|` between two cells."""
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
@@ -861,6 +885,7 @@ def classify_rf_stratum(task: TaskView, shortest_length: Optional[int] = None) -
 def is_optimal_route(
     exec_result: ExecutionResult, action_count: int, shortest_length: int
 ) -> Optional[bool]:
+    """Return True if a valid plan matches BFS `shortest_length`, False if suboptimal, or None if invalid."""
     if not exec_result.valid:
         return None
     return action_count == shortest_length
@@ -872,6 +897,7 @@ def is_optimal_route(
 
 
 def task_to_upstream_world(task: TaskView) -> List[List[int]]:
+    """Convert a `TaskView` to upstream PPNL matrix encoding (`0=free, 1=obstacle, 2=start, 3=goal`)."""
     validate_task(task)
     world = [list(row) for row in task.cells]
     sr, sc = task.start
@@ -883,6 +909,7 @@ def task_to_upstream_world(task: TaskView) -> List[List[int]]:
 
 
 def strict_result_to_upstream_code(res: ExecutionResult) -> int:
+    """Map our strict `ExecutionResult` to upstream PPNL return codes (`1=goal, 2=collision, 0=other`)."""
     if res.valid:
         return 1
     if res.reason == "collision":

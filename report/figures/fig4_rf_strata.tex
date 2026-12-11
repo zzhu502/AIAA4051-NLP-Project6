@@ -4,7 +4,7 @@
 \begin{tikzpicture}
 \begin{groupplot}[
     group style={group size=2 by 1, horizontal sep=1.15cm},
-    height=4.6cm,
+    height=4.7cm,
     width=0.47\textwidth,
     ymin=0, ymax=56,
     ytick={0, 10, 20, 30, 40, 50},
@@ -21,7 +21,7 @@
 % Panel (a): test_dense (RF_valid=29, RF_fail_reorder=25, RF_fail_detour=6)
 \nextgroupplot[
     ybar stacked,
-    bar width=11.5pt,
+    bar width=13pt,
     title={(a) \texttt{test\_dense} (29 RF-v / 25 Reord / 6 Det)},
     ylabel={Solved Tasks (out of 60)},
     symbolic x coords={RF, StdG, StdE, AugG, AugE},
@@ -35,6 +35,23 @@
         draw=none,
         font=\sffamily\scriptsize,
         column sep=10pt
+    },
+    after end axis/.code={
+        % Direct per-stratum segment counts drawn ON TOP of bars
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:RF,14.5) {29};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdG,14.0) {28};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,14.5) {29};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,33.0) {8};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,7.0) {14};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,19.0) {10};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,11.5) {23};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,33.0) {20};
+        % Total solved counts above bars
+        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:RF,31.5) {29};
+        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:StdG,31.5) {29};
+        \node[font=\sffamily\scriptsize\bfseries, text=tealcol!80!black] at (axis cs:StdE,40.5) {38};
+        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:AugG,26.5) {24};
+        \node[font=\sffamily\scriptsize\bfseries, text=purplecol!90!black] at (axis cs:AugE,45.5) {43};
     }
 ]
 \addplot[fill=navycol!65, draw=navycol!90!black] coordinates {
@@ -46,22 +63,34 @@
 \addplot[fill=ambercol!85, draw=ambercol!95!black] coordinates {
     (RF, 0) (StdG, 0) (StdE, 1) (AugG, 0) (AugE, 0)
 };
-\node[font=\sffamily\scriptsize\bfseries] at (axis cs:RF,31.5) {29};
-\node[font=\sffamily\scriptsize\bfseries] at (axis cs:StdG,31.5) {29};
-\node[font=\sffamily\scriptsize\bfseries, text=tealcol!80!black] at (axis cs:StdE,40.5) {38};
-\node[font=\sffamily\scriptsize\bfseries] at (axis cs:AugG,26.5) {24};
-\node[font=\sffamily\scriptsize\bfseries, text=purplecol!90!black] at (axis cs:AugE,45.5) {43};
 \legend{\texttt{RF\_valid}, \texttt{RF\_fail\_reorder}, \texttt{RF\_fail\_detour}}
 
 % Panel (b): test_ood (RF_valid=39, RF_fail_reorder=16, RF_fail_detour=5)
 \nextgroupplot[
     ybar stacked,
-    bar width=11.5pt,
+    bar width=13pt,
     title={(b) \texttt{test\_ood} (39 RF-v / 16 Reord / 5 Det)},
     symbolic x coords={RF, StdG, StdE, AugG, AugE},
     xtick=data,
     xticklabels={RF, \texttt{std}\\$G$, \texttt{std}\\$E_{\text{cpat}}$, \texttt{aug4k}\\$G$, \texttt{aug4k}\\$E_{\text{cpat}}$},
-    xticklabel style={align=center, font=\sffamily\scriptsize}
+    xticklabel style={align=center, font=\sffamily\scriptsize},
+    after end axis/.code={
+        % Direct per-stratum segment counts drawn ON TOP of bars
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:RF,19.5) {39};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdG,18.5) {37};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,19.5) {39};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,42.0) {6};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,12.5) {25};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,29.0) {8};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,16.5) {33};
+        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,40.0) {14};
+        % Total solved counts above bars
+        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:RF,41.5) {39};
+        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:StdG,39.5) {37};
+        \node[font=\sffamily\scriptsize\bfseries, text=tealcol!80!black] at (axis cs:StdE,47.5) {45};
+        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:AugG,35.5) {33};
+        \node[font=\sffamily\scriptsize\bfseries, text=purplecol!90!black] at (axis cs:AugE,50.5) {48};
+    }
 ]
 \addplot[fill=navycol!65, draw=navycol!90!black] coordinates {
     (RF, 39) (StdG, 37) (StdE, 39) (AugG, 25) (AugE, 33)
@@ -72,14 +101,9 @@
 \addplot[fill=ambercol!85, draw=ambercol!95!black] coordinates {
     (RF, 0) (StdG, 0) (StdE, 0) (AugG, 0) (AugE, 1)
 };
-\node[font=\sffamily\scriptsize\bfseries] at (axis cs:RF,41.5) {39};
-\node[font=\sffamily\scriptsize\bfseries] at (axis cs:StdG,39.5) {37};
-\node[font=\sffamily\scriptsize\bfseries, text=tealcol!80!black] at (axis cs:StdE,47.5) {45};
-\node[font=\sffamily\scriptsize\bfseries] at (axis cs:AugG,35.5) {33};
-\node[font=\sffamily\scriptsize\bfseries, text=purplecol!90!black] at (axis cs:AugE,50.5) {48};
 
 \end{groupplot}
 \end{tikzpicture}
-\caption{\textbf{Row-First stratum solve decomposition on sealed \texttt{test\_dense} and \texttt{test\_ood} ($N{=}60$ each; \texttt{RF} = Row-First heuristic).} Standard training (\texttt{std} = \texttt{m3\_std\_sample\_mean}) closely memorizes Row-First in Direct $G$ ($56/60$ and $54/60$ exact matches), solving only $1/25$ and $0/16$ \texttt{RF\_fail\_reorder} tasks; CPAT recovers $+8$ and $+6$ reorder solutions. Shortcut-breaking training (\texttt{aug4k} = \texttt{m3\_aug\_noswap\_4k}) cuts exact Row-First imitation to $13/60$ and $6/60$, solving $10/25$ and $8/16$ reorder tasks directly and surging to \textbf{20/25} and \textbf{14/16} under $E_{\text{cpat}}$ (total $43/60$ and $48/60$).}
+\caption{\textbf{Row-First stratum solve decomposition on sealed \texttt{test\_dense} and \texttt{test\_ood} ($N{=}60$ each; \texttt{RF} = Row-First heuristic; single-count segments omitted inside bars: $1$ \texttt{std} $G$ reorder, $1$ \texttt{std} $E_{\text{cpat}}$ dense detour, $1$ \texttt{aug4k} $E_{\text{cpat}}$ OOD detour).} Standard training (\texttt{std} = \texttt{m3\_std\_sample\_mean}) closely memorizes Row-First in Direct $G$ ($56/60$ and $54/60$ exact matches), solving only $1/25$ and $0/16$ \texttt{RF\_fail\_reorder} tasks; \cpat{} increases reorder successes from $1$ to $8$ of $25$ ($+7$) on \texttt{test\_dense} and from $0$ to $6$ of $16$ ($+6$) on \texttt{test\_ood}. Shortcut-breaking training (\texttt{aug4k} = \texttt{m3\_aug\_noswap\_4k}) illustrates a clear stratum trade-off: in Direct $G$ on \texttt{test\_dense}, reorder jumps ($1 \to 10/25$) while \texttt{RF\_valid} drops ($28 \to 14/29$, reducing total $G$ from $29 \to 24$); pairing with \cpat{} lifts totals to $43/60$ ($23$ \texttt{RF\_valid}, $20$ reorder, $0$ detour) on \texttt{test\_dense} and $48/60$ on \texttt{test\_ood}.}
 \label{fig:rf_strata}
 \end{figure}

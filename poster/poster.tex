@@ -1,30 +1,29 @@
 % ============================================================================
-% AIAA 4051 NLP Project 6 — Clean Redesigned Academic Poster (56cm x 86cm)
-% Unified Single-Family Sans-Serif Typography · 5-Tier Scale · 3-Color System
-% Causal 6-Section Flow: Intro -> Methodology -> Main Results -> Ablation -> Cases -> Conclusion
+% AIAA 4051 NLP Project 6 — Print-Grade Academic Poster (56cm x 86cm Portrait)
+% Typography: Times New Roman (mathptmx) · 20pt Body · 26pt Section Headings
+% Tables & Diagrams/Charts: Clean Sans-Serif Helvetica (\sffamily)
 % ============================================================================
 \documentclass[12pt]{article}
 
-% Exact physical print geometry: 56.0cm x 86.0cm with generous breathing margins
+% Exact physical print geometry: 56.0cm x 86.0cm
 \usepackage[
     paperwidth=56cm,
     paperheight=86cm,
     left=2.1cm,
     right=2.1cm,
-    top=1.55cm,
-    bottom=1.55cm
+    top=1.50cm,
+    bottom=1.50cm
 ]{geometry}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{fix-cm}
 \usepackage{anyfontsize}
-\usepackage[scaled=0.95]{helvet}
-\renewcommand{\familydefault}{\sfdefault}
+\usepackage{mathptmx}              % Times New Roman (Nimbus Roman) for all prose, headings & math
+\usepackage[scaled=0.92]{helvet}   % Clean sans-serif reserved for tables & vector figures
 \usepackage{microtype}
 
 \usepackage{amsmath,amssymb,mathtools}
-\usepackage{sfmath}
 \usepackage{xcolor}
 \usepackage{colortbl}
 \usepackage{booktabs}
@@ -54,58 +53,62 @@
 
 \color{inkcol}
 
-% ---- Strictly Enforced 5-Tier Typography Hierarchy (Zero Courier!) ----
-\newcommand{\bodyfont}{\fontsize{17.5}{23.0}\selectfont}
-\newcommand{\cardfont}{\fontsize{15.0}{19.8}\selectfont}
-\newcommand{\capfont}{\fontsize{15.0}{19.2}\selectfont}
-\newcommand{\tblfont}{\fontsize{15.0}{19.0}\selectfont}
+% ---- Strictly Enforced Typography Hierarchy ----
+% Prose & Bullets & Abstract: Times New Roman 20.0pt (leading 25.0pt)
+% Section Headings: Times New Roman 26.0pt Bold
+% Theory/Insight Cards: Times New Roman 16.5pt | Captions: Times New Roman 15.5pt
+% Tables & Diagrams: Helvetica Sans-Serif (\sffamily)
+\newcommand{\bodyfont}{\fontsize{20.0}{25.2}\selectfont}
+\newcommand{\cardfont}{\fontsize{16.2}{20.6}\selectfont}
+\newcommand{\capfont}{\fontsize{15.5}{19.6}\selectfont}
+\newcommand{\tblfont}{\rmfamily\fontsize{14.8}{18.6}\selectfont}
 \newcommand{\best}[1]{\textbf{#1}}
 \newcommand{\sig}[1]{\textbf{\textcolor{tealcol!90!black}{#1}}}
 
-% Clean Standard-Anchor Section Heading (Navy pill + bold title + accent rule)
+% Clean Standard-Anchor Section Heading (26pt Bold Times New Roman + Navy badge + crisp rule)
 \newcommand{\postersec}[2]{%
     \noindent%
     \begin{tikzpicture}[baseline=(n.base)]
         \node[fill=navycol, text=white, rounded corners=4pt,
-              font=\sffamily\fontsize{22}{26}\selectfont\bfseries,
-              inner xsep=9pt, inner ysep=3.5pt] (num) {#1};
+              font=\rmfamily\fontsize{24}{28}\selectfont\bfseries,
+              inner xsep=9pt, inner ysep=3pt] (num) {#1};
         \node[right=0.35cm of num, anchor=west, text=navycol,
-              font=\sffamily\fontsize{24}{28}\selectfont\bfseries, inner sep=0pt] (n) {#2};
+              font=\rmfamily\fontsize{26}{30}\selectfont\bfseries, inner sep=0pt] (n) {#2};
     \end{tikzpicture}\par
     \vspace{0.10cm}%
-    \noindent{\color{tealcol}\rule{3.8cm}{2.6pt}}{\color{rulegray}\rule{\dimexpr\linewidth-3.8cm\relax}{1.1pt}}\par%
+    \noindent{\color{tealcol}\rule{4.0cm}{2.6pt}}{\color{rulegray}\rule{\dimexpr\linewidth-4.0cm\relax}{1.1pt}}\par%
     \vspace{0.22cm}%
 }
 
-\setlist[itemize]{leftmargin=1.15em, itemsep=5.5pt, topsep=2pt, parsep=0pt, label=\textcolor{tealcol}{\scriptsize$\blacksquare$}}
+\setlist[itemize]{leftmargin=1.10em, itemsep=5.5pt, topsep=2pt, parsep=0pt, label=\textcolor{tealcol}{\scriptsize$\blacksquare$}}
 
 \begin{document}
 \bodyfont
 
 % ============================================================================
-% TOP ZONE: CLEAN LIGHT HEADER + 2-LINE ABSTRACT + 3 HERO KPI CARDS (~13.8cm)
+% TOP ZONE: CLEAN LIGHT HEADER + FULL-WIDTH EXECUTIVE ABSTRACT (~11.6cm)
 % ============================================================================
 \noindent{\color{navycol}\rule{36.0cm}{0.26cm}}{\color{tealcol}\rule{15.8cm}{0.26cm}}\par
-\vspace{0.32cm}
+\vspace{0.28cm}
 
 {\centering
-    {\fontsize{15.0}{18.5}\selectfont\bfseries\color{tealcol}%
+    {\fontsize{16.0}{19.5}\selectfont\bfseries\color{tealcol}%
         HKUST (GUANGZHOU) \enspace$\cdot$\enspace AI THRUST, INFORMATION HUB \enspace$\cdot$\enspace AIAA 4051 NATURAL LANGUAGE PROCESSING (PROJECT 6)\par}
-    \vspace{0.22cm}
+    \vspace{0.20cm}
     {\fontsize{48}{53}\selectfont\bfseries\color{navycol}%
         Counterfactual Prefix-Action Tabu Decoding\par}
-    \vspace{0.12cm}
-    {\fontsize{23.5}{28}\selectfont\color{slatecol}%
+    \vspace{0.10cm}
+    {\fontsize{24}{29}\selectfont\color{slatecol}%
         Generate--Verify--Repair Grid Path Planning with a Unified Small Language Model\par}
-    \vspace{0.26cm}
-    {\fontsize{19.5}{24}\selectfont\bfseries\color{inkcol}%
-        Zihong Zhu {\normalfont\color{slatecol}(00000000)} \qquad
-        Yiyang Cai {\normalfont\color{slatecol}(00000000)} \qquad
-        Kedao Feng {\normalfont\color{slatecol}(00000000)}\par}
+    \vspace{0.22cm}
+    {\fontsize{20.5}{25}\selectfont\bfseries\color{inkcol}%
+        Zihong Zhu {\normalfont\color{slatecol}(50026640)} \qquad
+        Yiyang Cai {\normalfont\color{slatecol}(50026949)} \qquad
+        Kedao Feng {\normalfont\color{slatecol}(50026030)}\par}
 }
 \vspace{0.26cm}
 
-% 2-Line Executive Abstract Strip
+% Full-Width Executive Abstract Opening (KPI cards removed; 26pt heading + 20pt body)
 \begin{tcolorbox}[
     enhanced,
     width=\textwidth,
@@ -114,70 +117,37 @@
     boxrule=0.8pt,
     borderline west={4.5pt}{0pt}{navycol},
     arc=4.5pt,
-    left=13pt, right=12pt, top=7pt, bottom=7pt,
-    before skip=0pt, after skip=0.32cm,
-    fontupper=\fontsize{16.5}{21.5}\selectfont
+    left=14pt, right=14pt, top=7pt, bottom=7pt,
+    before skip=0pt, after skip=0.60cm,
+    fontupper=\fontsize{20.0}{24.5}\selectfont
 ]
-    \textbf{\color{navycol}Abstract:}
-    Can a single 248M encoder--decoder plan, verify, and repair $6\times 6$ grid paths under $\le 4{,}000$ training examples and zero grid overlap?
-    We pair sample-balanced multitask learning with \textbf{\color{tealcol}Counterfactual Prefix-Action Tabu Decoding (CPAT)}, which compiles symbolic execution errors into subword prefix-trie bans—eliminating \textbf{96.8\%} greedy repair repetition and lifting End-to-End Success Rate to \textbf{76.7\% / 75.0\% / 63.3\%} at only \textbf{+4.5 ms/example}.
+    {\fontsize{26}{29}\selectfont\bfseries\color{navycol}Abstract}\\[3pt]
+    Can a single compact encoder--decoder reliably plan, verify, and repair $6\times 6$ grid paths under strict data budgets and unseen layouts?
+    On PPNL, isolated small models collapse on direct generation, repeat failed plans verbatim under greedy repair, and miss obstacle collisions during neural self-verification.
+    We propose a unified Flan-T5-base with \textbf{sample-balanced loss} and \textbf{\color{tealcol}Counterfactual Prefix-Action Tabu Decoding (CPAT)}, converting symbolic first errors into hard subword prefix-trie bans.
+    CPAT eliminates greedy repetition, lifts end-to-end success to \textbf{\color{tealcol}76.7\% ID / 75.0\% OOD / 63.3\% Dense} with \textbf{zero regressions}, and adds minimal overhead on a single GPU.
 \end{tcolorbox}
 
-% 3 Spacious Hero KPI Cards
-\noindent%
-\begin{tikzpicture}[
-    kpi/.style={
-        draw=#1!40,
-        fill=#1!6,
-        rounded corners=5pt,
-        line width=1.1pt,
-        minimum width=16.58cm,
-        minimum height=2.95cm,
-        anchor=north west
-    }
-]
-    \node[kpi=tealcol] (k1) at (0, 0) {};
-    \fill[tealcol, rounded corners=2pt] (0, 0) rectangle (0.28, -2.95);
-    \node[anchor=north west, align=left, inner sep=0pt] at (0.62, -0.32) {%
-        {\fontsize{27}{31}\selectfont\bfseries\color{tealcol!90!black} 76.7\% / 75.0\% / 63.3\%}\\[5pt]
-        {\fontsize{15.0}{18.5}\selectfont\bfseries\color{inkcol} Primary E2E Success Rate (ID / OOD / Dense)}\\[2pt]
-        {\fontsize{14.0}{17.0}\selectfont\color{slatecol} +13.3--15.0 pp vs.\ Direct $G$ $\cdot$ 18/18 Bootstrap CI $>0$}
-    };
-
-    \node[kpi=navycol] (k2) at (17.58, 0) {};
-    \fill[navycol, rounded corners=2pt] (17.58, 0) rectangle (17.86, -2.95);
-    \node[anchor=north west, align=left, inner sep=0pt] at (18.20, -0.32) {%
-        {\fontsize{27}{31}\selectfont\bfseries\color{navycol} 72/76 $\to$ 0/76}\\[5pt]
-        {\fontsize{15.0}{18.5}\selectfont\bfseries\color{inkcol} Round-1 Failed-Plan Repetition (Greedy $\to$ CPAT)}\\[2pt]
-        {\fontsize{14.0}{17.0}\selectfont\color{slatecol} Eliminates 90.9--96.8\% verbatim collapse with 0 regressions}
-    };
-
-    \node[kpi=slatecol] (k3) at (35.16, 0) {};
-    \fill[slatecol!85, rounded corners=2pt] (35.16, 0) rectangle (35.44, -2.95);
-    \node[anchor=north west, align=left, inner sep=0pt] at (35.78, -0.32) {%
-        {\fontsize{27}{31}\selectfont\bfseries\color{inkcol} 7.15 GPU-h $\cdot$ +4.5 ms}\\[5pt]
-        {\fontsize{15.0}{18.5}\selectfont\bfseries\color{inkcol} Single 8GB RTX 4060 Ti (1 Unified Ckpt, 0 OOM)}\\[2pt]
-        {\fontsize{14.0}{17.0}\selectfont\color{slatecol} +4.5 ms/ex over Greedy $\cdot$ 2.81$\times$ faster than Self-Verify}
-    };
-\end{tikzpicture}
-
-\vspace{0.50cm}
-
 % ============================================================================
-% MAIN TWO-COLUMN BODY (24.9cm LEFT | 2.0cm GUTTER | 24.9cm RIGHT; H = 67.6cm)
+% MAIN TWO-COLUMN BODY (24.9cm LEFT | 2.0cm GUTTER | 24.9cm RIGHT; H = 68.8cm)
 % ============================================================================
 \setlength{\abovedisplayskip}{6pt}
 \setlength{\belowdisplayskip}{6pt}
 \noindent%
-\begin{minipage}[t][67.6cm][s]{24.9cm}
+\begin{minipage}[t][68.8cm][s]{24.9cm}
 
 % ---------------- LEFT SEC 1: INTRODUCTION & PROTOCOL ----------------
 \postersec{1}{Introduction \& Protocol}
 
-\begin{itemize}
-    \item \textbf{Task \& Core Challenge:} Given a $6\times 6$ grid $(s, g, \mathcal{O})$, a plan over \{up, down, left, right\} succeeds if it safely reaches $g$ and matches BFS length $L^*$. Under $\le 250$M parameters and $\le 4{,}000$ examples, small seq2seq models (i) memorize \emph{Row-First} (RF) shortcuts, (ii) repeat failed plans verbatim up to \textbf{96.8\%} in greedy repair, and (iii) miss obstacle collisions under neural self-verification.
-    \item \textbf{Zero-Leakage Split \& Parity:} 817 official PPNL grids are partitioned by environment hash with \textbf{0 grid overlap}: 637 train (557 sub-train + 80 inner-val), 60 dev, 60 ID (1-error), 60 OOD (2-error), plus 150 sealed dense grids unlocked once at Step 5. Automated AST auditing yields \textbf{0 mismatches} on 6,480 canonical plans.
-    \item \textbf{Contributions:} (1) One unified 247.6M Flan-T5-base serving Generate, Verify-CoT, and Repair with sample-balanced loss; (2) \textbf{CPAT} prefix-action tabu decoding with zero-regression guarantee; (3) strict E vs.\ S isolation exposing the neural collision localization boundary.
+{\centering\input{figures/fig0_problem}\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Figure 1.} Grounded $6\times 6$ Grid Path Planning Task.\par}
+
+\vspace{0.14cm}
+\begin{itemize}[itemsep=5pt]
+    \item Under $\le 250$M params and $\le 4$k examples, small LMs memorize \emph{Row-First} shortcuts, repeat failed plans verbatim, and miss obstacle collisions in self-verification.
+    \item Grids are split by layout hash with \textbf{zero overlap} across train, dev, ID, and OOD, alongside a sealed \textbf{Dense} test set unlocked only once at final evaluation.
+    \item We examine three questions: \textbf{RQ1}, whether closed-loop repair can escape greedy repetition; \textbf{RQ2}, how symbolic Arm E compares to isolated self-verification Arm S; and \textbf{RQ3}, whether single-error training transfers to multi-error OOD and dense grids.
 \end{itemize}
 
 \vfill
@@ -186,10 +156,10 @@
 \postersec{2}{Methodology \& Theory}
 
 {\centering\input{figures/fig1_pipeline}\par}
-\vspace{0.12cm}
-{\capfont\color{slatecol}\textbf{Figure 1.} One 247.6M Flan-T5-base checkpoint serves Generation, ST-CoT Verification, and State-Grounded Repair. The \textbf{E Panel} compiles symbolic first errors into hard CPAT prefix bans; the \textbf{S Panel} uses self-verification only (zero online executor calls).\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Figure 2.} Unified GVR \& CPAT Closed-Loop Architecture.\par}
 
-\vspace{0.20cm}
+\vspace{0.16cm}
 \begin{tcolorbox}[
     enhanced,
     colback=softbg,
@@ -197,22 +167,23 @@
     boxrule=0.8pt,
     borderline west={3.6pt}{0pt}{navycol},
     arc=4.5pt,
-    left=11pt, right=10pt, top=7pt, bottom=7pt,
+    left=11pt, right=10pt, top=6.5pt, bottom=6.5pt,
     before skip=0pt, after skip=0pt,
     fontupper=\cardfont
 ]
-    \textbf{\color{navycol}(1) Sample-Balanced Loss:} Standard token averaging devotes $\sim 80\%$ weight to long Verify traces ($\approx 33$ tok) over short plans ($\approx 6$ tok). Per-example normalization equalizes task gradients:
+    \textbf{\color{navycol}1. Unified Multitask Backbone.} One Flan-T5-base unifies generation \textbf{[GEN]}, coordinate verification \textbf{[VER-COT]}, and repair \textbf{[REP]} with synced coordinate dropout.\\[4pt]
+    \textbf{\color{navycol}2. Sample-Balanced Loss.} Loss is normalized per example so long traces never drown out short plans:
     \begin{equation}
         \mathcal{L}_{\text{sample}}(\mathcal{B}) = \frac{1}{|\mathcal{B}|}\sum_{i \in \mathcal{B}} \left( -\frac{1}{|y_i|} \sum_{j=1}^{|y_i|} \log p_\theta(y_{i,j} \mid x_i, y_{i,<j}) \right)
     \end{equation}
-    \textbf{\color{tealcol}(2) CPAT Prefix-Action Tabu Edge:} Given plan $a=(a_1,\dots,a_L)$ and 1-based first error $d=(t,r)$, compile hard tabu edge $b(a,d)=(\pi,\bar{u})$ into a subword prefix trie over $K\le 2$ rounds:
+    \textbf{\color{navycol}3. CPAT Tabu Edge.} Each first error $d=(t,r)$ becomes a hard trie ban ($K\le 2$) that branches at step $t$:
     \begin{equation}
         b(a, d) = \begin{cases}
             \big((a_1, \dots, a_{t-1}),\; a_t\big), & r \in \{\text{coll},\text{oob},\text{illegal}\},\; 1 \le t \le L, \\
             \big((a_1, \dots, a_L),\; \text{EOS}\big), & r = \text{goal not reached},\; t = L + 1.
         \end{cases}
     \end{equation}
-    \textbf{\color{navycol}(3) Zero-Regression Monotonicity:} Certified early stopping + deterministic candidate pool guarantees $\mathcal{S}_0 \subseteq \mathcal{S}_1 \subseteq \mathcal{S}_2$ (\textbf{0 regressions}, \textbf{0} infeasible EOS fallbacks).
+    \textbf{\color{navycol}4. Zero-Regression Monotonicity.} Early stopping and candidate ranking (Valid $>$ Feasible $>$ closest to $g$) guarantee $\mathcal{S}_0 \subseteq \mathcal{S}_1 \subseteq \mathcal{S}_2$ with \textbf{zero regressions}.
 \end{tcolorbox}
 
 \vfill
@@ -222,12 +193,12 @@
 
 {\centering\input{figures/fig2_main_results}\par}
 \vspace{0.08cm}
-{\capfont\color{slatecol}\textbf{Figure 2.} Headline End-to-End Success Rate ($N{=}60$/split; Opt $=$ SR on all valid plans). Primary + CPAT beats Row-First on every split (+8.3 to +15.0 pp); Aug-4k + CPAT reaches 80.0\% OOD and 71.7\% Dense.\par}
+{\capfont\color{slatecol}\textbf{Figure 3.} End-to-End Success Rate Across Test Splits.\par}
 
-\vspace{0.18cm}
+\vspace{0.14cm}
 {\centering\tblfont
-\renewcommand{\arraystretch}{1.08}
-\setlength{\tabcolsep}{5.2pt}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{5.0pt}
 \begin{tabular}{@{}ll r r rr rr r@{}}
 \toprule
 & & \textbf{Dir.\ $G$} & \textbf{Verify} & \multicolumn{2}{c}{\textbf{Ctrl $E$ (70)}} & \multicolumn{2}{c}{\textbf{E2E CPAT (60)}} & \textbf{Self-Ver} \\
@@ -243,30 +214,36 @@
 (De-Short.) & Dense & 40.0 & 75.3 & 60.0 & \best{78.6} & \best{71.7} & \best{93.3} & 40.0 \\
 \bottomrule
 \end{tabular}\par}
-\vspace{0.10cm}
-{\capfont\color{slatecol}\textbf{Table 1.} Aligned test metrics (all \%). \textbf{One-shot Dev M0 selection:} Flan-T5-base (\sig{0.288}) $>$ T5-small (0.282) $>$ BART (0.277); across all \textbf{5} searched inner-val configs, isolated 1.2k-sample M0 Gen collapses to \textbf{0.0--1.7\%} (test 0.0\%). \textbf{Bootstrap ($B{=}2{,}000$):} \textbf{18/18} within-arm CPAT CIs $>0$; OOD Round 2 rescues \textbf{+15} plans (33$\to$48, 0 reg.); token-mean loss lifts Verify F1 to 82--90\% at $-$5.0 to $-$11.7 pp E2E cost.\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Table 1.} Main Test Performance Comparison (\%).\par}
+
+\vspace{0.14cm}
+\begin{itemize}[itemsep=4.5pt]
+    \item Multitask sharing overcomes isolated-baseline collapse with \textbf{100\% BFS-optimal} plans, while multi-round CPAT rescues multi-error OOD failures with \textbf{zero regressions}.
+    \item De-shortcutting trades a modest drop in direct ID generation for stronger OOD and Dense generalization; high feasibility shows that CPAT eliminates nearly all safety faults, leaving \textbf{single-step goal gaps} as the main residual frontier.
+\end{itemize}
 
 \end{minipage}%
 \hspace{2.0cm}%
-\begin{minipage}[t][67.6cm][s]{24.9cm}
+\begin{minipage}[t][68.8cm][s]{24.9cm}
 
 % ---------------- RIGHT SEC 4: ABLATION & EFFICIENCY ----------------
 \postersec{4}{Ablation \& Efficiency}
 
 {\centering\input{figures/fig3_cpat_ablation}\par}
-\vspace{0.10cm}
-{\capfont\color{slatecol}\textbf{Figure 3.} Identical frozen Primary weights across decoding arms. (a) Syntax grammar (+0.0 pp) and whole-path ban (+0--1.7 pp) stall near greedy, whereas CPAT jumps +11.7--13.3 pp E2E. (b) CPAT cuts Round-1 failed-plan repetition from 72/76 (90.9--96.8\%) to 0/76.\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Figure 4.} Frozen Primary weights across decoding arms: (a) syntax grammar (+0 pp) \& whole-path ban stall near greedy while CPAT jumps +11.7--13.3 pp; (b) repetition drops 72/76 $\to$ 0/76.\par}
 
 \vspace{0.16cm}
 \begin{itemize}[itemsep=5pt]
-    \item \textbf{Prefix Tabu Beats Syntax:} Valid action grammar alone cannot escape mode-collapsed repair; banning the failed prefix edge forces targeted branching at step $t$.
-    \item \textbf{Controlled Repair Leap:} On the same checkpoint, CPAT boosts $K{=}2$ Controlled Repair by \sig{+21.4 pp} (ID: 58.6$\to$80.0\%) and \sig{+18.6 pp} (Dense: 55.7$\to$74.3\%).
+    \item \textbf{Prefix Tabu Beats Syntax:} Grammar alone cannot escape mode-collapsed repair; banning the failed prefix edge forces branching at step $t$.
+    \item \textbf{Controlled Repair Leap:} On identical weights, CPAT lifts $K{=}2$ repair by \sig{+21.4 pp} (ID) and \sig{+18.6 pp} (Dense).
 \end{itemize}
 
-\vspace{0.26cm}
+\vspace{0.24cm}
 {\centering\input{figures/fig6_efficiency}\par}
 \vspace{0.08cm}
-{\capfont\color{slatecol}\textbf{Figure 4.} Exact 3-point Quality--Latency frontier (Direct $G \to$ Greedy $\to$ Aug-4k CPAT). Primary CPAT adds +4.5 ms/ex for +12.8 pp mean E2E SR (2.81$\times$ faster than Self-Verify). Single RTX 4060 Ti compute: \textbf{7.15/20 GPU-h} (35.8\%), peak \textbf{4.80 GB} VRAM (0 OOM), \textbf{0.026 ms}/check.\par}
+{\capfont\color{slatecol}\textbf{Figure 5.} Quality--Latency frontier: Primary CPAT adds +4.5 ms/ex for +12.8 pp mean SR (2.81$\times$ faster than Self-Verify; \textbf{7.15/20 GPU-h}, \textbf{4.80 GB} peak VRAM, \textbf{0.026 ms}/check).\par}
 
 \vfill
 
@@ -287,11 +264,11 @@
         borderline west={3.4pt}{0pt}{tealcol},
         arc=4pt,
         left=9pt, right=8pt, top=6pt, bottom=6pt,
-        before skip=0pt, after skip=0.22cm,
-        fontupper=\fontsize{14.5}{18.8}\selectfont
+        before skip=0pt, after skip=0.24cm,
+        fontupper=\fontsize{15.8}{20.0}\selectfont
     ]
         \textbf{\color{tealcol!85!black}De-Shortcutting Trade-Off:}\\
-        Aug-4k + CPAT lifts Dense reorder rescues \textbf{1/25 $\to$ 20/25} (total 38$\to$43/60), trading off RF-Valid (29$\to$23; cross-arm CI spans 0 at $N{=}60$).
+        Aug-4k + CPAT lifts Dense reorder rescues \textbf{1/25 $\to$ 20/25} (total 38$\to$43/60), trading off RF-Valid (29$\to$23).
     \end{tcolorbox}
     \begin{tcolorbox}[
         enhanced,
@@ -302,40 +279,40 @@
         arc=4pt,
         left=9pt, right=8pt, top=6pt, bottom=6pt,
         before skip=0pt, after skip=0pt,
-        fontupper=\fontsize{14.5}{18.8}\selectfont
+        fontupper=\fontsize{15.8}{20.0}\selectfont
     ]
         \textbf{\color{crimsoncol}Collision Blind Spot (0/9):}\\
-        ST-CoT localizes illegal (8--9/9) \& OOB (5--9/9), yet scores \textbf{0/9} on collision steps across all 8 arms—stalling S near $G$, whereas symbolic CPAT fixes \textbf{15/18, 9/18, 13/18} collisions.
+        ST-CoT localizes illegal (8--9/9) \& OOB (5--9/9), yet scores \textbf{0/9} on collisions---whereas CPAT fixes \textbf{15/18, 9/18, 13/18}.
     \end{tcolorbox}
 \end{minipage}
-\vspace{0.06cm}
-{\capfont\color{slatecol}\textbf{Figure 5.} Row-First stratum breakdown on sealed Dense split ($N{=}60$), showing how de-shortcutting and CPAT unlock reorder cases while exposing the neural collision localization bottleneck.\par}
+\vspace{0.08cm}
+{\capfont\color{slatecol}\textbf{Figure 6.} Dense Row-First strata ($N{=}60$): de-shortcutting + CPAT rescue reorders; ST-CoT misses collisions.\par}
 
-\vspace{0.22cm}
+\vspace{0.20cm}
 {\centering\input{figures/fig5_case_studies}\par}
 \vspace{0.08cm}
-{\capfont\color{slatecol}\textbf{Figure 6.} Verbatim Step 5 traces (1-based step; 0-based $[r,c]$). (a) Accumulated CPAT prefix bans discover a 6-step optimal detour; (b) ST-CoT prints obstacle hit \textbf{2:3,4} yet misses the collision and hallucinates goal match.\par}
+{\capfont\color{slatecol}\textbf{Figure 7.} Step 5 test traces (0-based $[r,c]$). (a) Accumulated CPAT bans find a 6-step optimal detour; (b) ST-CoT prints obstacle hit \textbf{2:3,4} yet misses the collision.\par}
 
 \vfill
 
 % ---------------- RIGHT SEC 6: CONCLUSION & REFERENCES ----------------
 \postersec{6}{Conclusion \& References}
 
-\begin{itemize}[itemsep=5pt]
-    \item \textbf{Closed-Loop Leap:} One 248M unified Flan-T5-base with sample-balanced loss + CPAT rises from 0\% (M0 per-task) to \textbf{76.7 / 75.0 / 63.3\%} E2E SR (Feas 96.7 / 96.7 / 88.3\%, 0 regressions).
-    \item \textbf{Targeted Tabu Over Syntax:} Prefix-action banning eliminates 72/76 $\to$ 0/76 greedy repetition at +4.5 ms/ex, where grammar constraints (+0 pp) fail to move the needle.
-    \item \textbf{Neuro-Symbolic Boundary:} Unordered obstacle lookup stalls neural self-verification (0/9 collision localization), making 0.026 ms symbolic checks (13,400$\times$ faster) decisive for small-LM planning.
+\begin{itemize}[itemsep=5.5pt]
+    \item \textbf{Closed-Loop Leap:} One unified 248M Flan-T5-base + CPAT rises from 0\% (M0) to \textbf{76.7 / 75.0 / 63.3\%} E2E SR (0 regressions).
+    \item \textbf{Prefix Tabu Over Syntax:} Banning the failed prefix edge cuts repetition \textbf{72/76 $\to$ 0/76} at +4.5 ms/ex, where grammar fails (+0 pp).
+    \item \textbf{Neuro-Symbolic Boundary:} Neural self-verification stalls on obstacle lookup (\textbf{0/9}), making 0.026 ms symbolic checks decisive.
 \end{itemize}
 
-\vspace{0.14cm}
+\vspace{0.12cm}
 \noindent{\color{rulegray}\rule{\linewidth}{0.8pt}}\vspace{0.08cm}
-{\fontsize{14.0}{17.8}\selectfont\color{slatecol}%
+{\fontsize{14.5}{18.2}\selectfont\color{slatecol}%
 \textbf{References:}
 \textbf{[1]} Aghzal et al., \emph{PPNL}, ICLR-W 2024.\enspace
 \textbf{[2]} Kambhampati et al., \emph{LLM-Modulo}, ICML 2024.\enspace
 \textbf{[3]} Huang et al., \emph{LLMs Cannot Self-Correct}, ICLR 2024.\enspace
 \textbf{[4]} Chung et al., \emph{Flan-T5}, JMLR 2024.\enspace
-\textbf{[5]} Willard \& Louf, \emph{Guided Generation}, 2023.\\[3pt]
+\textbf{[5]} Willard \& Louf, \emph{Guided Generation}, 2023.\\[2pt]
 \textbf{\color{navycol}Reproducibility:} Branch rebuild-main $\cdot$ Seed 405106 $\cdot$ Zero-overlap grid splits $\cdot$ pytest 20/20 pass.\par}
 
 \end{minipage}

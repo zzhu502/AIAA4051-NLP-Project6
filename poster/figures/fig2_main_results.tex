@@ -1,57 +1,66 @@
-% Poster Figure 3 (fig2 file): Clean 3-Color Headline E2E Success Rate (24.4cm wide, crisp bar separation)
+% Poster Figure 3 (fig2 file): Right-Column Harmonized E2E Success Rate (24.4cm wide, crisp bar separation)
+\definecolor{rcblue}{HTML}{013F86}
+\definecolor{rcorange}{HTML}{CC6E39}
+\definecolor{rcgreen}{HTML}{2C7351}
+\definecolor{rctaupe}{HTML}{8C7770}
+\definecolor{rcgray}{HTML}{94999C}
+\definecolor{rcgrid}{HTML}{CCD3CE}
+\definecolor{rcink}{HTML}{252C32}
+\definecolor{rcslate}{HTML}{505659}
 \begin{tikzpicture}
 \begin{axis}[
     ybar=4.5pt,
     width=24.4cm,
-    height=6.2cm,
-    bar width=19.5pt,
+    height=6.5cm,
+    bar width=20pt,
     ymin=0, ymax=98,
     ytick={0, 20, 40, 60, 80},
     ylabel={E2E Success Rate (\%)},
-    ylabel style={font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=navycol},
+    ylabel style={font=\rmfamily\fontsize{15}{18}\selectfont\bfseries, color=rcblue},
     symbolic x coords={testid, testood, testdense},
     xtick=data,
     xticklabels={\textbf{ID (1-Error)}, \textbf{OOD (2-Error)}, \textbf{Dense (Unseen)}},
-    xticklabel style={font=\sffamily\fontsize{15}{18}\selectfont, yshift=-3pt},
-    yticklabel style={font=\sffamily\fontsize{14}{17}\selectfont},
+    xticklabel style={font=\rmfamily\fontsize{15}{18}\selectfont, color=rcblue, yshift=-3pt},
+    yticklabel style={font=\rmfamily\fontsize{14}{17}\selectfont, color=rcink},
     enlarge x limits=0.22,
     ymajorgrids=true,
-    grid style={dashed, gray!30, line width=0.7pt},
+    grid style={dashed, rcgrid, line width=0.75pt},
     axis x line*=bottom,
     axis y line*=left,
-    axis line style={line width=1.1pt, slatecol!80},
+    axis line style={line width=1.1pt, rcgray},
     legend style={
         at={(0.5, 1.04)},
         anchor=south,
         legend columns=5,
         draw=none,
         fill=none,
-        font=\sffamily\fontsize{14}{16.5}\selectfont,
+        font=\rmfamily\fontsize{14.2}{16.5}\selectfont,
+        text=rcink,
         column sep=8pt
     },
     nodes near coords,
-    nodes near coords style={font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, above, yshift=2pt},
+    nodes near coords style={font=\rmfamily\fontsize{13.8}{15}\selectfont\bfseries, color=rcink, above, yshift=2pt},
     every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=1}
 ]
 
-% 1. Row-First Heuristic
-\addplot[fill=gray!32, draw=gray!70!black, line width=0.8pt] coordinates {
+% 1. Row-First Heuristic (Right-Column light neutral gray)
+\addplot[fill=rcgrid, draw=rcslate, line width=0.8pt] coordinates {
     (testid, 68.33) (testood, 65.00) (testdense, 48.33)
 };
-% 2. Best M0 baseline (Flan-T5-small; M0 base & BART = 0.0%)
-\addplot[fill=slatecol!45, draw=slatecol!85!black, line width=0.8pt] coordinates {
+% 2. Best M0 baseline (Right-Column warm taupe brown — matches Whole-path ban in Decoding ablation)
+\addplot[fill=rctaupe, draw=rctaupe!80!black, line width=0.8pt] coordinates {
     (testid, 13.33) (testood, 6.67) (testdense, 8.33)
 };
-% 3. Primary Direct G
-\addplot[fill=navycol!42, draw=navycol!90!black, line width=0.8pt] coordinates {
+% 3. Primary Direct G (Right-Column warm terracotta baseline)
+\addplot[fill=rcorange, draw=rcorange!80!black, line width=0.85pt] coordinates {
     (testid, 63.33) (testood, 61.67) (testdense, 48.33)
 };
-% 4. Primary + CPAT (Hero Teal)
-\addplot[fill=tealcol!90, draw=tealcol!95!black, line width=1.1pt] coordinates {
+% 4. Primary + CPAT (Right-Column Hero Deep Royal Blue)
+\addplot[fill=rcblue, draw=rcblue!80!black, line width=1.05pt] coordinates {
     (testid, 76.67) (testood, 75.00) (testdense, 63.33)
 };
-% 5. De-Shortcut Aug-4k + CPAT (Deep Navy)
-\addplot[fill=navycol!85, draw=navycol!95!black, line width=1.1pt] coordinates {
+% 5. De-Shortcut Aug-4k + CPAT (Right-Column Deep Forest Green)
+\addplot[fill=rcgreen, draw=rcgreen!80!black, line width=1.05pt] coordinates {
     (testid, 75.00) (testood, 80.00) (testdense, 71.67)
 };
 

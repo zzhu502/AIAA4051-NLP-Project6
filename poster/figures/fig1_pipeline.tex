@@ -1,91 +1,131 @@
-% Poster Figure 1: Unified GVR Architecture & Strict E/S Isolation (24.7cm x 11.7cm, >=14pt sans-serif)
+% Poster Figure 2 (fig1 file): Right-Column Harmonized Palette + Explicit Parallel Fork (Arm E vs. Control Arm S)
+\definecolor{rcblue}{HTML}{013F86}
+\definecolor{rcorange}{HTML}{CC6E39}
+\definecolor{rcgreen}{HTML}{2C7351}
+\definecolor{rcred}{HTML}{B53336}
+\definecolor{rcblush}{HTML}{F7E7E4}
+\definecolor{rcpale}{HTML}{EDF3F8}
+\definecolor{rcink}{HTML}{252C32}
+\definecolor{rcslate}{HTML}{505659}
 \begin{tikzpicture}[
-    font=\sffamily\fontsize{14}{17.2}\selectfont,
+    font=\rmfamily\fontsize{13.0}{15.8}\selectfont,
     >=Stealth,
-    topbox/.style={draw=#1!85!black, fill=#1!6, rounded corners=5pt, line width=1.4pt, align=center, inner sep=5pt},
-    subbox/.style={draw=#1!80!black, fill=white, rounded corners=4.5pt, line width=1.2pt, align=center, inner sep=4.5pt},
-    pill/.style={draw=#1!85!black, fill=#1!14, rounded corners=5pt, line width=1.0pt, font=\sffamily\fontsize{14}{16.5}\selectfont\bfseries, text=#1!85!black, inner xsep=7pt, inner ysep=3pt},
-    arrow/.style={->, line width=1.8pt, draw=slatecol},
-    earrow/.style={->, line width=1.8pt, draw=tealcol!90!black},
-    sarrow/.style={->, line width=1.8pt, draw=ambercol!90!black, dashed}
+    pill/.style={draw=#1, fill=#1!12, rounded corners=4.5pt, line width=1.0pt,
+                 font=\rmfamily\fontsize{13.4}{15.5}\selectfont\bfseries, text=rcblue, inner xsep=7pt, inner ysep=2.6pt},
+    hubbox/.style={draw=rcblue, fill=rcpale, rounded corners=5.5pt, line width=1.7pt, align=center, inner sep=5pt},
+    stepbox/.style={draw=#1, fill=white, rounded corners=5pt, line width=1.25pt, align=center, inner sep=4.5pt},
+    tagpill/.style={draw=#1, fill=#1!13, rounded corners=3pt, line width=0.85pt,
+                    font=\rmfamily\fontsize{11.6}{13.2}\selectfont\bfseries, text=rcblue, inner xsep=4pt, inner ysep=2.0pt},
+    earrow/.style={->, line width=2.0pt, draw=rcblue},
+    garrow/.style={->, line width=2.0pt, draw=rcgreen},
+    sarrow/.style={->, line width=1.8pt, draw=rcorange, dashed},
+    trienode/.style={draw=#1, fill=#1!9, rounded corners=3.5pt, line width=1.1pt,
+                     font=\rmfamily\fontsize{12.6}{14}\selectfont\bfseries, inner xsep=5pt, inner ysep=2.4pt}
 ]
 
-% ---- TOP ROW: Grid -> Unified Model -> InitialGenCache ----
-\node[topbox=slatecol, minimum width=6.4cm, minimum height=2.25cm] (env) at (3.20, 0) {
-    {\fontsize{15}{18}\selectfont\bfseries\color{navycol} 6$\times$6 Grid Task}\\[2pt]
-    Start $s$, Goal $g$, Obs.\ $\mathcal{O}$\\
-    {\color{slatecol}0 grid overlap across splits}
-};
-
-\node[topbox=navycol, minimum width=9.7cm, minimum height=2.25cm] (model) at (12.25, 0) {
-    {\fontsize{15}{18}\selectfont\bfseries\color{navycol} Unified Flan-T5-base}\\[2pt]
-    247.6M $\cdot$ 1 Ckpt (3$\times$ fewer params)\\
-    {\bfseries\color{navycol!90!black}Gen \enspace$\cdot$\enspace Verify-CoT \enspace$\cdot$\enspace Repair}
-};
-
-\node[topbox=tealcol, fill=tealcol!7, minimum width=6.6cm, minimum height=2.25cm] (cache) at (21.40, 0) {
-    {\fontsize{15}{18}\selectfont\bfseries\color{tealcol!85!black} InitialGenCache}\\[2pt]
-    Shared initial plan $a^{(0)}$\\
-    {\bfseries\color{tealcol!85!black}Saves 16,260 calls}
-};
-
-\draw[arrow] (env.east) -- (model.west);
-\draw[arrow] (model.east) -- (cache.west);
-
-% ---- BACKGROUND PANEL CONTAINERS (Side-by-Side E vs S Isolation) ----
+% ================= UPPER CONTAINER: ARM E (HERO CLOSED LOOP — DEEP ROYAL BLUE) =================
 \begin{scope}[on background layer]
-    \node[draw=tealcol!85!black, fill=tealcol!4, rounded corners=6pt, line width=1.6pt,
-          fit={(0.00, -10.35) (12.05, -1.95)}] (epanel) {};
-    \node[draw=ambercol!85!black, fill=ambercol!5, rounded corners=6pt, line width=1.6pt, dashed,
-          fit={(12.55, -10.35) (24.65, -1.95)}] (spanel) {};
+    \draw[draw=rcblue, fill=rcblue!3, rounded corners=6pt, line width=1.55pt]
+          (0.00, -7.32) rectangle (24.60, 0.00);
+\end{scope}
+\node[pill=rcblue, fill=rcpale, anchor=north west] at (0.35, -0.20) {Arm E (Hero): Unified GVR + CPAT Hard Prefix-Trie Decoding};
+
+% 1. Input Task Node (White neutral card)
+\node[stepbox=rcslate, minimum width=3.15cm, minimum height=1.88cm] (inp) at (1.92, -2.40) {
+    {\fontsize{14.0}{16.2}\selectfont\bfseries\color{rcblue} Grid Task}\\[2pt]
+    {\fontsize{12.4}{14.8}\selectfont\color{rcink} $6{\times}6$ $(s, g, O)$}
+};
+
+% 2. Central Hub: Unified Flan-T5-base (Pale Blue tint emphasizes shared neural core)
+\node[hubbox, minimum width=6.15cm, minimum height=2.45cm] (model) at (7.45, -2.40) {};
+\node[anchor=north, font=\rmfamily\fontsize{14.0}{16.2}\selectfont\bfseries, text=rcblue] at (7.45, -1.30) {Unified Flan-T5-base};
+\node[anchor=north, font=\rmfamily\fontsize{12.4}{14.8}\selectfont, text=rcink] at (7.45, -1.94) {247.6M $\cdot$ 1 Shared Checkpoint};
+
+\node[tagpill=rcblue, anchor=west] (genp) at (4.62, -3.04) {[GEN]};
+\node[right=3pt of genp, font=\rmfamily\fontsize{12.4}{14}\selectfont\bfseries, text=rcink] (genl) {$a^{(0)}$};
+\node[tagpill=rcgreen, right=10pt of genl] (repp) {[REP]};
+\node[right=3pt of repp, font=\rmfamily\fontsize{12.4}{14}\selectfont\bfseries, text=rcink] {$a^{(k)}$};
+
+% 3. Symbolic Executor (White card, Deep Blue border)
+\node[stepbox=rcblue, minimum width=5.55cm, minimum height=2.12cm] (exec) at (15.40, -2.40) {
+    {\fontsize{14.0}{16.2}\selectfont\bfseries\color{rcblue} Symbolic Executor}\\[2pt]
+    {\fontsize{12.4}{14.8}\selectfont\color{rcink} Exact check: \textbf{0.026 ms}}\\[1pt]
+    {\fontsize{12.4}{14.8}\selectfont\color{rcink} First error $(t,r)$ \& state}
+};
+
+% 4. Certified Early Stop Output (Forest Green tint emphasizes verified valid output)
+\node[stepbox=rcgreen, fill=rcgreen!9, minimum width=3.55cm, minimum height=1.88cm] (out) at (22.45, -2.40) {
+    {\fontsize{14.0}{16.2}\selectfont\bfseries\color{rcblue} Final Plan {\color{rcgreen}$\checkmark$}}\\[2pt]
+    {\fontsize{12.4}{14.8}\selectfont\color{rcink} Early Stop}\\
+    {\fontsize{12.4}{14.8}\selectfont\color{rcink}\textbf{0 Regressions}}
+};
+
+% Horizontal primary flow arrows
+\draw[earrow] (inp.east) -- (model.west);
+\draw[earrow] (model.east) -- node[above=3pt, font=\rmfamily\fontsize{13.0}{15}\selectfont\bfseries, text=rcblue] {Plan $a^{(k)}$} (exec.west);
+\draw[garrow] (exec.east) -- node[above=3pt, font=\rmfamily\fontsize{13.0}{15}\selectfont\bfseries, text=rcgreen] {Valid $\checkmark$} (out.west);
+
+% 5. CPAT Prefix-Trie Mechanism Spotlight
+\draw[draw=rcblue, fill=white, rounded corners=5pt, line width=1.4pt] (10.30, -7.06) rectangle (24.25, -4.32);
+\node[anchor=north west, font=\rmfamily\fontsize{13.8}{16}\selectfont\bfseries, text=rcblue]
+      at (10.58, -4.44) {CPAT Prefix-Trie Mask (Subword Logit Constraint)};
+
+% Miniature Prefix Trie Diagram cleanly inside CPAT box
+\node[trienode=rcblue, fill=rcpale, text=rcblue] (pref) at (12.15, -5.98) {Prefix $a_{1:t-1}$};
+
+\node[trienode=rcred, fill=rcblush, text=rcred, minimum width=3.05cm] (ban) at (16.45, -5.46) {$\times\; a_t$ (failed)};
+\node[anchor=west, font=\rmfamily\fontsize{12.6}{14}\selectfont\bfseries, text=rcred] at (18.22, -5.46) {$\Rightarrow$ logit $= -\infty$ (hard ban)};
+
+\node[trienode=rcgreen, fill=rcgreen!9, text=rcblue, minimum width=3.05cm] (alt) at (16.45, -6.52) {{\color{rcgreen}$\checkmark$}\;$a'_t$ (valid)};
+\node[anchor=west, font=\rmfamily\fontsize{12.6}{14}\selectfont\bfseries, text=rcink] at (18.22, -6.52) {$\Rightarrow$ branch at step $t$};
+
+\draw[->, rcred, line width=1.7pt, dashed] (pref.east) -- ++(0.42, 0) |- (ban.west);
+\draw[->, rcgreen, line width=1.9pt] (pref.east) -- ++(0.42, 0) |- (alt.west);
+
+% Vertical arrow from Executor -> CPAT Trie Spotlight
+\draw[earrow] (exec.south) -- node[right=4pt, font=\rmfamily\fontsize{13.0}{15}\selectfont\bfseries, text=rcred] {Invalid $(t,r)$, $k{<}2$} (15.40, -4.32);
+
+% Clean L-shaped feedback loop from CPAT Trie directly into [REP] (x=8.95)
+\draw[earrow] (10.30, -5.56) -- (8.95, -5.56) -- (8.95, -3.625);
+\node[anchor=north, align=center, font=\rmfamily\fontsize{11.6}{14.0}\selectfont, text=rcink]
+      at (7.92, -5.78) {\textbf{\color{rcblue}Error state + Trie mask}\\{\color{rcslate}accumulated, $k \le 2$}};
+
+% ================= LOWER CONTAINER: ISOLATED PARALLEL CONTROL ARM S (TERRACOTTA ORANGE) =================
+\begin{scope}[on background layer]
+    \draw[draw=rcorange, fill=rcorange!6, rounded corners=6pt, line width=1.5pt, dashed]
+          (0.00, -10.12) rectangle (24.60, -7.92);
 \end{scope}
 
-% ---- PANEL HEADER PILLS ----
-\node[pill=tealcol] (epill) at (6.00, -2.46) {E Panel: Executor $\rightarrow$ CPAT Hard Tabu};
-\node[pill=ambercol] (spill) at (18.72, -2.46) {S Panel: Self-Verify (0 Online Exec)};
+% EXPLICIT PARALLEL FORK ARROW
+\draw[sarrow] (5.45, -3.625) -- (5.45, -8.27);
+\node[anchor=east, align=right, font=\rmfamily\fontsize{11.6}{14.0}\selectfont, text=rcink]
+      at (5.20, -5.65) {\textbf{\color{rcblue}Parallel Fork $\cdot$ RQ2}\\{\color{rcslate}Shared init $a^{(0)}$ only}};
 
-% ---- BRANCH CONNECTORS FROM InitialGenCache ----
-\draw[earrow] (cache.south) -- (21.40, -1.52) -| (6.00, -1.95);
-\draw[sarrow] (cache.south) -- (21.40, -1.52) -| (18.72, -1.95);
+% Isolation boundary label cleanly centered right of the downward fork arrow
+\node[anchor=center, font=\rmfamily\fontsize{11.6}{13}\selectfont\bfseries, text=rcslate]
+      at (15.10, -7.62) {--- Strict Isolation Boundary: Zero Online Executor Calls in Arm S ---};
 
-% ---- E PANEL STACK ----
-\node[subbox=tealcol, minimum width=9.8cm, minimum height=1.68cm] (exec) at (6.72, -4.02) {
-    {\fontsize{15}{17.5}\selectfont\bfseries\color{tealcol!85!black} 1. Symbolic Executor}\\[1.5pt]
-    Finds first error $(t,r)$ \& state; Valid $\Rightarrow$ Stop
+% Left badge for Control Arm S
+\node[pill=rcorange, fill=rcorange!15, anchor=center, minimum width=3.65cm] (spill) at (2.22, -8.62) {Control Arm S};
+\node[anchor=center, font=\rmfamily\fontsize{12.4}{14}\selectfont\bfseries, text=rcink] at (2.22, -9.42) {0 Online Executor};
+
+% Compact single-row dashed flow inside Control Arm S
+\node[stepbox=rcorange, minimum width=5.65cm, minimum height=1.50cm] (sver) at (7.45, -9.02) {
+    {\fontsize{13.2}{15.4}\selectfont\bfseries\color{rcblue} [VER-COT] Self-Verify}\\[2pt]
+    {\fontsize{12.4}{14.4}\selectfont\color{rcink} Same model traces coords}
 };
 
-\node[subbox=tealcol, minimum width=9.8cm, minimum height=1.68cm] (cpat) at (6.72, -6.42) {
-    {\fontsize{15}{17.5}\selectfont\bfseries\color{tealcol!85!black} 2. CPAT Prefix Trie}\\[1.5pt]
-    Hard-ban failed move $a_t$ after $a_{1:t-1}$ (or EOS)
+\node[stepbox=rcorange, minimum width=5.45cm, minimum height=1.50cm] (ssoft) at (14.32, -9.02) {
+    {\fontsize{13.2}{15.4}\selectfont\bfseries\color{rcblue} Soft Tabu Penalty}\\[2pt]
+    {\fontsize{12.4}{14.4}\selectfont\color{rcink} No hard bans; finite $-\lambda w$}
 };
 
-\node[subbox=tealcol, minimum width=9.8cm, minimum height=1.68cm] (erep) at (6.72, -8.82) {
-    {\fontsize{15}{17.5}\selectfont\bfseries\color{tealcol!85!black} 3. Repair ($R_1, R_2$)}\\[1.5pt]
-    Exact error state + masked logits (\textbf{0 regressions})
+\node[stepbox=rcorange, minimum width=5.65cm, minimum height=1.50cm] (srep) at (21.25, -9.02) {
+    {\fontsize{13.2}{15.4}\selectfont\bfseries\color{rcblue} [REP] Self-Repair ($k{\le}2$)}\\[2pt]
+    {\fontsize{12.4}{14.4}\selectfont\color{rcink} Self-diagnosis only}
 };
 
-\draw[earrow] (exec.south) -- (cpat.north);
-\draw[earrow] (cpat.south) -- (erep.north);
-\draw[earrow] (erep.west) -- ++(-0.82, 0) |- node[pos=0.25, rotate=90, above=3pt, font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, text=tealcol!85!black] {$k < 2$: add tabu edge} (exec.west);
-
-% ---- S PANEL STACK ----
-\node[subbox=ambercol, minimum width=9.8cm, minimum height=1.68cm] (stcot) at (17.98, -4.02) {
-    {\fontsize{15}{17.5}\selectfont\bfseries\color{ambercol!85!black} 1. ST-CoT Self-Verifier}\\[1.5pt]
-    Traces \textbf{0:r,c \dots\ $|$ V} (5-gate consistency)
-};
-
-\node[subbox=ambercol, minimum width=9.8cm, minimum height=1.68cm] (soft) at (17.98, -6.42) {
-    {\fontsize{15}{17.5}\selectfont\bfseries\color{ambercol!85!black} 2. Soft Tabu Penalty}\\[1.5pt]
-    No hard bans ($\mathcal{H}=\varnothing$); finite penalty $-\lambda w$
-};
-
-\node[subbox=ambercol, minimum width=9.8cm, minimum height=1.68cm] (srep) at (17.98, -8.82) {
-    {\fontsize{15}{17.5}\selectfont\bfseries\color{ambercol!85!black} 3. Self-Repair ($R_1, R_2$)}\\[1.5pt]
-    Self-diagnosis only (\textbf{0 online executor calls})
-};
-
-\draw[sarrow] (stcot.south) -- (soft.north);
-\draw[sarrow] (soft.south) -- (srep.north);
-\draw[sarrow] (srep.east) -- ++(0.82, 0) |- node[pos=0.25, rotate=-90, above=3pt, font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, text=ambercol!85!black] {$k < 2$ (strictly isolated)} (stcot.east);
+\draw[sarrow] (sver.east) -- (ssoft.west);
+\draw[sarrow] (ssoft.east) -- (srep.west);
 
 \end{tikzpicture}

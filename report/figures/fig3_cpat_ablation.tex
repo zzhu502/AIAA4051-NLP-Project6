@@ -3,8 +3,8 @@
 \centering
 \begin{tikzpicture}
 \begin{groupplot}[
-    group style={group size=2 by 1, horizontal sep=1.45cm},
-    height=4.9cm,
+    group style={group size=2 by 1, horizontal sep=1.35cm},
+    height=5.0cm,
     ymajorgrids=true,
     grid style={dashed, gray!28},
     axis x line*=bottom,
@@ -14,50 +14,58 @@
     title style={font=\sffamily\footnotesize\bfseries, yshift=2pt}
 ]
 
-% Left Panel: Same-checkpoint decoding ladder on m3_std_sample_mean
+% Left Panel: Discrete dot plot of same-checkpoint decoding arms on standard primary checkpoint
 \nextgroupplot[
-    width=0.54\textwidth,
-    title={(a) Decoding Ablation (\texttt{std\_sm})},
+    width=0.55\textwidth,
+    title={(a) Same-Checkpoint Decoding Policies (Std.\ Primary)},
     ylabel={Success Rate (\%)},
-    ymin=40, ymax=94,
-    ytick={40, 50, 60, 70, 80, 90},
-    symbolic x coords={DirectG, Ssoft, Egrd, Egram, Ewhole, Ecpat},
-    xtick=data,
+    ymin=44, ymax=94,
+    ytick={45, 55, 65, 75, 85},
+    xmin=0.5, xmax=6.5,
+    xtick={1, 2, 3, 4, 5, 6},
     xticklabels={Direct $G$, $S_{\text{soft}}$, $E_{\text{greedy}}$, $E_{\text{gram}}$, $E_{\text{whole}}$, \textbf{$E_{\text{cpat}}$}},
-    xticklabel style={rotate=18, anchor=east},
+    xticklabel style={rotate=18, anchor=east, yshift=-1pt},
+    xmajorgrids=true,
+    major x grid style={dotted, gray!25},
     legend style={
         at={(0.02, 0.98)},
         anchor=north west,
-        legend columns=2,
+        legend columns=3,
         font=\sffamily\tiny,
         draw=gray!35,
         fill=white,
-        fill opacity=0.92,
+        fill opacity=0.94,
         inner sep=2pt,
         column sep=3pt
     }
 ]
+% E2E solid markers (slightly left-offset where Ctrl also plotted for zero overlap)
 % test_id E2E
-\addplot[color=navycol, thick, mark=*, mark size=2pt] coordinates {
-    (DirectG, 63.33) (Ssoft, 65.00) (Egrd, 63.33) (Egram, 63.33) (Ewhole, 65.00) (Ecpat, 76.67)
+\addplot[only marks, color=navycol, mark=*, mark size=2.3pt] coordinates {
+    (1.00, 63.33) (2.00, 65.00) (2.90, 63.33) (3.90, 63.33) (4.90, 65.00) (5.90, 76.67)
 };
 % test_ood E2E
-\addplot[color=tealcol, thick, mark=square*, mark size=2pt] coordinates {
-    (DirectG, 61.67) (Ssoft, 63.33) (Egrd, 63.33) (Egram, 63.33) (Ewhole, 63.33) (Ecpat, 75.00)
+\addplot[only marks, color=tealcol, mark=square*, mark size=2.2pt] coordinates {
+    (1.00, 61.67) (2.00, 63.33) (2.90, 63.33) (3.90, 63.33) (4.90, 63.33) (5.90, 75.00)
 };
 % test_dense E2E
-\addplot[color=crimsoncol, thick, mark=triangle*, mark size=2.3pt] coordinates {
-    (DirectG, 48.33) (Ssoft, 48.33) (Egrd, 50.00) (Egram, 50.00) (Ewhole, 50.00) (Ecpat, 63.33)
+\addplot[only marks, color=crimsoncol, mark=triangle*, mark size=2.6pt] coordinates {
+    (1.00, 48.33) (2.00, 48.33) (2.90, 50.00) (3.90, 50.00) (4.90, 50.00) (5.90, 63.33)
 };
-% test_id Ctrl K2 (dashed)
-\addplot[color=navycol!75, thick, dashed, mark=o, mark size=2pt] coordinates {
-    (Egrd, 58.57) (Egram, 58.57) (Ewhole, 64.29) (Ecpat, 80.00)
+% Ctrl K=2 hollow markers (slightly right-offset across the 4 E-panel policies)
+% test_id Ctrl K=2
+\addplot[only marks, color=navycol, thick, mark=o, mark size=2.4pt] coordinates {
+    (3.12, 58.57) (4.12, 58.57) (5.12, 64.29) (6.12, 80.00)
 };
-% test_dense Ctrl K2 (dashed)
-\addplot[color=crimsoncol!75, thick, dashed, mark=triangle, mark size=2.2pt] coordinates {
-    (Egrd, 55.71) (Egram, 55.71) (Ewhole, 57.14) (Ecpat, 74.29)
+% test_ood Ctrl K=2 (previously missing!)
+\addplot[only marks, color=tealcol, thick, mark=square, mark size=2.2pt] coordinates {
+    (3.12, 52.86) (4.12, 52.86) (5.12, 57.14) (6.12, 68.57)
 };
-\legend{\texttt{test\_id} E2E, \texttt{test\_ood} E2E, \texttt{test\_dense} E2E, \texttt{id} Ctrl $K{=}2$, \texttt{dense} Ctrl $K{=}2$}
+% test_dense Ctrl K=2
+\addplot[only marks, color=crimsoncol, thick, mark=triangle, mark size=2.5pt] coordinates {
+    (3.12, 55.71) (4.12, 55.71) (5.12, 57.14) (6.12, 74.29)
+};
+\legend{ID E2E, OOD E2E, Dense E2E, ID Ctrl, OOD Ctrl, Dense Ctrl}
 
 % Right Panel: Round-1 exact repetition rate on failed initial G
 \nextgroupplot[
@@ -70,8 +78,8 @@
     ytick={0, 25, 50, 75, 100},
     symbolic x coords={testid, testood, testdense},
     xtick=data,
-    xticklabels={\texttt{test\_id}, \texttt{test\_ood}, \texttt{test\_dense}},
-    enlarge x limits=0.25,
+    xticklabels={\textbf{ID}, \textbf{OOD}, \textbf{Dense}},
+    enlarge x limits=0.26,
     legend style={
         at={(0.5, 0.98)},
         anchor=north,
@@ -100,6 +108,6 @@
 
 \end{groupplot}
 \end{tikzpicture}
-\caption{\textbf{Mechanistic isolation of CPAT on the identical \texttt{m3\_std\_sample\_mean} checkpoint.} \textbf{(a)} Grammar masking ($E_{\text{gram}}$) matches greedy repair ($E_{\text{greedy}}$) identically across all splits, and whole-path deduplication ($E_{\text{whole}}$) adds only $0$--$1.67$ pp on E2E; only prefix-step tabu decoding ($E_{\text{cpat}}$) unlocks the $+11.67$--$13.33$ pp E2E jump and $+15.71$--$21.43$ pp Ctrl $K{=}2$ jump. \textbf{(b)} Under $E_{\text{greedy}}$, $90.9\%$--$96.8\%$ of failed initial generations trigger verbatim Round-1 repetition despite executor feedback; $E_{\text{cpat}}$ eliminates exact repetition completely ($0/76$ across all three test splits).}
+\caption{\textbf{Mechanistic isolation of \cpat{} on the identical standard primary checkpoint (\texttt{m3\_std\_sample\_mean}).} \textbf{(a)} Discrete comparison across decoding policies for both E2E ($N{=}60$, filled markers) and Controlled Repair $K{=}2$ ($N{=}70$, hollow markers; $S_{\text{soft}}$ Ctrl scores $20.0\%$--$35.7\%$ fall below the plotted range). Grammar masking ($E_{\text{gram}}$) matches greedy repair ($E_{\text{greedy}}$) identically across all splits, and whole-path deduplication ($E_{\text{whole}}$) adds only $0$--$1.67$ pp on E2E; prefix-step tabu decoding ($E_{\text{cpat}}$) unlocks $+11.67$--$13.33$ pp on E2E and $+15.71$--$21.43$ pp on Ctrl $K{=}2$ across ID, OOD, and Dense. \textbf{(b)} Under $E_{\text{greedy}}$, $90.9\%$--$96.8\%$ ($72/76$) of failed initial generations repeat verbatim in Round 1 despite executor feedback; $E_{\text{cpat}}$ drops Round-1 exact repetition to $0/76$.}
 \label{fig:cpat_ablation}
 \end{figure}

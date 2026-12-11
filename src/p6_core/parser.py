@@ -86,6 +86,7 @@ def format_interleaved_plan_target(
 
 
 def format_candidate_actions(actions: Sequence[str], *, numbered: bool = False) -> str:
+    """Format an action list as space-separated tokens, optionally 1-indexed (`1:up 2:right`) for ST-CoT."""
     if not actions:
         return "[empty]"
     if numbered:
@@ -94,6 +95,7 @@ def format_candidate_actions(actions: Sequence[str], *, numbered: bool = False) 
 
 
 def format_verdict(valid: bool, step: Optional[int] = None, reason: Optional[str] = None) -> str:
+    """Format canonical verification verdict (`valid` or `invalid | step=t | reason=r`)."""
     if valid:
         if step is not None or reason is not None:
             raise ContractError("valid verdict must have step=None and reason=None.")
@@ -288,6 +290,7 @@ def parse_cot_verdict(
     public_start: Optional[Sequence[int]] = None,
     candidate_actions: Optional[Sequence[str]] = None,
 ) -> ParsedCotVerdict:
+    """Parse an Indexed ST-CoT output (`<trace> || <verdict>`) and run all 5 zero-leakage consistency gates."""
     if not isinstance(raw_text, str):
         raise DatasetError(f"parse_cot_verdict requires str, got {type(raw_text).__name__}")
     if candidate_actions is not None and len(candidate_actions) != candidate_length:
@@ -308,6 +311,7 @@ def parse_cot_verdict(
 
 
 def check_trace_exact_match(cot_verdict: ParsedCotVerdict, gold_exec: ExecutionResult) -> bool:
+    """Offline diagnostic check testing whether predicted ST-CoT coordinates and terminal marker exactly match gold."""
     if not cot_verdict.trace.trace_parse_ok or not cot_verdict.verdict.parse_ok:
         return False
     expected_coords: List[Coord] = list(gold_exec.trace)
@@ -337,6 +341,7 @@ def _fmt_coord(coord: Optional[Coord]) -> str:
 
 
 def assert_feedback_whitelist(payload: Mapping[str, Any]) -> None:
+    """Reject any feedback dictionary containing forbidden oracle fields (e.g., `reference_actions`, `next_action`)."""
     leaked = _FORBIDDEN_FEEDBACK_KEYS.intersection(payload.keys())
     if leaked:
         raise ContractError(f"Forbidden oracle/metadata keys leaked into feedback: {sorted(leaked)}")

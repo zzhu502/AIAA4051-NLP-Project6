@@ -267,8 +267,8 @@ def _score_verification_core(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
 ) -> Dict[str, Any]:
     gold_labels: List[str] = []
-    pred_a: List[str] = []
-    pred_b: List[str] = []
+    pred_a: List[str] = []  # Primary binary verdict Macro-F1 labels (uses parsed verdict directly)
+    pred_b: List[str] = []  # Strict ST-CoT diagnostic labels (non-strict traces recorded as abstain)
     labels_by_id: Dict[str, Tuple[str, str]] = {}
 
     n_parse_error = n_inf_error = n_gold_inv = 0
@@ -399,6 +399,7 @@ def score_verification(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
     expected_denominator: Optional[int] = None,
 ) -> Dict[str, Any]:
+    """Score verification outputs (Macro-F1, step/reason/joint localization, ST-CoT gates) and stratify by reason/length/jump."""
     if expected_denominator is not None and len(manifest_records) != expected_denominator:
         raise ScoringError(f"Verify expected N={expected_denominator}, got {len(manifest_records)}")
     aligned, n_missing = _align_predictions(manifest_records, predictions)
@@ -443,6 +444,7 @@ def score_controlled_repair(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
     expected_denominator: Optional[int] = 70,
 ) -> Dict[str, Any]:
+    """Score controlled repair (`N=70` invalid candidates), disaggregating by gold failure reason, length bin, and S+ fallback."""
     for rec in manifest_records:
         sid = rec["sample_id"]
         if targets_by_id[sid]["gold_execution"]["valid"]:
@@ -498,6 +500,7 @@ def score_end_to_end(
     task_lookup: Optional[Mapping[str, TaskView]] = None,
     expected_denominator: Optional[int] = 60,
 ) -> Dict[str, Any]:
+    """Score end-to-end GVR routes (`N=60`), plus auxiliary init-invalid recovery and init-valid regression rates."""
     overall = score_routes(
         manifest_records, predictions, targets_by_id,
         task_lookup=task_lookup, panel_name="end_to_end", expected_denominator=expected_denominator,
@@ -538,6 +541,7 @@ def compute_k1_to_k2_transitions(
     condition: str,
     enforce_e_zero_regression: bool = True,
 ) -> Dict[str, Any]:
+    """Verify the `K=1 -> K=2` accounting identity (`delta_sr == (rescued - regressed) / N`) and enforce E-side zero regression."""
     keys1, keys2 = set(round1_valid_by_id.keys()), set(round2_valid_by_id.keys())
     if keys1 != keys2 or not keys1:
         raise ScoringError("Round-1 and Round-2 sample_id sets must be non-empty and identical.")
@@ -749,6 +753,7 @@ def tag_case_trace(
     verdict_parsed: Optional[ParsedVerdict | ParsedCotVerdict] = None,
     final_action_count: Optional[int] = None,
 ) -> List[str]:
+    """Attach canonical diagnostic tags (e.g., `false_accept`, `wrong_step`, `repair_regressed`) to one trace."""
     tags: List[str] = []
     if verdict_parsed is not None:
         if not verdict_parsed.parse_ok:
@@ -781,6 +786,7 @@ def tag_case_trace(
 def select_deterministic_case_examples(
     case_traces: Sequence[Mapping[str, Any]], *, k: int = 3
 ) -> Dict[str, List[str]]:
+    """Deterministically select up to `k` lexicographically first `sample_id`s per diagnostic tag."""
     by_tag: Dict[str, List[str]] = {}
     for row in case_traces:
         sid = row["sample_id"]

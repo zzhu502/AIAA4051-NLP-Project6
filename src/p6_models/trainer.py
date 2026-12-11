@@ -64,7 +64,13 @@ TASK_TO_INT: Dict[str, int] = {"generate": 0, "verify": 1, "repair": 2}
 VALID_LOSS_MODES: Tuple[str, ...] = ("token_mean", "sample_mean", "task_balanced")
 
 
+# =============================================================================
+# Hardware Profiling & Training Configuration
+# =============================================================================
+
+
 def _read_cpu_model_name() -> str:
+    """Read human-readable CPU model name from `/proc/cpuinfo` with platform fallback."""
     try:
         p = Path("/proc/cpuinfo")
         if p.is_file():
@@ -77,6 +83,7 @@ def _read_cpu_model_name() -> str:
 
 
 def collect_hardware_profile() -> Dict[str, Any]:
+    """Capture OS, Python, PyTorch, CUDA, Transformers, and GPU specs for `train_manifest.json`."""
     use_cuda = torch.cuda.is_available()
     gpu_name = gpu_cc = None
     gpu_vram_mb = None
@@ -106,6 +113,8 @@ def collect_hardware_profile() -> Dict[str, Any]:
 
 @dataclass(frozen=True)
 class TrainConfig:
+    """Immutable, contract-validated configuration for one per-task or multitask training run."""
+
     model_id: str
     training_regime: str  # "per_task" | "multitask"
     task_subset: str  # "generate" | "verify" | "repair" | "all"
@@ -167,7 +176,13 @@ class TrainConfig:
             raise ContractError(f"pilot_at_update must be >= 1, got {self.pilot_at_update}")
 
 
+# =============================================================================
+# Tokenized Dataset, Collator & GA-Equivalent Weighted Seq2Seq Trainer
+# =============================================================================
+
+
 class _TokenizedDataset(Dataset):
+    """In-memory PyTorch Dataset holding pre-tokenized inputs, labels, and loss-weight metadata."""
     def __init__(self, records: Sequence[Mapping[str, Any]]) -> None:
         self._records = list(records)
 
@@ -241,6 +256,7 @@ class _WeightedSeq2SeqTrainer(Seq2SeqTrainer):
         self._current_ga_window_samples: Optional[int] = None
 
     def get_batch_samples(self, epoch_iterator: Any, num_batches: int, device: Any) -> Tuple[List[Any], Any]:
+        """Cache exact total sample count across the GA window so `sample_mean` matches full-batch updates."""
         batch_samples, num_items_in_batch = super().get_batch_samples(epoch_iterator, num_batches, device)
         self._current_ga_window_samples = sum(
             int(b["labels"].shape[0]) for b in batch_samples if isinstance(b, Mapping) and "labels" in b
@@ -254,6 +270,7 @@ class _WeightedSeq2SeqTrainer(Seq2SeqTrainer):
         return_outputs: bool = False,
         num_items_in_batch: Any = None,
     ) -> Any:
+        """Compute `token_mean`, `sample_mean`, or `task_balanced` loss with explicit `loss_is_scaled_for_ga`."""
         sample_weight = inputs.pop("sample_weight", None)
         task_id = inputs.pop("task_id", None)
         verdict_start_pos = inputs.pop("verdict_start_pos", None)
@@ -327,6 +344,11 @@ class _WeightedSeq2SeqTrainer(Seq2SeqTrainer):
             raise ContractError(f"Unknown loss_mode: {self._custom_loss_mode!r}")
 
         return (loss, outputs) if return_outputs else loss
+
+
+# =============================================================================
+# Stratified Pilot Probe Selection, Gradient Monitor & Continuous Pilot Callback
+# =============================================================================
 
 
 def select_stratified_pilot_probes(
@@ -637,6 +659,11 @@ class ContinuousPilotCallback(TrainerCallback):
         return control
 
 
+# =============================================================================
+# Split Export, Tokenization Precheck, Integrity Verification & Main Entrypoint
+# =============================================================================
+
+
 def export_split_examples(
     bundle: SplitBundle,
     prompt_builder: PromptBuilder,
@@ -644,6 +671,7 @@ def export_split_examples(
     *,
     apply_coord_null_mask: bool,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Export all supervised `(input_text, target_text)` records for `cfg.task_subset` with optional 15% coord nulling."""
     if bundle.targets_by_id is None:
         raise ContractError("export_split_examples requires private targets.")
     tasks = VALID_TASKS if cfg.task_subset == "all" else (cfg.task_subset,)
@@ -681,6 +709,7 @@ def export_split_examples(
 
 
 def _find_verdict_start_pos(tokenizer: Any, target_text: str, tgt_ids: Sequence[int]) -> int:
+    """Locate the first target token index immediately after `||` for optional verdict-token upweighting."""
     if "||" not in target_text:
         return -1
     prefix = target_text.split("||", 1)[0] + "||"
@@ -697,6 +726,7 @@ def _tokenize_and_precheck(
     cfg: TrainConfig,
     split_label: str,
 ) -> Tuple[_TokenizedDataset, Dict[str, Any]]:
+    """Tokenize examples with `truncation=False`, rejecting any length overflow or `<unk>` token."""
     unk_id = tokenizer.unk_token_id
     rows: List[Dict[str, Any]] = []
     in_lens: List[int] = []

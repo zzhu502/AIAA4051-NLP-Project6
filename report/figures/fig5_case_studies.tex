@@ -1,121 +1,138 @@
-% Figure 5: Four Exact 6x6 Grid Case Studies (Rescues + Mechanistic Failure Mode)
+% Figure 5: Four Exact 6x6 Grid Case Studies in Readable 2x2 Layout
 \begin{figure}[t]
 \centering
-\resizebox{\textwidth}{!}{%
+\resizebox{0.96\textwidth}{!}{%
 \begin{tikzpicture}[
     font=\sffamily\scriptsize,
     >=Stealth,
     obs/.style={fill=slatecol!72, draw=slatecol!90},
-    startnode/.style={circle, fill=navycol, text=white, font=\sffamily\tiny\bfseries, inner sep=1.2pt, minimum size=10pt},
-    goalnode/.style={star, star points=5, star point ratio=2.1, fill=tealcol, text=white, font=\sffamily\tiny\bfseries, inner sep=0.6pt, minimum size=11pt},
-    badpath/.style={draw=crimsoncol, line width=1.2pt, dashed, ->},
-    r1path/.style={draw=ambercol!90!black, line width=1.15pt, densely dotted, ->},
-    okpath/.style={draw=tealcol!90!black, line width=1.5pt, ->},
-    okpathp/.style={draw=purplecol!90!black, line width=1.5pt, ->}
+    errcell/.style={draw=crimsoncol, very thick},
+    r1cell/.style={draw=ambercol!90!black, very thick},
+    startnode/.style={circle, fill=navycol, text=white, font=\sffamily\scriptsize\bfseries, inner sep=1.4pt, minimum size=12pt},
+    goalnode/.style={star, star points=5, star point ratio=2.1, fill=tealcol, text=white, font=\sffamily\tiny\bfseries, inner sep=0.8pt, minimum size=13pt},
+    badpath/.style={draw=crimsoncol, line width=1.45pt, dashed, ->},
+    r1path/.style={draw=ambercol!90!black, line width=1.40pt, densely dotted, ->},
+    okpath/.style={draw=tealcol!90!black, line width=1.75pt, ->},
+    okpathp/.style={draw=purplecol!90!black, line width=1.75pt, ->}
 ]
 
-\def\u{0.52}
+\def\u{0.72}
 
 % ================= PANEL (a): Case 1 - test_id_generate_00021 (rf_fail_detour) =================
-\begin{scope}[shift={(0, 0)}, scale=\u]
-    \node[anchor=south, font=\sffamily\scriptsize\bfseries, align=center] at (3.0, 6.25)
-        {(a) \texttt{test\_id\_gen\_00021}\\[-1pt]
-         \tiny\normalfont \texttt{rf\_fail\_detour} $\cdot$ Opt $=6$};
+\begin{scope}[shift={(0, 6.2)}, scale=\u]
+    \node[anchor=south, font=\sffamily\footnotesize\bfseries, align=center] at (3.0, 6.22)
+        {(a) Case 1: \texttt{test\_id\_gen\_00021} (Detour Rescue)\\[1pt]
+         \scriptsize\normalfont \texttt{std\_sm} E2E $\cdot$ Opt $=6$ $\cdot$ Ban $(\varnothing,\texttt{R})$, $([\texttt{D,R,R}],\texttt{R})$};
     \draw[gray!35, thin] (0,0) grid (6,6);
     \draw[slatecol!80, thick] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\tiny, gray] at (\c+0.5, -0.35) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\tiny, gray] at (-0.35, 5.5-\r) {\r};}
+    \foreach \c in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (\c+0.5, -0.35) {\c};}
+    \foreach \r in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (-0.35, 5.5-\r) {\r};}
     \foreach \r/\c in {0/2, 1/4, 2/4, 3/0, 5/4} {
         \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
     }
+    % Highlight first-error cells
+    \draw[errcell] (2, 5) rectangle (3, 6);
+    \draw[r1cell] (4, 4) rectangle (5, 5);
+    % Paths
     \draw[badpath] (1.5, 5.5) -- (2.35, 5.5);
-    \node[crimsoncol, font=\sffamily\tiny\bfseries] at (2.5, 5.5) {$\times_0$};
+    \node[white, font=\sffamily\scriptsize\bfseries] at (2.5, 5.5) {$\times_0$};
     \draw[r1path] (1.35, 5.5) -- (1.35, 4.35) -- (4.35, 4.35);
-    \node[ambercol!85!black, font=\sffamily\tiny\bfseries] at (4.5, 4.5) {$\times_1$};
-    \draw[okpath] (1.62, 5.45) -- (1.62, 4.62) -- (3.5, 4.62) -- (3.5, 5.5) -- (5.3, 5.5);
+    \node[white, font=\sffamily\scriptsize\bfseries] at (4.5, 4.5) {$\times_1$};
+    \draw[okpath] (1.65, 5.45) -- (1.65, 4.65) -- (3.5, 4.65) -- (3.5, 5.5) -- (5.28, 5.5);
+    % Compact action cue
+    \node[font=\sffamily\tiny, tealcol!85!black, fill=white, fill opacity=0.88, inner sep=1pt] at (2.6, 3.65) {$R_2$: \texttt{D R R U R R} (valid)};
     \node[startnode] at (1.5, 5.5) {S};
     \node[goalnode] at (5.5, 5.5) {};
-    \node[font=\sffamily\tiny\bfseries, tealcol!80!black] at (5.5, 5.05) {G};
+    \node[font=\sffamily\scriptsize\bfseries, tealcol!80!black] at (5.5, 4.95) {G};
 \end{scope}
 
-% ================= PANEL (b): Case 2 - test_ood_repair_00029 (2-error K=1->K=2) =================
-\begin{scope}[shift={(4.45, 0)}, scale=\u]
-    \node[anchor=south, font=\sffamily\scriptsize\bfseries, align=center] at (3.0, 6.25)
-        {(b) \texttt{test\_ood\_rep\_00029}\\[-1pt]
-         \tiny\normalfont 2-Error OOD $K{=}1{\to}2$ $\cdot$ Opt $=7$};
+% ================= PANEL (b): Case 2 - test_ood_repair_00029 (2-error Ctrl K=1->K=2) =================
+\begin{scope}[shift={(8.4, 6.2)}, scale=\u]
+    \node[anchor=south, font=\sffamily\footnotesize\bfseries, align=center] at (3.0, 6.22)
+        {(b) Case 2: \texttt{test\_ood\_rep\_00029} (2-Err OOD $K{=}1{\to}2$)\\[1pt]
+         \scriptsize\normalfont \texttt{std\_sm} Ctrl $\cdot$ Opt $=7$ $\cdot$ Ban $(\varnothing,\texttt{L})$, $(\varnothing,\texttt{D})$};
     \draw[gray!35, thin] (0,0) grid (6,6);
     \draw[slatecol!80, thick] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\tiny, gray] at (\c+0.5, -0.35) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\tiny, gray] at (-0.35, 5.5-\r) {\r};}
+    \foreach \c in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (\c+0.5, -0.35) {\c};}
+    \foreach \r in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (-0.35, 5.5-\r) {\r};}
     \foreach \r/\c in {0/2, 0/4, 2/0, 3/0} {
         \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
     }
+    \draw[r1cell] (0, 3) rectangle (1, 4);
+    % Paths
     \draw[badpath] (0.5, 4.5) -- (-0.42, 4.5);
-    \node[crimsoncol, font=\sffamily\tiny\bfseries] at (-0.65, 4.5) {$\times_0$};
-    \draw[r1path] (0.5, 4.5) -- (0.5, 3.62);
-    \node[ambercol!85!black, font=\sffamily\tiny\bfseries] at (0.5, 3.45) {$\times_1$};
-    \draw[okpath] (0.5, 4.5) -- (1.5, 4.5) -- (1.5, 1.5) -- (4.3, 1.5);
+    \node[crimsoncol, font=\sffamily\scriptsize\bfseries] at (-0.72, 4.5) {$\times_0$};
+    \draw[r1path] (0.5, 4.5) -- (0.5, 3.65);
+    \node[white, font=\sffamily\scriptsize\bfseries] at (0.5, 3.45) {$\times_1$};
+    \draw[okpath] (0.5, 4.5) -- (1.5, 4.5) -- (1.5, 1.5) -- (4.28, 1.5);
+    \node[font=\sffamily\tiny, tealcol!85!black, fill=white, fill opacity=0.88, inner sep=1pt] at (3.55, 2.35) {$R_2$: \texttt{R D D D R R R} (valid)};
     \node[startnode] at (0.5, 4.5) {S};
     \node[goalnode] at (4.5, 1.5) {};
-    \node[font=\sffamily\tiny\bfseries, tealcol!80!black] at (4.5, 1.05) {G};
+    \node[font=\sffamily\scriptsize\bfseries, tealcol!80!black] at (4.5, 0.95) {G};
 \end{scope}
 
 % ================= PANEL (c): Case 3 - test_dense_generate_00001 (aug_4k dense reorder) =================
-\begin{scope}[shift={(8.90, 0)}, scale=\u]
-    \node[anchor=south, font=\sffamily\scriptsize\bfseries, align=center] at (3.0, 6.25)
-        {(c) \texttt{test\_dense\_gen\_00001}\\[-1pt]
-         \tiny\normalfont 10 Obs. \texttt{aug\_4k} Rescue $\cdot$ Opt $=5$};
+\begin{scope}[shift={(0, 0)}, scale=\u]
+    \node[anchor=south, font=\sffamily\footnotesize\bfseries, align=center] at (3.0, 6.22)
+        {(c) Case 3: \texttt{test\_dense\_gen\_00001} (Dense Reorder)\\[1pt]
+         \scriptsize\normalfont \texttt{aug\_4k} E2E $\cdot$ 10 Obs.\ $\cdot$ Opt $=5$ $\cdot$ Ban $(\varnothing,\texttt{U})$, $([\texttt{L}],\texttt{U})$};
     \draw[gray!35, thin] (0,0) grid (6,6);
     \draw[slatecol!80, thick] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\tiny, gray] at (\c+0.5, -0.35) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\tiny, gray] at (-0.35, 5.5-\r) {\r};}
+    \foreach \c in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (\c+0.5, -0.35) {\c};}
+    \foreach \r in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (-0.35, 5.5-\r) {\r};}
     \foreach \r/\c in {0/0, 1/0, 2/1, 2/3, 2/4, 3/1, 3/3, 3/4, 4/5, 5/0} {
         \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
     }
-    \draw[badpath] (4.5, 1.5) -- (4.5, 2.38);
-    \node[crimsoncol, font=\sffamily\tiny\bfseries] at (4.5, 2.55) {$\times_0$};
-    \draw[r1path] (4.5, 1.38) -- (3.5, 1.38) -- (3.5, 2.38);
-    \node[ambercol!85!black, font=\sffamily\tiny\bfseries] at (3.5, 2.55) {$\times_1$};
-    \draw[okpathp] (4.5, 1.62) -- (2.5, 1.62) -- (2.5, 4.3);
+    \draw[errcell] (4, 2) rectangle (5, 3);
+    \draw[r1cell] (3, 2) rectangle (4, 3);
+    % Paths
+    \draw[badpath] (4.5, 1.5) -- (4.5, 2.36);
+    \node[white, font=\sffamily\scriptsize\bfseries] at (4.5, 2.52) {$\times_0$};
+    \draw[r1path] (4.5, 1.38) -- (3.5, 1.38) -- (3.5, 2.36);
+    \node[white, font=\sffamily\scriptsize\bfseries] at (3.5, 2.52) {$\times_1$};
+    \draw[okpathp] (4.5, 1.64) -- (2.5, 1.64) -- (2.5, 4.28);
+    \node[font=\sffamily\tiny, purplecol!90!black, fill=white, fill opacity=0.88, inner sep=1pt] at (3.85, 0.55) {$R_2$: \texttt{L L U U U} (valid)};
     \node[startnode] at (4.5, 1.5) {S};
     \node[goalnode] at (2.5, 4.5) {};
-    \node[font=\sffamily\tiny\bfseries, tealcol!80!black] at (2.5, 4.95) {G};
+    \node[font=\sffamily\scriptsize\bfseries, tealcol!80!black] at (2.5, 5.05) {G};
 \end{scope}
 
-% ================= PANEL (d): Case 4 - test_id_verify_00036 (Obstacle-Set Blindness) =================
-\begin{scope}[shift={(13.35, 0)}, scale=\u]
-    \node[anchor=south, font=\sffamily\scriptsize\bfseries, align=center] at (3.0, 6.25)
-        {(d) \texttt{test\_id\_ver\_00036}\\[-1pt]
-         \tiny\normalfont ST-CoT Failure: \texttt{2:3,4} $\Rightarrow$ \texttt{valid}};
+% ================= PANEL (d): Case 4 - test_id_verify_00036 (Obstacle & Goal Blindness) =================
+\begin{scope}[shift={(8.4, 0)}, scale=\u]
+    \node[anchor=south, font=\sffamily\footnotesize\bfseries, align=center] at (3.0, 6.22)
+        {(d) Case 4(a): \texttt{test\_id\_ver\_00036} (Verifier Blindness)\\[1pt]
+         \scriptsize\normalfont \texttt{std\_sm} \stcot{}: \texttt{2:3,4} on obs., outputs \texttt{5:1,5=G || valid}};
     \draw[gray!35, thin] (0,0) grid (6,6);
     \draw[slatecol!80, thick] (0,0) rectangle (6,6);
-    \foreach \c in {0,...,5} {\node[font=\sffamily\tiny, gray] at (\c+0.5, -0.35) {\c};}
-    \foreach \r in {0,...,5} {\node[font=\sffamily\tiny, gray] at (-0.35, 5.5-\r) {\r};}
+    \foreach \c in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (\c+0.5, -0.35) {\c};}
+    \foreach \r in {0,...,5} {\node[font=\sffamily\scriptsize, gray] at (-0.35, 5.5-\r) {\r};}
     \foreach \r/\c in {0/0, 3/4, 3/5, 5/3} {
         \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
     }
-    \draw[crimsoncol, very thick] (4, 2) rectangle (5, 3);
-    \draw[badpath] (3.5, 1.5) -- (3.5, 2.5) -- (4.5, 2.5);
-    \node[white, font=\sffamily\tiny\bfseries] at (4.5, 2.5) {!};
-    \draw[draw=crimsoncol!70, line width=1.1pt, densely dotted, ->] (4.5, 2.65) -- (4.5, 4.5) -- (5.38, 4.5);
-    \node[crimsoncol, font=\sffamily\tiny\bfseries] at (5.5, 4.15) {?G};
+    \draw[errcell] (4, 2) rectangle (5, 3);
+    % Candidate path up to collision at (3,4), then hallucinated continuation to (1,5)
+    \draw[badpath] (3.5, 1.5) -- (3.5, 2.5) -- (4.35, 2.5);
+    \node[white, font=\sffamily\scriptsize\bfseries] at (4.5, 2.5) {!};
+    \draw[draw=crimsoncol!75, line width=1.25pt, densely dotted, ->] (4.5, 2.65) -- (4.5, 4.5) -- (5.38, 4.5);
+    \node[crimsoncol, font=\sffamily\tiny\bfseries, fill=white, fill opacity=0.90, inner sep=1pt] at (5.35, 3.95) {\texttt{5:1,5=G?}};
+    \node[crimsoncol!90!black, font=\sffamily\tiny\bfseries, fill=white, fill opacity=0.90, inner sep=1pt] at (2.15, 2.5) {hit \texttt{2:3,4}};
     \node[startnode] at (3.5, 1.5) {S};
     \node[goalnode] at (4.5, 5.5) {};
-    \node[font=\sffamily\tiny\bfseries, tealcol!80!black] at (4.5, 5.05) {G};
+    \node[font=\sffamily\tiny\bfseries, tealcol!80!black, fill=white, fill opacity=0.90, inner sep=1pt] at (3.15, 5.5) {True G $[0,4]$};
 \end{scope}
 
-% Legend row below all 4 grids
-\node[anchor=north, font=\sffamily\scriptsize] at (8.25, -0.52) {%
-    \tikz{\node[circle, fill=navycol, text=white, font=\sffamily\tiny\bfseries, inner sep=1pt] {S};} Start \quad
-    \tikz{\node[star, star points=5, star point ratio=2.1, fill=tealcol, inner sep=1pt] {};} Goal \quad
-    \tikz{\fill[slatecol!72] (0,0) rectangle (0.24,0.24);} Obstacle \quad
-    \tikz{\draw[crimsoncol, thick, dashed, ->] (0,0.1)--(0.45,0.1);} Init $G$ / Cand. ($\times_0$) \quad
+% Legend row below 2x2 grid
+\node[anchor=north, font=\sffamily\scriptsize] at (6.35, -0.58) {%
+    \tikz{\node[circle, fill=navycol, text=white, font=\sffamily\tiny\bfseries, inner sep=1.2pt] {S};} Start \quad
+    \tikz{\node[star, star points=5, star point ratio=2.1, fill=tealcol, inner sep=1.1pt] {};} True Goal \quad
+    \tikz{\fill[slatecol!72] (0,0) rectangle (0.25,0.25);} Obstacle \quad
+    \tikz{\draw[crimsoncol, thick, dashed, ->] (0,0.1)--(0.45,0.1);} Init $G$ / Cand.\ ($\times_0$) \quad
     \tikz{\draw[ambercol!90!black, thick, densely dotted, ->] (0,0.1)--(0.45,0.1);} $R_1$ ($\times_1$) \quad
-    \tikz{\draw[tealcol!90!black, very thick, ->] (0,0.1)--(0.45,0.1);} $R_2$ Optimal Rescue (\texttt{std\_sm} / \texttt{aug\_4k})
+    \tikz{\draw[tealcol!90!black, very thick, ->] (0,0.1)--(0.45,0.1);} $R_2$ Optimal (\texttt{std\_sm} / \texttt{aug\_4k})
 };
 
 \end{tikzpicture}%
 }
-\caption{\textbf{Exact $6\times 6$ execution traces across four representative test cases (0-based \texttt{[row,col]}).} \textbf{(a)} True detour rescued in 2 CPAT rounds by accumulating bans $(\varnothing,\texttt{right})$ and $([\texttt{down},\texttt{right},\texttt{right}],\texttt{right})$, while $E_{\text{greedy}}$ repeats verbatim and $S_{\text{soft\_tabu}}$ falsely accepts. \textbf{(b)} Two-error OOD plan fixed iteratively: $R_1$ resolves \texttt{out\_of\_bounds@1} but hits $(2,0)$; $R_2$ accumulates $(\varnothing,\texttt{down})$ to reach optimal 7-step recovery. \textbf{(c)} Dense 10-obstacle grid where \texttt{m3\_aug\_noswap\_4k} + CPAT solves a \texttt{RF\_fail\_reorder} corridor in 2 rounds while \texttt{m3\_std\_sample\_mean} overshoots. \textbf{(d)} Verifier obstacle-set membership bottleneck: ST-CoT tracks exact coordinate \texttt{2:3,4} directly onto obstacle $(3,4)$ yet fails the membership check and hallucinates \texttt{5:1,5=G || valid}.}
+\caption{\textbf{Exact $6\times 6$ execution traces across four representative test cases (0-based \texttt{[row,col]}; \texttt{U/D/L/R} abbreviate \texttt{up/down/left/right}).} \textbf{(a)} True detour rescued in 2 \cpat{} rounds by accumulating bans $(\varnothing,\texttt{right})$ and $([\texttt{down},\texttt{right},\texttt{right}],\texttt{right})$, while $E_{\text{greedy}}$ repeats verbatim and $S_{\text{soft\_tabu}}$ falsely accepts. \textbf{(b)} Double-error OOD controlled repair: $R_1$ resolves \texttt{out\_of\_bounds@1} but triggers a subsequent collision at $(2,0)$; $R_2$ accumulates $(\varnothing,\texttt{down})$ for optimal 7-step recovery. \textbf{(c)} Dense 10-obstacle grid where \texttt{m3\_aug\_noswap\_4k} + \cpat{} clears a \texttt{RF\_fail\_reorder} corridor in 2 rounds while standard training overshoots. \textbf{(d)} Verifier blindness on \texttt{p6\_test\_id\_verify\_00036}: \stcot{} computes the exact colliding cell \texttt{2:3,4} on obstacle $(3,4)$ and later marks \texttt{5:1,5=G || valid} despite the true goal being $[0,4]$, illustrating simultaneous obstacle-lookup and terminal-goal verification failures.}
 \label{fig:case_studies}
 \end{figure}

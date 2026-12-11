@@ -45,6 +45,7 @@ def _verify_git_commit(repo_dir: Path, expected: str) -> Dict[str, object]:
 
 
 def main() -> None:
+    """CLI entrypoint: verify pinned PPNL commit, build standard 6x6 splits, and run Layer-2 AST audit."""
     parser = argparse.ArgumentParser(description="Build and audit standard single-goal 6x6 dataset.")
     parser.add_argument(
         "--ppnl-repo",

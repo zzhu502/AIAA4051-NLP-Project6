@@ -21,18 +21,18 @@
     \scriptsize (0 env overlap)
 };
 
-\node[box=navycol, minimum width=2.95cm, minimum height=1.35cm] (model) at (3.55, 0) {
+\node[box=navycol, minimum width=3.10cm, minimum height=1.35cm] (model) at (3.62, 0) {
     \textbf{Unified Flan-T5-base}\\
     \scriptsize 247.6M $\cdot$ Single Ckpt\\[-1pt]
-    \scriptsize \texttt{[GEN] / [VER-COT] / [REP]}\\[-1pt]
-    \scriptsize \texttt{sample\_mean} Loss
+    \scriptsize \texttt{[GEN] / [VER-COT] / [REP-STATE]}\\[-1pt]
+    \scriptsize Per-Example Loss
 };
 
-\node[smallbox=navycol, minimum width=2.45cm, minimum height=1.20cm] (cache) at (7.05, 0) {
+\node[smallbox=navycol, minimum width=2.35cm, minimum height=1.20cm] (cache) at (7.10, 0) {
     \textbf{InitialGenCache}\\
-    \scriptsize Direct $G$ plan $a^{(0)}$\\[-1pt]
-    \scriptsize (shared by 7 arms;\\[-1pt]
-    \scriptsize saves 16,260 calls)
+    \scriptsize Initial plan $a^{(0)}$ ($G$)\\[-1pt]
+    \scriptsize (shared across all\\[-1pt]
+    \scriptsize matched E/S arms)
 };
 
 \draw[arrow] (env) -- (model);
@@ -41,65 +41,65 @@
 % Upper Track: E Panel (Symbolic Executor + CPAT)
 \begin{scope}[on background layer]
     \node[draw=tealcol!70!black, fill=tealcol!5, rounded corners=4pt, thick,
-          fit={(9.05, 0.72) (18.45, 3.42)}] (epanel) {};
+          fit={(9.05, 0.72) (19.25, 3.42)}] (epanel) {};
     \node[draw=ambercol!80!black, fill=ambercol!6, rounded corners=4pt, thick, dashed,
-          fit={(9.05, -3.12) (18.45, -0.72)}] (spanel) {};
+          fit={(9.05, -3.12) (19.25, -0.72)}] (spanel) {};
 \end{scope}
 
 \node[pill=tealcol, anchor=north west] at (9.22, 3.32) {E Panel: Executor-Guided Repair + CPAT};
 \node[pill=ambercol, anchor=north west] at (9.22, -0.82) {S Panel: Self-Verification (\texttt{forbid\_online\_executor()})};
 
-% E Panel Nodes (generous horizontal spacing)
-\node[smallbox=tealcol, minimum width=2.45cm, minimum height=1.05cm] (exec) at (10.55, 1.48) {
-    \textbf{1-Based Executor}\\
+% E Panel Nodes
+\node[smallbox=tealcol, minimum width=2.65cm, minimum height=1.08cm] (exec) at (10.65, 1.48) {
+    \textbf{Symbolic Executor}\\
+    \scriptsize 0-based cells, 1-based step\\[-1pt]
     \scriptsize Exact $(t, r, p_{\text{safe}}, p_{\text{att}})$\\[-1pt]
     \scriptsize Valid $\Rightarrow$ Early Stop
 };
 
-\node[smallbox=tealcol, minimum width=2.75cm, minimum height=1.05cm] (cpat) at (13.85, 1.48) {
+\node[smallbox=tealcol, minimum width=2.75cm, minimum height=1.08cm] (cpat) at (14.28, 1.48) {
     \textbf{CPAT Prefix Trie}\\
-    \scriptsize Compile $b(z, d)$ hard ban:\\[-1pt]
+    \scriptsize Compile $b(a, d)$ hard ban:\\[-1pt]
     \scriptsize $(a_{1:t-1}, a_t)$ or $(a_{1:L}, \text{EOS})$
 };
 
-\node[smallbox=tealcol, minimum width=2.35cm, minimum height=1.05cm] (erep) at (17.05, 1.48) {
+\node[smallbox=tealcol, minimum width=2.45cm, minimum height=1.08cm] (erep) at (17.80, 1.48) {
     \textbf{Repair $R_1, R_2$}\\
     \scriptsize Masked Logits\\[-1pt]
-    \scriptsize Pool \texttt{g\_r1\_r2} (0 reg.)
+    \scriptsize Select best $(G, R_1, R_2)$
 };
 
-\draw[earrow] (cache.east) -- ++(0.35,0) |- (exec.west);
+\draw[earrow] (cache.east) -- ++(0.32,0) |- (exec.west);
 \draw[earrow] (exec) -- (cpat);
 \draw[earrow] (cpat) -- (erep);
-% Clean loop-back arrow routed cleanly BELOW the pill and ABOVE the 3 boxes
-\draw[earrow] (erep.north) -- ++(0, 0.34) -| node[pos=0.25, above, font=\sffamily\tiny, text=tealcol!85!black] {if invalid \& $k < 2$: accumulate $b(z, d)$} (exec.north);
+\draw[earrow] (erep.north) -- ++(0, 0.34) -| node[pos=0.25, above, font=\sffamily\tiny, text=tealcol!85!black] {if invalid \& $k < 2$: accumulate $b(a, d)$} (exec.north);
 
-% S Panel Nodes (generous horizontal spacing)
-\node[smallbox=ambercol, minimum width=2.45cm, minimum height=1.05cm] (stcot) at (10.55, -1.92) {
+% S Panel Nodes
+\node[smallbox=ambercol, minimum width=2.65cm, minimum height=1.08cm] (stcot) at (10.65, -1.92) {
     \textbf{ST-CoT Verifier}\\
     \scriptsize \texttt{0:r,c 1:r,c ... || V}\\[-1pt]
     \scriptsize 5-Gate Consistency
 };
 
-\node[smallbox=ambercol, minimum width=2.75cm, minimum height=1.05cm] (soft) at (13.85, -1.92) {
+\node[smallbox=ambercol, minimum width=2.75cm, minimum height=1.08cm] (soft) at (14.28, -1.92) {
     \textbf{Soft Tabu Penalty}\\
     \scriptsize \texttt{hard\_bans = ()}\\[-1pt]
-    \scriptsize Finite $-\lambda w$ if 5-gate ok
+    \scriptsize $-\lambda w$ ($\lambda{=}4$) if 5-gate ok
 };
 
-\node[smallbox=ambercol, minimum width=2.35cm, minimum height=1.05cm] (srep) at (17.05, -1.92) {
+\node[smallbox=ambercol, minimum width=2.45cm, minimum height=1.08cm] (srep) at (17.80, -1.92) {
     \textbf{Self-Repair $R_1, R_2$}\\
-    \scriptsize Pool \texttt{none}\\[-1pt]
+    \scriptsize Return final proposal\\[-1pt]
     \scriptsize (0 online exec calls)
 };
 
-\draw[sarrow] (cache.east) -- ++(0.35,0) |- (stcot.west);
+\draw[sarrow] (cache.east) -- ++(0.32,0) |- (stcot.west);
 \draw[sarrow] (stcot) -- (soft);
 \draw[sarrow] (soft) -- (srep);
-\draw[sarrow] (srep.south) -- ++(0, -0.32) -| node[pos=0.25, below, font=\sffamily\tiny, text=ambercol!85!black] {if predicted invalid \& $k < 2$} (stcot.south);
+\draw[sarrow] (srep.south) -- ++(0, -0.32) -| node[pos=0.25, below, font=\sffamily\tiny, text=ambercol!85!black] {if parseable invalid \& $k < 2$} (stcot.south);
 
 \end{tikzpicture}%
 }
-\caption{\textbf{Overview of our unified Generate--Verify--Repair framework with Counterfactual Prefix-Action Tabu (CPAT) decoding and strict E/S isolation.} A single \texttt{flan-t5-base} checkpoint serves all three tasks (\texttt{[GEN]}, \texttt{[VER-COT]}, \texttt{[REP-STATE]}). Initial generations are cached once via \texttt{InitialGenCache}. The \textbf{E Panel} uses our Layer-2-verified symbolic executor to compile exact prefix-action hard bans $b(z,d)$ into a subword prefix trie over $K \le 2$ rounds with early stopping and deterministic candidate-pool selection (guaranteeing zero regressions). The \textbf{S Panel} executes inside \texttt{forbid\_online\_executor()} with zero online executor calls and finite soft penalties gated by 5-item ST-CoT self-consistency.}
+\caption{\textbf{Overview of our unified Generate--Verify--Repair framework with Counterfactual Prefix-Action Tabu (\cpat{}) decoding and strict E/S isolation.} Here $G$ denotes initial generation and $R_1, R_2$ denote successive repair proposals. A single \texttt{flan-t5-base} checkpoint serves all three tasks (\texttt{[GEN]}, \texttt{[VER-COT]}, \texttt{[REP-STATE]}). Initial plans $a^{(0)}$ are cached once via \texttt{InitialGenCache} so all matched E/S decoding arms start identically (in Controlled Repair, $a^{(0)}$ is instead an externally corrupted plan and selection spans $R_1, R_2$). The \textbf{E Panel} uses our symbolic executor (0-based cells, 1-based failure steps) to compile exact prefix-action hard bans $b(a,d)$ into a subword prefix trie over $K \le 2$ rounds with certified early stopping (guaranteeing zero E-panel regressions) and deterministic best-candidate selection. The \textbf{S Panel} executes inside \texttt{forbid\_online\_executor()} with zero online executor calls, finite soft penalties ($-\lambda w$, $\lambda{=}4.0$) gated by 5-item \stcot{} self-consistency, and offline-only final scoring.}
 \label{fig:pipeline}
 \end{figure}

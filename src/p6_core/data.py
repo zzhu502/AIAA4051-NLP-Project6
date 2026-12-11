@@ -70,6 +70,7 @@ REASON_EDIT_ROTATION: Dict[str, Tuple[str, ...]] = {
 
 
 def length_bin(shortest_length: int) -> str:
+    """Map BFS `shortest_length` (>= 3) to the B3 stratification bin (`3-4` | `5-6` | `7+`)."""
     if not is_strict_int(shortest_length) or shortest_length < 3:
         raise DatasetError(f"shortest_length must be int >= 3, got {shortest_length!r}")
     if shortest_length <= 4:
@@ -85,6 +86,7 @@ def length_bin(shortest_length: int) -> str:
 
 
 def get_single_edit_type(reason: str, slot_index_in_reason: int) -> str:
+    """Deterministically rotate single-error edit types for a target failure `reason`."""
     if reason not in REASON_EDIT_ROTATION:
         raise ContractError(f"Unknown reason {reason!r}")
     table = REASON_EDIT_ROTATION[reason]
@@ -92,6 +94,7 @@ def get_single_edit_type(reason: str, slot_index_in_reason: int) -> str:
 
 
 def get_double_edit_types(reason: str, slot_index_in_group: int) -> Tuple[str, str]:
+    """Deterministically pair two edit types for OOD double-error slots (forbidding double `truncate`)."""
     if reason not in REASON_EDIT_ROTATION:
         raise ContractError(f"Unknown reason {reason!r}")
     table = REASON_EDIT_ROTATION[reason]
@@ -130,6 +133,7 @@ def build_round_trip(
 
 
 def validate_edit_against_base(base_actions: Sequence[str], edit: EditOp) -> None:
+    """Assert that a 1-based `EditOp` matches the anchor bounds and token expectations of `base_actions`."""
     L = len(base_actions)
     a = edit.anchor_original
     if edit.edit_type not in VALID_EDIT_TYPES:
@@ -154,6 +158,7 @@ def validate_edit_against_base(base_actions: Sequence[str], edit: EditOp) -> Non
 
 
 def apply_at_original_anchor(route: List[str], edit: EditOp) -> List[str]:
+    """Apply one `EditOp` at its 1-based `anchor_original` index, returning a new action list."""
     idx = edit.anchor_original - 1
     out = list(route)
     if edit.edit_type == "substitute":
@@ -170,6 +175,7 @@ def apply_at_original_anchor(route: List[str], edit: EditOp) -> List[str]:
 
 
 def canonicalize_edit(base_actions: Sequence[str], edit: EditOp) -> EditOp:
+    """Normalize equivalent edits (e.g., tail-run deletion -> `truncate`, leftmost identical anchor)."""
     validate_edit_against_base(base_actions, edit)
     base_list = list(base_actions)
     L = len(base_list)
@@ -218,6 +224,7 @@ def canonicalize_edit(base_actions: Sequence[str], edit: EditOp) -> EditOp:
 
 
 def validate_double_edit_anchors(edits: Sequence[EditOp]) -> None:
+    """Enforce OOD double-edit separation (`|a1 - a2| >= 2`, at most one `truncate`, non-truncate strictly earlier)."""
     if len(edits) != 2:
         raise ContractError(f"Expected 2 edits, got {len(edits)}")
     e1, e2 = edits[0], edits[1]
@@ -234,6 +241,7 @@ def validate_double_edit_anchors(edits: Sequence[EditOp]) -> None:
 
 
 def replay_edits(base_actions: Sequence[str], edits: Sequence[EditOp]) -> Tuple[List[str], List[EditOp]]:
+    """Deterministically replay 1 or 2 edits in descending `anchor_original` order so earlier indices stay invariant."""
     if len(edits) not in (1, 2):
         raise ContractError(f"replay_edits supports 1 or 2 edits, got {len(edits)}")
     for e in edits:
@@ -310,6 +318,7 @@ def propose_single_error(
     proposal_seed: int,
     edit_id: str,
 ) -> Tuple[Optional[List[str]], Optional[ExecutionResult], Optional[List[EditOp]], Optional[str]]:
+    """Sample one controlled edit and accept only if executor-certified reason matches `requested_reason`."""
     L = len(base_actions)
     op = _sample_single_raw_edit(
         base_actions, requested_edit_type, rng=rng, edit_id=edit_id, proposal_seed=proposal_seed,
@@ -345,6 +354,7 @@ def propose_double_error(
     edit_id_a: str,
     edit_id_b: str,
 ) -> Tuple[Optional[List[str]], Optional[ExecutionResult], Optional[List[EditOp]], Optional[str]]:
+    """Sample two anchor-separated edits, verifying each is independently invalid and combined reason matches."""
     L = len(base_actions)
     op_a = _sample_single_raw_edit(
         base_actions, edit_type_a, rng=rng, edit_id=edit_id_a, proposal_seed=proposal_seed,
@@ -418,6 +428,7 @@ def verify_perturbation_replay(
     candidate_actions: Sequence[str],
     edits: Sequence[EditOp],
 ) -> None:
+    """Audit that replaying `edits` reproduces `candidate_actions`, each solo edit fails, and length <= L*+2."""
     replayed, _ = replay_edits(base_actions, edits)
     if replayed != list(candidate_actions):
         raise ContractError(f"Replay mismatch: expected {list(candidate_actions)}, got {replayed}")
@@ -604,6 +615,8 @@ def import_official_ppnl_6x6(
 
 @dataclass(frozen=True)
 class SplitQuota:
+    """Per-split sample quotas across Generate, Verify (valid + 4 reasons), and Repair (4 reasons)."""
+
     env_count: Optional[int]
     generate: int
     verify_optimal: int
@@ -627,6 +640,7 @@ DEFAULT_DENSE_QUOTA = SplitQuota(None, 60, 18, 17, (9, 9, 9, 8), (18, 18, 17, 17
 
 
 def write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    """Write a sequence of JSON objects as newline-delimited UTF-8 JSONL (forbidding NaN/Inf)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as f:
         for row in rows:
@@ -634,6 +648,7 @@ def write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
 
 
 def read_jsonl(path: Path) -> List[Dict[str, Any]]:
+    """Read all non-empty lines of a UTF-8 JSONL file into a list of dictionaries."""
     rows: List[Dict[str, Any]] = []
     with path.open("r", encoding="utf-8") as f:
         for line in f:
@@ -661,7 +676,7 @@ def _allocate_bins(total_slots: int, target_ratios: Mapping[str, float], rng: ra
 def assign_standard_splits(
     env_hashes: Sequence[str], quotas: Mapping[str, SplitQuota], base_seed: int
 ) -> Dict[str, List[str]]:
-    """Preserve exact 637 / 60 / 60 / 60 environment assignment (zero old-test leakage into train)."""
+    """Partition all unique `env_hashes` into pairwise-disjoint 637 / 60 / 60 / 60 train / dev / test_id / test_ood splits."""
     ordered = sorted(env_hashes)
     rng = random.Random(derive_seed(base_seed, "split_assign", "all_envs"))
     rng.shuffle(ordered)
@@ -1653,6 +1668,8 @@ def verify_split_integrity_and_quotas(
 
 @dataclass(frozen=True)
 class SplitBundle:
+    """In-memory view of one audited dataset split (environments, tasks, public samples, optional private targets)."""
+
     dataset_dir: Path
     dataset_version: str
     split: str

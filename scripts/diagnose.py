@@ -47,6 +47,7 @@ def diagnose_run_dir(
     lock_path: Path | str = "artifacts/runs/sealed_test_opened.lock",
     eval_manifest_path: Optional[Path | str] = None,
 ) -> Dict[str, Any]:
+    """Run pure-CPU 5-dimension mechanistic diagnostics (Row-First, RF_fail strata, collision loc, G repeats, gnr dist)."""
     if mode == "test_once" or split in SEALED_TEST_SPLITS:
         assert_sealed_test_lock_valid(lock_path, eval_manifest_path=eval_manifest_path)
     allowed = ALLOWED_SPLITS_BY_MODE[mode]
@@ -234,6 +235,7 @@ def diagnose_run_dir(
 
 
 def main() -> None:
+    """CLI entrypoint for running 5-dimension pure-CPU diagnostics on a frozen evaluation directory."""
     parser = argparse.ArgumentParser(description="Run 5-dimension mechanistic diagnostics.")
     parser.add_argument("--dataset-dir", default="artifacts/data/standard")
     parser.add_argument("--run-dir", required=True)

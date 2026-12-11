@@ -201,6 +201,7 @@ def resolve_experiment_spec(
     overrides: Optional[Mapping[str, Any]] = None,
     run_name: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Resolve one experiment entry from `configs/experiments.json`, binding `primary` backbone and data profile."""
     exps = cfg_data.get("experiments", {})
     if exp_name not in exps:
         raise ContractError(f"Unknown experiment {exp_name!r}. Available: {sorted(exps.keys())}")
@@ -680,6 +681,7 @@ def train_and_build_runner(
     ckpt_dir: Optional[str],
     ckpt_by_task: Optional[Mapping[str, str]],
 ) -> Tuple[HFModelRunner, Optional[int], Dict[str, Any]]:
+    """Train (or reload when `skip_train=True`) per-task M0 or unified M3 checkpoints and return an `HFModelRunner`."""
     allowed = ALLOWED_SPLITS_BY_MODE[mode]
     train_split = "train_sub" if mode == "inner_val" else "train"
     if eval_split_none:
@@ -1158,6 +1160,7 @@ def run_sealed_test_once(
     runner_factory: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Atomic O_CREAT|O_EXCL locked one-shot evaluation over test_id, test_ood, and test_dense."""
+    # Stages: (1) pre-lock freeze audit -> (2) permanent+mutex locks & resume check -> (3) unseal test_dense -> (4) per-cell eval & SHA-256 -> (5) mark completed.
     if not (unlock_sealed_test and confirm_once):
         raise ContractError(
             "Sealed test evaluation requires BOTH --unlock-sealed-test AND --confirm-once."
@@ -1438,6 +1441,7 @@ def run_sealed_test_once(
 
 
 def main() -> None:
+    """Unified CLI driver for `inner_val` tuning, formal `dev` selection, `train-only`, and Step 5 `test_once`."""
     parser = argparse.ArgumentParser(description="Standalone single-track training & evaluation runner.")
     parser.add_argument("--config", default="configs/experiments.json")
     parser.add_argument("--exp", default=None, help="Experiment key from configs/experiments.json.")

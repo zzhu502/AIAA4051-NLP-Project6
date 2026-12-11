@@ -293,6 +293,7 @@ def build_summary_bundle(
     lock_path: Path | str = "artifacts/runs/sealed_test_opened.lock",
     bootstrap_resamples: int = 2000,
 ) -> Dict[str, Any]:
+    """Aggregate frozen eval summaries, paired cluster Bootstrap CIs, cost ledger, and case traces into one JSON bundle."""
     rows: List[Dict[str, Any]] = []
     cases_by_run: Dict[str, List[Dict[str, Any]]] = {}
     eval_manifest_audit: Optional[Dict[str, Any]] = None
@@ -500,6 +501,7 @@ def build_summary_bundle(
 
 
 def render_markdown_tables(bundle: Mapping[str, Any]) -> str:
+    """Render the complete Markdown report (`summary_tables.md`) from a verified `summary_bundle.json`."""
     lines: List[str] = ["# Project 6 — Evaluation & Compute Summary", ""]
 
     # 1. Cost & Hardware Accounting Summary
@@ -703,6 +705,7 @@ def render_markdown_tables(bundle: Mapping[str, Any]) -> str:
 
 
 def main() -> None:
+    """CLI entrypoint: verify sealed manifest hashes and export pure-CPU Markdown + JSON summary tables."""
     parser = argparse.ArgumentParser(description="Export pure-CPU Markdown & JSON summary tables.")
     parser.add_argument("--run-dirs", nargs="*", default=[], help="Directories containing eval_summary.json.")
     parser.add_argument("--eval-manifest", default=None, help="Sealed eval_manifest.json for strict cell & SHA-256 verification.")

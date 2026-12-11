@@ -28,10 +28,12 @@ class CostLedger:
     """Append-only structured ledger supporting disk persistence and dual accounting."""
 
     def __init__(self, path: Optional[Path | str] = None) -> None:
+        """Create an in-memory ledger, optionally appending every new record to `path`."""
         self._records: List[CostRecord] = []
         self._path: Optional[Path] = assert_safe_output_path(path) if path is not None else None
 
     def add(self, record: CostRecord) -> None:
+        """Validate a `CostRecord`, append it to memory, and flush one JSONL line if backed by disk."""
         if record.device_bucket not in VALID_DEVICE_BUCKETS:
             raise ContractError(
                 f"Invalid device_bucket {record.device_bucket!r}; expected {VALID_DEVICE_BUCKETS}"
@@ -46,6 +48,7 @@ class CostLedger:
 
     @property
     def records(self) -> List[CostRecord]:
+        """Return a shallow copy of all recorded `CostRecord` entries."""
         return list(self._records)
 
     @staticmethod
@@ -77,6 +80,7 @@ class CostLedger:
 
     @classmethod
     def load_jsonl(cls, path: Path | str) -> "CostLedger":
+        """Load an append-only JSONL compute ledger from disk into a read-only `CostLedger` instance."""
         ledger = cls()
         p = Path(path)
         if not p.is_file():
@@ -143,6 +147,11 @@ class CostLedger:
         }
 
     def summarize(self) -> Dict[str, Any]:
+        """Aggregate dual-accounting totals (`actual_spend` vs `standalone_equivalent_spend`).
+
+        `actual_spend` excludes `cache_hit=True` calls saved by `InitialGenCache`, whereas
+        `standalone_equivalent_spend` includes every call as if each decoding arm ran independently.
+        """
         by_device: Dict[str, Any] = {}
         for bucket in VALID_DEVICE_BUCKETS:
             recs = [r for r in self._records if r.device_bucket == bucket]
@@ -182,6 +191,7 @@ class CostLedger:
         }
 
     def write_jsonl(self, path: Path | str) -> None:
+        """Write all in-memory records to `path` (protected by `assert_safe_output_path`)."""
         p = assert_safe_output_path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("w", encoding="utf-8", newline="\n") as f:

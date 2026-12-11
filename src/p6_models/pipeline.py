@@ -90,13 +90,16 @@ class DecodingConfig:
             raise ContractError(f"Unsupported dtype {self.dtype!r}")
 
     def torch_dtype(self) -> torch.dtype:
+        """Map string dtype name (`bfloat16` | `float16` | `float32`) to a `torch.dtype`."""
         return {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}[self.dtype]
 
     def config_hash(self) -> str:
+        """Return canonical SHA-256 digest of this decoding configuration."""
         return sha256_canon(asdict(self))
 
 
 def get_cuda_vram_mb(device: torch.device) -> Tuple[Optional[float], Optional[float]]:
+    """Return `(peak_allocated_mb, peak_reserved_mb)` on CUDA, or `(None, None)` on CPU."""
     if device.type != "cuda" or not torch.cuda.is_available():
         return None, None
     alloc = torch.cuda.max_memory_allocated(device) / (1024.0 * 1024.0)
@@ -105,11 +108,13 @@ def get_cuda_vram_mb(device: torch.device) -> Tuple[Optional[float], Optional[fl
 
 
 def reset_cuda_vram_peaks(device: torch.device) -> None:
+    """Reset PyTorch peak CUDA memory counters before a measured phase."""
     if device.type == "cuda" and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats(device)
 
 
 def compute_checkpoint_hash(source: str | Path, model: Any, *, dtype_str: str) -> str:
+    """Compute a deterministic SHA-256 fingerprint for a local or Hub checkpoint directory."""
     p = Path(source)
     if p.is_dir():
         file_hashes: Dict[str, str] = {}
@@ -166,6 +171,8 @@ def _resolve_forced_bos_token_id(model: Any) -> Optional[int]:
 
 
 class ModelRunner(ABC):
+    """Abstract inference runner interface decoupling GVR panels from HF model weights (testable with mocks)."""
+
     @property
     @abstractmethod
     def model_id(self) -> str: ...
@@ -231,6 +238,7 @@ class HFModelRunner(ModelRunner):
         decoding: Optional[DecodingConfig] = None,
         device: Optional[str | torch.device] = None,
     ) -> "HFModelRunner":
+        """Load one unified multitask checkpoint shared across Generate, Verify, and Repair."""
         dec = decoding or DecodingConfig()
         dev = torch.device(device) if device is not None else torch.device("cuda" if torch.cuda.is_available() else "cpu")
         eff_dtype = torch.float32 if dev.type == "cpu" and dec.dtype != "float32" else dec.torch_dtype()
@@ -255,6 +263,7 @@ class HFModelRunner(ModelRunner):
         decoding: Optional[DecodingConfig] = None,
         device: Optional[str | torch.device] = None,
     ) -> "HFModelRunner":
+        """Load three separate per-task M0 checkpoints (generate, verify, repair) into one runner."""
         missing = [t for t in VALID_TASKS if t not in checkpoints_by_task]
         if missing:
             raise ContractError(f"from_task_checkpoints missing tasks: {missing}")
@@ -285,6 +294,7 @@ class HFModelRunner(ModelRunner):
         )
 
     def with_decoding(self, decoding: DecodingConfig) -> "HFModelRunner":
+        """Return a shallow-copied runner sharing loaded weights under a new `DecodingConfig`."""
         return HFModelRunner(
             model_id=self._model_id,
             tokenizer=self.tokenizer,
@@ -295,6 +305,7 @@ class HFModelRunner(ModelRunner):
         )
 
     def with_constrained_decoding(self, enabled: bool) -> "HFModelRunner":
+        """Return a runner view toggling `constrained_decoding` without reloading model weights."""
         d = asdict(self.decoding)
         d["constrained_decoding"] = bool(enabled)
         return self.with_decoding(DecodingConfig(**d))
@@ -322,6 +333,7 @@ class HFModelRunner(ModelRunner):
         cot_style: Optional[str] = None,
         logits_processor_override: Optional[Any] = None,
     ) -> ModelCallResult:
+        """Run one deterministic `model.generate()` call with length precheck and CUDA-synced timing."""
         model = self.models_by_task[task_name]
         enc = self.tokenizer(prompt.text, return_tensors="pt", add_special_tokens=True, truncation=False)
         input_tokens = int(enc["input_ids"].shape[1])
@@ -389,6 +401,7 @@ class HFModelRunner(ModelRunner):
         )
 
     def generate(self, prompt: RenderedPrompt, *, request_id: str) -> ModelCallResult:
+        """Run direct plan generation (`[GEN]`) under `max_new_tokens_generate`."""
         return self._invoke(
             task_name="generate",
             prompt=prompt,
@@ -404,6 +417,7 @@ class HFModelRunner(ModelRunner):
         candidate_length: int,
         cot_style: Optional[str] = None,
     ) -> ModelCallResult:
+        """Run direct or ST-CoT verification (`[VER]` / `[VER-COT]`)."""
         m = self.decoding.max_new_tokens_verify_stcot if cot_style else self.decoding.max_new_tokens_verify_direct
         return self._invoke(
             task_name="verify",
@@ -415,6 +429,7 @@ class HFModelRunner(ModelRunner):
         )
 
     def repair(self, prompt: RenderedPrompt, *, request_id: str) -> ModelCallResult:
+        """Run plan repair (`[REP]` / `[REP-STATE]`) under `max_new_tokens_repair`."""
         return self._invoke(
             task_name="repair",
             prompt=prompt,
@@ -430,6 +445,8 @@ class HFModelRunner(ModelRunner):
 
 @dataclass(frozen=True)
 class CachedInitialGen:
+    """Cached initial `G` output (including failed calls) reused across matched E/S arms."""
+
     sample_id: str
     call: ModelCallResult
     parsed_actions: Optional[List[str]]
@@ -447,9 +464,11 @@ class InitialGenCache:
         return (sample_id, runner.model_id, runner.checkpoint_hash, runner.config_hash, prompt.prompt_hash)
 
     def get(self, sample_id: str, runner: ModelRunner, prompt: RenderedPrompt) -> Optional[CachedInitialGen]:
+        """Look up a previously cached initial `G` call keyed by `(sample_id, model, ckpt, cfg, prompt)`."""
         return self._store.get(self._key(sample_id, runner, prompt))
 
     def put(self, entry: CachedInitialGen, runner: ModelRunner, prompt: RenderedPrompt) -> None:
+        """Store an initial `G` call (success or error) so matched E/S arms share identical starting plans."""
         self._store[self._key(entry.sample_id, runner, prompt)] = entry
 
 
@@ -943,6 +962,7 @@ def run_controlled_repair_panel(
     ledger: Optional[CostLedger] = None,
     output_path: Optional[Path | str] = None,
 ) -> List[Dict[str, Any]]:
+    """Run controlled repair on pre-corrupted invalid candidates (`N=70`) for either Arm E or Arm S."""
     preds: List[Dict[str, Any]] = []
     for srow in bundle.samples_by_task["repair"]:
         sid = srow["sample_id"]

@@ -1,0 +1,113 @@
+% Poster Figure 1: Grounded 6x6 Grid Path Planning Task — Right-Column Harmonized Palette
+% Row 1: Enlarged 6x6 Grid (left) + Structured Input & Highlighted Output Cards (right)
+% Row 2: Full-width 3-card Execution Criteria bar
+\definecolor{rcblue}{HTML}{013F86}
+\definecolor{rcorange}{HTML}{CC6E39}
+\definecolor{rcgreen}{HTML}{2C7351}
+\definecolor{rcgrid}{HTML}{CCD3CE}
+\definecolor{rcink}{HTML}{252C32}
+\definecolor{rcslate}{HTML}{505659}
+\definecolor{rcpale}{HTML}{EDF3F8}
+\begin{tikzpicture}[
+    font=\rmfamily\fontsize{13.6}{16.8}\selectfont,
+    >=Stealth,
+    hdr/.style={font=\rmfamily\fontsize{15.0}{18.0}\selectfont\bfseries, text=rcblue},
+    bigarrow/.style={->, line width=2.2pt, draw=rcslate},
+    obs/.style={fill=rcblue, draw=rcblue},
+    pathcell/.style={fill=rcgreen!13, draw=rcblue!40, line width=0.5pt},
+    startnode/.style={circle, fill=rcorange, text=white, font=\rmfamily\fontsize{13.2}{13.2}\selectfont\bfseries, inner sep=1.4pt, minimum size=18.5pt},
+    goalnode/.style={star, star points=5, star point ratio=2.1, fill=rcorange, text=white, inner sep=1.15pt, minimum size=20.5pt}
+]
+
+% ================= ROW 1 LEFT: ENLARGED 6x6 GROUNDED GRID =================
+\draw[draw=rcgrid, fill=white, rounded corners=6pt, line width=1.15pt] (0.00, 2.25) rectangle (10.55, 8.55);
+
+\def\u{0.80}
+\begin{scope}[shift={(3.00, 3.04)}, scale=\u]
+    % Path cells shaded cleanly
+    \foreach \r/\c in {0/1, 0/2, 1/2, 2/2, 3/2} {
+        \fill[pathcell] (\c, 5-\r) rectangle (\c+1, 6-\r);
+    }
+    % Grid lines & crisp outer border (matches Right-Column Deep Blue grid lines & border)
+    \draw[rcblue!55, line width=0.65pt] (0,0) grid (6,6);
+    \draw[rcblue, line width=1.45pt] (0,0) rectangle (6,6);
+
+    % 0..5 Coordinate Labels (top columns, left rows)
+    \foreach \c in {0,...,5} {\node[font=\rmfamily\fontsize{12.5}{13}\selectfont\bfseries, rcslate] at (\c+0.5, 6.32) {\c};}
+    \foreach \r in {0,...,5} {\node[font=\rmfamily\fontsize{12.5}{13}\selectfont\bfseries, rcslate] at (-0.36, 5.5-\r) {\r};}
+
+    % Obstacles: [1,0], [1,1], [2,3], [4,1], [4,4]
+    \foreach \r/\c in {1/0, 1/1, 2/3, 4/1, 4/4} {
+        \fill[obs] (\c, 5-\r) rectangle (\c+1, 6-\r);
+    }
+
+    % Exactly 6 step arrows corresponding 1-to-1 to: right, right, down, down, down, right (L*=6)
+    \draw[->, rcgreen, line width=2.0pt] (0.86, 5.50) -- (1.60, 5.50);
+    \draw[->, rcgreen, line width=2.0pt] (1.70, 5.50) -- (2.56, 5.50);
+    \draw[->, rcgreen, line width=2.0pt] (2.50, 5.36) -- (2.50, 4.46);
+    \draw[->, rcgreen, line width=2.0pt] (2.50, 4.36) -- (2.50, 3.46);
+    \draw[->, rcgreen, line width=2.0pt] (2.50, 3.36) -- (2.50, 2.46);
+    \draw[->, rcgreen, line width=2.0pt] (2.60, 2.50) -- (3.14, 2.50);
+
+    % Start & Goal markers (matches Right-Column Blue Start / Terracotta Goal)
+    \node[startnode] at (0.5, 5.5) {S};
+    \node[goalnode] at (3.5, 2.5) {};
+    \node[font=\rmfamily\fontsize{12}{12}\selectfont\bfseries, rcorange] at (3.5, 1.90) {G};
+\end{scope}
+
+% Compact Legend centered inside Grid card bottom
+\node[anchor=center, font=\rmfamily\fontsize{12.5}{15}\selectfont, text=rcink] at (5.28, 2.62) {%
+    \tikz{\node[circle, fill=rcorange, text=white, font=\rmfamily\fontsize{9.5}{10}\selectfont\bfseries, inner sep=1.1pt] {S};} Start \hspace{7pt}
+    \tikz{\node[star, star points=5, star point ratio=2.1, fill=rcorange, inner sep=1.2pt] {};} Goal \hspace{7pt}
+    \tikz{\fill[rcblue] (0,0) rectangle (0.28,0.28);} Obstacle \hspace{7pt}
+    \tikz{\draw[->, rcgreen, line width=1.8pt] (0,0.13)--(0.50,0.13);} Optimal ($L^*$)
+};
+
+% Grounding Connector between Grid & I/O cards
+\draw[<->, line width=2.2pt, draw=rcslate] (10.72, 5.40) -- (11.58, 5.40);
+
+% ================= ROW 1 RIGHT: STRUCTURED INPUT (PALE BLUE) -> OUTPUT (FOREST GREEN EMPHASIS) =================
+\draw[draw=rcblue!45, fill=rcpale, rounded corners=6pt, line width=1.25pt] (11.75, 5.02) rectangle (24.62, 8.55);
+\node[anchor=north west, hdr] at (12.12, 8.32) {1. Structured Task Input (0-based $[r, c]$)};
+\draw[rcgrid, line width=0.8pt] (12.12, 7.62) -- (24.26, 7.62);
+
+\node[anchor=north west, text width=12.15cm, align=left, font=\rmfamily\fontsize{13.6}{18.8}\selectfont, text=rcink, inner sep=0pt] at (12.12, 7.36) {%
+    \textbf{\color{rcblue}Size:} 6$\times$6 \qquad \textbf{\color{rcblue}Start:} $[0,0]$ \qquad \textbf{\color{rcblue}Goal:} $[3,3]$\\[5pt]
+    \textbf{\color{rcblue}Obstacles:} $[1,0],\; [1,1],\; [2,3],\; [4,1],\; [4,4]$\\[5pt]
+    \textbf{\color{rcblue}Action Space:} \{up,\; down,\; left,\; right\}
+};
+
+% Downward connector Input -> Output
+\draw[bigarrow] (18.18, 4.92) -- (18.18, 4.44);
+
+% Bottom Card: 2. Action Sequence Output (Forest Green tint highlights valid optimal output)
+\draw[draw=rcgreen, fill=rcgreen!8, rounded corners=6pt, line width=1.45pt] (11.75, 2.25) rectangle (24.62, 4.34);
+\node[anchor=north west, hdr] at (12.12, 4.12) {2. Executable Action Sequence Output ($L^* = 6$)};
+\node[anchor=center, fill=white, draw=rcgreen!55, rounded corners=4pt, line width=1.0pt,
+      font=\rmfamily\fontsize{13.8}{16.5}\selectfont\bfseries, text=rcink, inner xsep=14pt, inner ysep=5.5pt]
+      at (18.18, 2.88) {right \enspace right \enspace down \enspace down \enspace down \enspace right};
+
+% ================= ROW 2: FULL-WIDTH 3-CARD EXECUTION CRITERIA =================
+\draw[draw=rcgrid, fill=rcpale, rounded corners=5.5pt, line width=1.15pt] (0.00, 0.00) rectangle (24.62, 1.92);
+
+\node[anchor=west, align=left, font=\rmfamily\fontsize{14.4}{17.5}\selectfont\bfseries, text=rcblue] at (0.35, 0.96) {3. Execution\\Criteria};
+
+\draw[draw=rcblue!35, fill=white, rounded corners=4.5pt, line width=0.95pt] (3.65, 0.24) rectangle (10.35, 1.68);
+\node[anchor=center, align=center, font=\rmfamily\fontsize{13.6}{17}\selectfont, text=rcink] at (7.00, 0.96) {%
+    {\color{rcgreen}$\checkmark$}\;\textbf{\color{rcblue}Feasible}\\[1pt]
+    Stays in bounds \& avoids $O$
+};
+
+\draw[draw=rcblue!35, fill=white, rounded corners=4.5pt, line width=0.95pt] (10.65, 0.24) rectangle (17.35, 1.68);
+\node[anchor=center, align=center, font=\rmfamily\fontsize{13.6}{17}\selectfont, text=rcink] at (14.00, 0.96) {%
+    {\color{rcgreen}$\checkmark$}\;\textbf{\color{rcblue}Successful (SR)}\\[1pt]
+    Feasible \& ends at Goal $g$
+};
+
+\draw[draw=rcblue!35, fill=white, rounded corners=4.5pt, line width=0.95pt] (17.65, 0.24) rectangle (24.35, 1.68);
+\node[anchor=center, align=center, font=\rmfamily\fontsize{13.6}{17}\selectfont, text=rcink] at (21.00, 0.96) {%
+    {\color{rcgreen}$\checkmark$}\;\textbf{\color{rcblue}Optimal (Opt)}\\[1pt]
+    Successful at BFS length $L^*$
+};
+
+\end{tikzpicture}

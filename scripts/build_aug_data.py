@@ -250,6 +250,7 @@ def _build_aug_4k_pair(
 ) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
     """Construct `aug_noswap_4k` and `aug_swap_4k` sharing the EXACT same randomized-shortest-path
     mother pool, identical G/R/V-valid/V-other-invalid, differing ONLY on `verify` collision negatives."""
+    # Stages: (1) Generate RF 40/40/20 -> (2) Verify valid & non-collision -> (3) Repair -> (4) divergence: swap replaces only Verify collision slots -> (5) log match_tier.
     b_tr = load_split_bundle(std_root, "train", allowed_splits={"train", "train_sub"}, include_private_targets=True)
     b_sub = load_split_bundle(std_root, "train_sub", allowed_splits={"train", "train_sub"}, include_private_targets=True)
     assert b_tr.targets_by_id is not None and b_sub.targets_by_id is not None
@@ -882,6 +883,7 @@ def _build_aug_minturn_profiles(
 
 
 def main() -> None:
+    """CLI entrypoint: construct isolated 2k/4k shortcut-breaking data profiles and emit cross-profile budget audit."""
     parser = argparse.ArgumentParser(description="Build isolated 2k & 4k Step-3 data profiles.")
     parser.add_argument("--standard-dir", default="artifacts/data/standard")
     parser.add_argument("--out-base", default="artifacts/data")
