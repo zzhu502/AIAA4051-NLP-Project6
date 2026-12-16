@@ -279,6 +279,22 @@ def test_p1_02_p1_03_p1_04_p1_05_cpat_pad_prefill_arm_e_dedup_and_arm_s_dual_tok
     assert generate_cpat_candidates(planner, tok, ids, mask, cpos, prefix_actions=["up"], hard_bans=[TabuEdge((), "up")]) == []
     assert generate_cpat_candidates(planner, tok, ids, mask, cpos, prefix_actions=["up", "down"], max_actions=1) == []
 
+    # Grammar no_backtrack=True forbids immediate 2-step reversal ("up" -> "down") with 0 map access!
+    _, cs = get_action_token_tables(tok)
+    down_tid = cs["down"][0]
+    h_nb = planner.base.lm_head.register_forward_hook(
+        lambda _m, _inp, out: out + torch.nn.functional.one_hot(
+            torch.tensor(down_tid, device=out.device), num_classes=out.shape[-1]
+        ).to(out.dtype) * 20.0
+    )
+    try:
+        nb_cands = generate_cpat_candidates(
+            planner, tok, ids, mask, cpos, prefix_actions=["up"], max_actions=3, no_backtrack=True,
+        )
+    finally:
+        h_nb.remove()
+    assert nb_cands and all(len(a) < 2 or a[1] != "down" for a, ok in nb_cands if ok)
+
     # P1-04: Arm E reciprocal planning NEVER duplicates initial failed plan ['up']!
     e_out = run_arm_e_one(planner, tok, t, ["up"], torch.device("cpu"), max_rounds=1, use_reciprocal=True)
     pool_tuples = [tuple(x) for x in e_out["candidate_pool"]]

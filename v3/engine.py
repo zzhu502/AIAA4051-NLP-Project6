@@ -450,7 +450,7 @@ def _reciprocal_candidates(
 ) -> List[List[str]]:
     rev_t, _ = invert_task_and_plan(task)
     ids, mask, cpos = _enc_planner_one(tok, rev_t, "generate", repr_mode, device, fixed_shift=fixed_shift)
-    cands = generate_cpat_candidates(planner, tok, ids, mask, cpos)
+    cands = generate_cpat_candidates(planner, tok, ids, mask, cpos, no_backtrack=True)
     return [reciprocal_candidate_from_reverse(a) for a, ok in cands if ok]
 
 
@@ -479,6 +479,21 @@ def run_arm_e_one(
     if (e0 := tabu_edge_from_failure(cur_c, cur_r.step, cur_r.reason)):
         bans.add(e0)
 
+    def _try_cands(cands: Sequence[Tuple[List[str], bool]], rnd: int) -> Optional[Tuple[List[str], Any]]:
+        last_fail: Optional[Tuple[List[str], Any]] = None
+        for acts, ok in cands:
+            if not ok or tuple(acts) in seen:
+                continue
+            seen.add(tuple(acts))
+            pool.append(acts)
+            res = execute(task, acts)
+            if res.valid:
+                return acts, res
+            if (e := tabu_edge_from_failure(acts, res.step, res.reason)):
+                bans.add(e)
+            last_fail = (acts, res)
+        return last_fail
+
     for rnd in range(1, max_rounds + 1):
         fb = format_official_verdict(cur_r.valid, cur_r.step, cur_r.reason)
         rem = (
@@ -491,31 +506,48 @@ def run_arm_e_one(
             cand=cur_c if use_r_prompt else None, fb=fb if use_r_prompt else None,
             rem=rem if use_r_prompt else None, fixed_shift=fixed_shift,
         )
+        next_c, next_r = cur_c, cur_r
         for _, pref in plan_branch_prefixes(cur_c, cur_r.step, cur_r.reason, rnd):
             cands = generate_cpat_candidates(
                 planner, tokenizer, ids, mask, cpos,
-                prefix_actions=pref, hard_bans=bans, stats_out=stats,
+                prefix_actions=pref, hard_bans=bans, no_backtrack=True, stats_out=stats,
             )
-            for acts, ok in cands:
-                if not ok or tuple(acts) in seen:
-                    continue
-                seen.add(tuple(acts))
-                pool.append(acts)
-                res = execute(task, acts)
-                if res.valid:
-                    return _ret(acts, rnd)
-                if (e := tabu_edge_from_failure(acts, res.step, res.reason)):
-                    bans.add(e)
-                cur_c, cur_r = acts, res
+            hit = _try_cands(cands, rnd)
+            if hit is not None:
+                if hit[1].valid:
+                    return _ret(hit[0], rnd)
+                if cur_r.reason not in ("collision", "out_of_bounds") or hit[1].reason in (
+                    "collision", "out_of_bounds"
+                ):
+                    next_c, next_r = hit
+        cur_c, cur_r = next_c, next_r
 
-        if use_reciprocal and rnd == max_rounds:
-            for fwd in _reciprocal_candidates(planner, tokenizer, task, repr_mode, device, fixed_shift):
-                if tuple(fwd) in seen or not validate_actions_against_cpat(fwd, bans, max_actions=24):
+        if rnd == max_rounds:
+            if use_reciprocal:
+                for fwd in _reciprocal_candidates(planner, tokenizer, task, repr_mode, device, fixed_shift):
+                    if tuple(fwd) in seen or not validate_actions_against_cpat(fwd, bans, max_actions=24):
+                        continue
+                    seen.add(tuple(fwd))
+                    pool.append(fwd)
+                    res = execute(task, fwd)
+                    if res.valid:
+                        return _ret(fwd, rnd)
+                    if (e := tabu_edge_from_failure(fwd, res.step, res.reason)):
+                        bans.add(e)
+            tried_a0 = {a[0] for a in pool if a}
+            g_ids, g_mask, g_cpos = _enc_planner_one(
+                tokenizer, task, "generate", repr_mode, device, fixed_shift=fixed_shift
+            )
+            for alt_a0 in CANONICAL_ACTIONS:
+                if alt_a0 in tried_a0:
                     continue
-                seen.add(tuple(fwd))
-                pool.append(fwd)
-                if execute(task, fwd).valid:
-                    return _ret(fwd, rnd)
+                cands = generate_cpat_candidates(
+                    planner, tokenizer, g_ids, g_mask, g_cpos,
+                    prefix_actions=(alt_a0,), hard_bans=bans, no_backtrack=True, stats_out=stats,
+                )
+                hit = _try_cands(cands, rnd)
+                if hit is not None and hit[1].valid:
+                    return _ret(hit[0], rnd)
     return _ret(cur_c, max_rounds)
 
 
@@ -545,12 +577,33 @@ def run_arm_s_one(
                 "rounds_used": rnds, "repair_latency_ms": rep_ms, "latency_ms": direct_g_latency_ms + rep_ms,
             }
 
+        def _is_accept(sc: float) -> bool:
+            return sc >= skip_thresh and sc >= abs_thresh and (sc - s0) >= delta_thresh
+
         if s0 >= skip_thresh:
             return _ret(list(initial_actions), s0, 0)
         soft: Dict[TabuEdge, float] = {}
         cur_c, cur_p, seen = list(initial_actions), p0, {tuple(initial_actions)}
         if (e0 := tabu_edge_from_failure(cur_c, cur_p.step, cur_p.reason)):
             soft[e0] = max(0.0, 1.0 - cur_p.p_valid)
+
+        def _score_cands(cands: Sequence[Tuple[List[str], bool]]) -> Tuple[Optional[Tuple[List[str], float]], Any]:
+            last_upd: Optional[Tuple[List[str], VerifierPrediction]] = None
+            for acts, ok in cands:
+                if not ok or tuple(acts) in seen:
+                    continue
+                seen.add(tuple(acts))
+                vp, sc = score_plan_with_verifier(
+                    verifier, verifier_tokenizer, task, acts, device,
+                    reciprocal=use_reciprocal_verify, fixed_shift=fixed_shift,
+                )
+                scored.append((acts, sc))
+                if (e := tabu_edge_from_failure(acts, vp.step, vp.reason)):
+                    soft[e] = max(soft.get(e, 0.0), 1.0 - vp.p_valid)
+                if _is_accept(sc):
+                    return (acts, sc), last_upd
+                last_upd = (acts, vp)
+            return None, last_upd
 
         for rnd in range(1, max_rounds + 1):
             rem = (
@@ -563,33 +616,48 @@ def run_arm_s_one(
                 cand=cur_c if use_r_prompt else None, fb=cur_p.verdict_str if use_r_prompt else None,
                 rem=rem if use_r_prompt else None, fixed_shift=fixed_shift,
             )
+            next_c, next_p = cur_c, cur_p
             for _, pref in plan_branch_prefixes(cur_c, cur_p.step, cur_p.reason, rnd):
                 cands = generate_cpat_candidates(
                     planner, planner_tokenizer, ids, mask, cpos,
-                    prefix_actions=pref, soft_penalties=soft, soft_lambda=soft_lambda,
+                    prefix_actions=pref, soft_penalties=soft, soft_lambda=soft_lambda, no_backtrack=True,
                 )
-                for acts, ok in cands:
-                    if not ok or tuple(acts) in seen:
-                        continue
-                    seen.add(tuple(acts))
-                    vp, sc = score_plan_with_verifier(
-                        verifier, verifier_tokenizer, task, acts, device,
-                        reciprocal=use_reciprocal_verify, fixed_shift=fixed_shift,
-                    )
-                    scored.append((acts, sc))
-                    if (e := tabu_edge_from_failure(acts, vp.step, vp.reason)):
-                        soft[e] = max(soft.get(e, 0.0), 1.0 - vp.p_valid)
-                    cur_c, cur_p = acts, vp
+                win, upd = _score_cands(cands)
+                if win is not None:
+                    return _ret(win[0], win[1], rnd)
+                if upd is not None and (
+                    cur_p.reason not in ("collision", "out_of_bounds")
+                    or upd[1].reason in ("collision", "out_of_bounds")
+                ):
+                    next_c, next_p = upd
+            cur_c, cur_p = next_c, next_p
 
         if use_reciprocal_plan:
             for fwd in _reciprocal_candidates(planner, planner_tokenizer, task, repr_mode, device, fixed_shift):
                 if tuple(fwd) not in seen:
                     seen.add(tuple(fwd))
-                    _, sc = score_plan_with_verifier(
+                    vp, sc = score_plan_with_verifier(
                         verifier, verifier_tokenizer, task, fwd, device,
                         reciprocal=use_reciprocal_verify, fixed_shift=fixed_shift,
                     )
                     scored.append((fwd, sc))
+                    if _is_accept(sc):
+                        return _ret(fwd, sc, max_rounds)
+
+        tried_a0 = {x[0][0] for x in scored if x[0]}
+        g_ids, g_mask, g_cpos = _enc_planner_one(
+            planner_tokenizer, task, "generate", repr_mode, device, fixed_shift=fixed_shift
+        )
+        for alt_a0 in CANONICAL_ACTIONS:
+            if alt_a0 in tried_a0:
+                continue
+            cands = generate_cpat_candidates(
+                planner, planner_tokenizer, g_ids, g_mask, g_cpos,
+                prefix_actions=(alt_a0,), soft_penalties=soft, soft_lambda=soft_lambda, no_backtrack=True,
+            )
+            win, _ = _score_cands(cands)
+            if win is not None:
+                return _ret(win[0], win[1], max_rounds)
 
         best_a, best_s = max(scored, key=lambda x: x[1])
         if best_a != list(initial_actions) and not (best_s >= abs_thresh and (best_s - s0) >= delta_thresh):

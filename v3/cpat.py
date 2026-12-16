@@ -11,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, 
 import torch
 from transformers import LogitsProcessor, LogitsProcessorList
 
-from .grid import CANONICAL_ACTIONS, ContractError, reverse_invert_actions
+from .grid import CANONICAL_ACTIONS, ContractError, INVERSE_MOVE, reverse_invert_actions
 from .prompts import get_action_token_tables, parse_actions
 
 EOS_ACTION = "<EOS>"
@@ -100,6 +100,7 @@ class StatelessCPATLogitsProcessor(LogitsProcessor):
         soft_lambda: float = 0.0,
         max_actions: int = 24,
         allow_empty: bool = False,
+        no_backtrack: bool = False,
     ) -> None:
         if decoder_prompt_len < 1 or max_actions < 1 or soft_lambda < 0.0:
             raise ContractError("Invalid CPAT processor parameters.")
@@ -109,6 +110,7 @@ class StatelessCPATLogitsProcessor(LogitsProcessor):
         self.decoder_prompt_len = int(decoder_prompt_len)
         self.max_actions = int(max_actions)
         self.allow_empty = bool(allow_empty)
+        self.no_backtrack = bool(no_backtrack)
         self.hard_bans: Set[TabuEdge] = set(hard_bans)
         self.soft_penalties: Dict[TabuEdge, float] = {
             k: float(v) for k, v in (soft_penalties or {}).items() if v > 0.0
@@ -125,7 +127,10 @@ class StatelessCPATLogitsProcessor(LogitsProcessor):
         hard_ok: List[Tuple[str, int]] = []
         if len(completed) < self.max_actions:
             seq_map = self.first_seqs if not completed else self.cont_seqs
+            inv_prev = INVERSE_MOVE[completed[-1]] if (self.no_backtrack and completed) else None
             for act, seq in seq_map.items():
+                if act == inv_prev:
+                    continue
                 if len(seq) > len(rem) and seq[: len(rem)] == rem:
                     tid = seq[len(rem)]
                     grammar.append((act, tid))
@@ -260,6 +265,7 @@ def generate_cpat_candidates(
     num_beams: int = 1,
     num_return: int = 1,
     max_actions: int = 24,
+    no_backtrack: bool = False,
     stats_out: Optional[Dict[str, int]] = None,
 ) -> List[Tuple[List[str], bool]]:
     """Run CPAT-constrained decoding with prefill validation & post-decode hard-ban audit."""
@@ -275,6 +281,7 @@ def generate_cpat_candidates(
         soft_penalties=soft_penalties,
         soft_lambda=soft_lambda,
         max_actions=max_actions,
+        no_backtrack=no_backtrack,
     )
     enc_out = planner.encode_inputs(input_ids, attention_mask, canvas_pos)
     rem_tokens = max(1, max_actions - len(prefix_actions) + 2)
@@ -324,10 +331,11 @@ def plan_branch_prefixes(
     safe_pref = tuple(a for a in candidate[:k] if a in CANONICAL_ACTIONS)
     if round_idx == 1 and len(safe_pref) == k and k > 0:
         branches.append((f"local_j{k}", safe_pref))
-    elif round_idx >= 2 and k >= 2:
-        j_rew = max(0, k - 2)
-        if j_rew > 0:
-            branches.append((f"rewind_j{j_rew}", safe_pref[:j_rew]))
+    elif round_idx >= 2 and k >= 1:
+        for step_back in (1, 2):
+            j_rew = k - step_back
+            if j_rew > 0 and len(safe_pref) >= j_rew:
+                branches.append((f"rewind_j{j_rew}", safe_pref[:j_rew]))
     return branches
 
 

@@ -629,7 +629,7 @@ def cmd_oof_eval_2err(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: 
                     out = run_arm_e_one(
                         pl, tok, tv, cand, dev, repr_mode=exp.get("repr_mode", "beta"),
                         max_rounds=int(args.k_rounds), use_r_prompt=bool(exp.get("use_r", True)),
-                        use_rem=bool(args.use_rem),
+                        use_rem=bool(args.use_rem), use_reciprocal=bool(args.reciprocal_plan),
                     )
                     preds.append({"sample_id": sid, "arm": "ctrl_repair_oof2", **out})
                     got += 1
@@ -716,7 +716,7 @@ def cmd_eval_split(
             r_out = run_arm_e_one(
                 planner, p_tok, TaskView.from_dict(r["task"]), r["candidate_actions"], dev, repr_mode=rm,
                 max_rounds=int(args.k_rounds), use_r_prompt=use_r, use_rem=bool(args.use_rem),
-                use_reciprocal=False, fixed_shift=sh_ov,
+                use_reciprocal=bool(args.reciprocal_plan), fixed_shift=sh_ov,
             )
             r_p.append({"sample_id": r["sample_id"], "arm": "ctrl_repair", **r_out})
 
@@ -1037,6 +1037,7 @@ def _build_parser() -> argparse.ArgumentParser:
     po2.add_argument("--run-id", required=True)
     po2.add_argument("--k-rounds", type=int, default=2)
     po2.add_argument("--use-rem", type=int, default=1)
+    po2.add_argument("--reciprocal-plan", type=int, default=1)
     po2.add_argument("--per-reason", type=int, default=8)
 
     pe = sub.add_parser("eval-dev")
