@@ -349,13 +349,13 @@ class GroundedSurvivalVerifier(nn.Module):
             self.k_proj = nn.Linear(self.d_model, g)
             self.v_proj = nn.Linear(self.d_model + 32, g)
             self.k_2d = Canvas2DPosEmbed(g)
-            self.row_head = nn.Linear(g, CANVAS_SIZE)
-            self.col_head = nn.Linear(g, CANVAS_SIZE)
-            self.out_head = nn.Linear(g, 1)
+            self.shift_head = nn.Linear(g, 9)
             self.k_out = nn.Parameter(torch.randn(1, 1, g) * 0.02)
             self.v_out = nn.Parameter(torch.randn(1, 1, g) * 0.02)
             self.step_head = nn.Linear(2 * g, 4)
-            self.end_head = nn.Linear(4 * g, 6)
+            self.end_head = nn.Linear(4 * g + 9, 6)
+            self.register_buffer("_patch_dr", torch.tensor([-1, -1, -1, 0, 0, 0, 1, 1, 1]), persistent=False)
+            self.register_buffer("_patch_dc", torch.tensor([-1, 0, 1, -1, 0, 1, -1, 0, 1]), persistent=False)
 
     def backbone_parameters(self) -> List[nn.Parameter]:
         seen, out = set(), []
@@ -408,26 +408,40 @@ class GroundedSurvivalVerifier(nn.Module):
                 k_grid = self.k_proj(e_grid) + self.k_2d.grid_bias().unsqueeze(0)
                 k_all = torch.cat([k_grid, self.k_out.expand(bsz, 1, -1)], dim=1)
                 v_all = torch.cat([self.v_proj(e_grid_pos), self.v_out.expand(bsz, 1, -1)], dim=1)
+                p_grid = F.one_hot(start_cell_idx, CANVAS_CELLS).float().view(bsz, CANVAS_SIZE, CANVAS_SIZE)
                 scale = float(self.gru_dim) ** -0.5
                 zs, cs, attns = [], [], []
                 for t in range(max_l):
                     z_new = self.gru_cell(torch.cat([s_in[:, t], c_prev], dim=-1), z_prev)
+                    k_3x3 = F.softmax(self.shift_head(z_new), dim=-1)
+                    patches = F.unfold(p_grid.unsqueeze(1), kernel_size=3, padding=1)
+                    p_sh = torch.bmm(k_3x3.unsqueeze(1), patches).squeeze(1)
+                    p_out = (1.0 - p_sh.sum(dim=-1, keepdim=True)).clamp(min=0.0)
+                    p_ntm = torch.cat([p_sh, p_out], dim=-1)
                     q_t = self.q_proj(z_new).unsqueeze(1)
-                    r_log = self.row_head(z_new)
-                    c_log = self.col_head(z_new)
-                    fact_grid = (r_log.unsqueeze(2) + c_log.unsqueeze(1)).reshape(bsz, CANVAS_CELLS)
                     content_log = torch.bmm(q_t, k_all.transpose(1, 2)).squeeze(1) * scale
-                    a_log = torch.cat([fact_grid, self.out_head(z_new)], dim=-1) + content_log
-                    c_new = torch.bmm(F.softmax(a_log, dim=-1).unsqueeze(1), v_all).squeeze(1)
-                    m = step_mask[:, t].unsqueeze(-1)
-                    z_prev = torch.where(m, z_new, z_prev)
-                    c_prev = torch.where(m, c_new, c_prev)
+                    a_log = torch.log(p_ntm.clamp(min=1e-7)) + 0.1 * content_log
+                    p_all = F.softmax(a_log, dim=-1)
+                    c_new = torch.bmm(p_all.unsqueeze(1), v_all).squeeze(1)
+                    p_next = p_all[:, :CANVAS_CELLS].view(bsz, CANVAS_SIZE, CANVAS_SIZE)
+                    m = step_mask[:, t]
+                    z_prev = torch.where(m.unsqueeze(-1), z_new, z_prev)
+                    c_prev = torch.where(m.unsqueeze(-1), c_new, c_prev)
+                    p_grid = torch.where(m.view(bsz, 1, 1), p_next, p_grid)
                     zs.append(z_prev)
                     cs.append(c_prev)
                     attns.append(a_log)
                 attn_logits = torch.stack(attns, dim=1)
                 step_logits = self.step_head(torch.cat([torch.stack(zs, dim=1), torch.stack(cs, dim=1)], dim=-1))
-                end_logits = self.end_head(torch.cat([z_prev, c_prev, c_goal, c_prev - c_goal], dim=-1))
+                p_pad = F.pad(p_grid, (1, 1, 1, 1))
+                gr, gc = goal_cell_idx // CANVAS_SIZE, goal_cell_idx % CANVAS_SIZE
+                g_patch = p_pad[
+                    b_idx.unsqueeze(1),
+                    gr.unsqueeze(1) + 1 + self._patch_dr,
+                    gc.unsqueeze(1) + 1 + self._patch_dc,
+                ]
+                end_in = torch.cat([z_prev, c_prev, c_goal, c_prev - c_goal, g_patch], dim=-1)
+                end_logits = self.end_head(end_in)
 
             temp = torch.exp(self.log_temperature) if apply_temperature else torch.ones((), device=enc_h.device)
             lp_v, lp_g, lp_f, lp_e = factorized_survival_log_probs(step_logits, end_logits, step_mask, temp)
