@@ -86,44 +86,44 @@
     "e3_g_only_0r": {
       "stage": "e3_planner",
       "model_id": "PRIMARY",
-      "repr_mode": "beta",
-      "use_2d_pos": true,
+      "repr_mode": "alpha",
+      "use_2d_pos": false,
       "use_r": false,
       "use_rem": false,
       "set_loss_lambda": 0.25,
       "use_affordance": true,
-      "affordance_lambda": 0.1,
+      "affordance_lambda": 0.15,
       "epochs": 3.0,
       "micro_bs": 4,
-      "grad_accum": 4
+      "grad_accum": 2
     },
     "e3_primary_full": {
       "stage": "e3_planner",
       "model_id": "PRIMARY",
-      "repr_mode": "beta",
-      "use_2d_pos": true,
+      "repr_mode": "alpha",
+      "use_2d_pos": false,
       "use_r": true,
       "use_rem": true,
       "set_loss_lambda": 0.25,
       "use_affordance": true,
-      "affordance_lambda": 0.1,
+      "affordance_lambda": 0.15,
       "epochs": 3.0,
       "micro_bs": 4,
-      "grad_accum": 4
+      "grad_accum": 2
     },
     "ablation_no_grounding": {
       "stage": "phase2_ablation",
       "model_id": "PRIMARY",
-      "repr_mode": "beta",
-      "use_2d_pos": true,
+      "repr_mode": "alpha",
+      "use_2d_pos": false,
       "use_r": true,
       "use_rem": true,
-      "set_loss_lambda": 0.25,
+      "set_loss_lambda": 0.0,
       "use_affordance": false,
       "affordance_lambda": 0.0,
       "epochs": 3.0,
       "micro_bs": 4,
-      "grad_accum": 4
+      "grad_accum": 2
     }
   },
   "verifier_exps": {
@@ -173,12 +173,13 @@
       "gru_dim": 192,
       "use_2d_pos": true,
       "allow_swap_aug": false,
-      "cell_lambda": 0.5,
+      "head_lr": 2e-3,
+      "cell_lambda": 1.0,
       "end_lambda": 0.0,
       "twin_lambda": 0.0,
       "epochs": 3.0,
-      "micro_bs": 8,
-      "grad_accum": 2
+      "micro_bs": 4,
+      "grad_accum": 1
     },
     "e4_v2_survival_full": {
       "stage": "e4_verifier",
@@ -187,12 +188,13 @@
       "gru_dim": 192,
       "use_2d_pos": true,
       "allow_swap_aug": false,
-      "cell_lambda": 0.5,
-      "end_lambda": 0.2,
+      "head_lr": 2e-3,
+      "cell_lambda": 1.0,
+      "end_lambda": 0.5,
       "twin_lambda": 0.0,
       "epochs": 3.0,
-      "micro_bs": 8,
-      "grad_accum": 2
+      "micro_bs": 4,
+      "grad_accum": 1
     },
     "e4_v3_ii_twins": {
       "stage": "e4_verifier",
@@ -201,13 +203,14 @@
       "gru_dim": 192,
       "use_2d_pos": true,
       "allow_swap_aug": false,
-      "cell_lambda": 0.5,
-      "end_lambda": 0.2,
+      "head_lr": 2e-3,
+      "cell_lambda": 1.0,
+      "end_lambda": 0.5,
       "twin_lambda": 0.5,
       "twin_margin": 1.0,
       "epochs": 3.0,
-      "micro_bs": 8,
-      "grad_accum": 2
+      "micro_bs": 4,
+      "grad_accum": 1
     },
     "e4_v4_full_twins": {
       "stage": "e4_verifier",
@@ -216,13 +219,14 @@
       "gru_dim": 192,
       "use_2d_pos": true,
       "allow_swap_aug": true,
-      "cell_lambda": 0.5,
-      "end_lambda": 0.2,
+      "head_lr": 2e-3,
+      "cell_lambda": 1.0,
+      "end_lambda": 0.5,
       "twin_lambda": 0.5,
       "twin_margin": 1.0,
       "epochs": 3.0,
-      "micro_bs": 8,
-      "grad_accum": 2
+      "micro_bs": 4,
+      "grad_accum": 1
     },
     "ablation_no_grounding": {
       "stage": "phase2_ablation",
@@ -231,12 +235,13 @@
       "gru_dim": 192,
       "use_2d_pos": true,
       "allow_swap_aug": false,
+      "head_lr": 2e-3,
       "cell_lambda": 0.0,
-      "end_lambda": 0.2,
+      "end_lambda": 0.5,
       "twin_lambda": 0.0,
       "epochs": 3.0,
-      "micro_bs": 8,
-      "grad_accum": 2
+      "micro_bs": 4,
+      "grad_accum": 1
     }
   }
 }

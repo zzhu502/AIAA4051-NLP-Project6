@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import torch
@@ -60,6 +61,17 @@ def compute_head_init_sha256(model: nn.Module) -> str:
         h.update(f"{name}|{tuple(t.shape)}|{t.dtype}|".encode("utf-8"))
         h.update(t.view(torch.uint8).numpy().tobytes())
     return h.hexdigest()
+
+
+def _build_sinusoidal_2d_coords(dim_per_axis: int = 16) -> torch.Tensor:
+    """Fixed 2D sinusoidal positional encoding [81, 2*dim_per_axis] for 9x9 canvas cells."""
+    half = dim_per_axis // 2
+    freqs = torch.exp(torch.arange(half, dtype=torch.float32) * (-math.log(100.0) / max(1, half)))
+    rows = torch.arange(CANVAS_SIZE, dtype=torch.float32).repeat_interleave(CANVAS_SIZE)
+    cols = torch.arange(CANVAS_SIZE, dtype=torch.float32).repeat(CANVAS_SIZE)
+    r_ang = rows.unsqueeze(1) * freqs.unsqueeze(0)
+    c_ang = cols.unsqueeze(1) * freqs.unsqueeze(0)
+    return torch.cat([torch.sin(r_ang), torch.cos(r_ang), torch.sin(c_ang), torch.cos(c_ang)], dim=-1)
 
 
 class Canvas2DPosEmbed(nn.Module):
@@ -328,18 +340,22 @@ class GroundedSurvivalVerifier(nn.Module):
             self.end_head = nn.Linear(self.d_model, 6)
         else:
             g = self.gru_dim
-            self.grid_proj = nn.Linear(self.d_model, g)
+            self.register_buffer("sin_2d", _build_sinusoidal_2d_coords(16), persistent=False)
+            self.grid_proj = nn.Linear(self.d_model + 32, g)
             self.step_proj = nn.Linear(self.d_model, g)
             self.init_z = nn.Linear(2 * g, g)
             self.gru_cell = nn.GRUCell(2 * g, g)
             self.q_proj = nn.Linear(g, g)
             self.k_proj = nn.Linear(self.d_model, g)
-            self.v_proj = nn.Linear(self.d_model, g)
+            self.v_proj = nn.Linear(self.d_model + 32, g)
             self.k_2d = Canvas2DPosEmbed(g)
+            self.row_head = nn.Linear(g, CANVAS_SIZE)
+            self.col_head = nn.Linear(g, CANVAS_SIZE)
+            self.out_head = nn.Linear(g, 1)
             self.k_out = nn.Parameter(torch.randn(1, 1, g) * 0.02)
             self.v_out = nn.Parameter(torch.randn(1, 1, g) * 0.02)
             self.step_head = nn.Linear(2 * g, 4)
-            self.end_head = nn.Linear(3 * g, 6)
+            self.end_head = nn.Linear(4 * g, 6)
 
     def backbone_parameters(self) -> List[nn.Parameter]:
         seen, out = set(), []
@@ -383,19 +399,25 @@ class GroundedSurvivalVerifier(nn.Module):
                 step_logits = self.step_head(h_steps)
                 end_logits = self.end_head(h_steps[b_idx, last_idx])
             else:
-                g_mem, s_in = self.grid_proj(e_grid), self.step_proj(h_steps)
+                sin_b = self.sin_2d.unsqueeze(0).expand(bsz, -1, -1).to(dtype=e_grid.dtype, device=e_grid.device)
+                e_grid_pos = torch.cat([e_grid, sin_b], dim=-1)
+                g_mem, s_in = self.grid_proj(e_grid_pos), self.step_proj(h_steps)
                 c_prev = g_mem[b_idx, start_cell_idx]
                 c_goal = g_mem[b_idx, goal_cell_idx]
                 z_prev = torch.tanh(self.init_z(torch.cat([c_prev, c_goal], dim=-1)))
                 k_grid = self.k_proj(e_grid) + self.k_2d.grid_bias().unsqueeze(0)
                 k_all = torch.cat([k_grid, self.k_out.expand(bsz, 1, -1)], dim=1)
-                v_all = torch.cat([self.v_proj(e_grid), self.v_out.expand(bsz, 1, -1)], dim=1)
+                v_all = torch.cat([self.v_proj(e_grid_pos), self.v_out.expand(bsz, 1, -1)], dim=1)
                 scale = float(self.gru_dim) ** -0.5
                 zs, cs, attns = [], [], []
                 for t in range(max_l):
                     z_new = self.gru_cell(torch.cat([s_in[:, t], c_prev], dim=-1), z_prev)
                     q_t = self.q_proj(z_new).unsqueeze(1)
-                    a_log = torch.bmm(q_t, k_all.transpose(1, 2)).squeeze(1) * scale
+                    r_log = self.row_head(z_new)
+                    c_log = self.col_head(z_new)
+                    fact_grid = (r_log.unsqueeze(2) + c_log.unsqueeze(1)).reshape(bsz, CANVAS_CELLS)
+                    content_log = torch.bmm(q_t, k_all.transpose(1, 2)).squeeze(1) * scale
+                    a_log = torch.cat([fact_grid, self.out_head(z_new)], dim=-1) + content_log
                     c_new = torch.bmm(F.softmax(a_log, dim=-1).unsqueeze(1), v_all).squeeze(1)
                     m = step_mask[:, t].unsqueeze(-1)
                     z_prev = torch.where(m, z_new, z_prev)
@@ -405,7 +427,7 @@ class GroundedSurvivalVerifier(nn.Module):
                     attns.append(a_log)
                 attn_logits = torch.stack(attns, dim=1)
                 step_logits = self.step_head(torch.cat([torch.stack(zs, dim=1), torch.stack(cs, dim=1)], dim=-1))
-                end_logits = self.end_head(torch.cat([z_prev, c_prev, c_goal], dim=-1))
+                end_logits = self.end_head(torch.cat([z_prev, c_prev, c_goal, c_prev - c_goal], dim=-1))
 
             temp = torch.exp(self.log_temperature) if apply_temperature else torch.ones((), device=enc_h.device)
             lp_v, lp_g, lp_f, lp_e = factorized_survival_log_probs(step_logits, end_logits, step_mask, temp)

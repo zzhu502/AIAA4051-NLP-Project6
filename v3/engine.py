@@ -151,7 +151,7 @@ def prepare_verifier_examples(
             cell_t[t] = cell_to_canvas_idx(trace[t + 1], sh)
         if not er["valid"] and er["step"] is not None and 1 <= er["step"] <= L:
             f_i = er["step"] - 1
-            if er["reason"] == "collision" and er["attempted_position"] is not None:
+            if er["reason"] in ("collision", "out_of_bounds") and er["attempted_position"] is not None:
                 cell_t[f_i] = cell_to_canvas_idx(tuple(er["attempted_position"]), sh)
             elif er["reason"] == "out_of_bounds":
                 cell_t[f_i] = OUT_CELL_IDX
