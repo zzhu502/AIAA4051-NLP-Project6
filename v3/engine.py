@@ -449,17 +449,20 @@ def _reciprocal_candidates(
     repr_mode: str,
     device: torch.device,
     fixed_shift: Optional[Coord],
+    *,
+    no_backtrack: bool = True,
 ) -> List[List[str]]:
     rev_t, _ = invert_task_and_plan(task)
     ids, mask, cpos = _enc_planner_one(tok, rev_t, "generate", repr_mode, device, fixed_shift=fixed_shift)
-    cands = generate_cpat_candidates(planner, tok, ids, mask, cpos, no_backtrack=True)
+    cands = generate_cpat_candidates(planner, tok, ids, mask, cpos, no_backtrack=no_backtrack)
     return [reciprocal_candidate_from_reverse(a) for a, ok in cands if ok]
 
 
 def run_arm_e_one(
     planner: SpatialPlanner, tokenizer: Any, task: TaskView, initial_actions: Sequence[str], device: torch.device, *,
     repr_mode: str = "beta", max_rounds: int = 2, use_r_prompt: bool = True, use_rem: bool = True,
-    use_reciprocal: bool = False, direct_g_latency_ms: float = 0.0, fixed_shift: Optional[Coord] = None,
+    use_reciprocal: bool = False, no_backtrack: bool = True, use_ortho_first: bool = True,
+    direct_g_latency_ms: float = 0.0, fixed_shift: Optional[Coord] = None,
 ) -> Dict[str, Any]:
     """Executor-guided Multi-Scale CPAT (strict 0 regressions & 0 duplicate executions)."""
     t0 = time.perf_counter()
@@ -510,10 +513,12 @@ def run_arm_e_one(
             rem=rem if use_r_prompt else None, fixed_shift=fixed_shift,
         )
         next_c, next_r = cur_c, cur_r
-        for _, pref in plan_branch_prefixes(cur_c, cur_r.step, cur_r.reason, rnd):
+        for _, pref in plan_branch_prefixes(
+            cur_c, cur_r.step, cur_r.reason, rnd, include_rewind_1=use_ortho_first
+        ):
             cands = generate_cpat_candidates(
                 planner, tokenizer, ids, mask, cpos,
-                prefix_actions=pref, hard_bans=bans, no_backtrack=True, stats_out=stats,
+                prefix_actions=pref, hard_bans=bans, no_backtrack=no_backtrack, stats_out=stats,
             )
             hit = _try_cands(cands, rnd)
             if hit is not None:
@@ -527,8 +532,12 @@ def run_arm_e_one(
 
         if rnd == max_rounds:
             if use_reciprocal:
-                for fwd in _reciprocal_candidates(planner, tokenizer, task, repr_mode, device, fixed_shift):
-                    if tuple(fwd) in seen or not validate_actions_against_cpat(fwd, bans, max_actions=24):
+                for fwd in _reciprocal_candidates(
+                    planner, tokenizer, task, repr_mode, device, fixed_shift, no_backtrack=no_backtrack
+                ):
+                    if tuple(fwd) in seen or not validate_actions_against_cpat(
+                        fwd, bans, max_actions=24, no_backtrack=no_backtrack
+                    ):
                         continue
                     seen.add(tuple(fwd))
                     pool.append(fwd)
@@ -537,20 +546,21 @@ def run_arm_e_one(
                         return _ret(fwd, rnd)
                     if (e := tabu_edge_from_failure(fwd, res.step, res.reason)):
                         bans.add(e)
-            tried_a0 = {a[0] for a in pool if a}
-            g_ids, g_mask, g_cpos = _enc_planner_one(
-                tokenizer, task, "generate", repr_mode, device, fixed_shift=fixed_shift
-            )
-            for alt_a0 in CANONICAL_ACTIONS:
-                if alt_a0 in tried_a0:
-                    continue
-                cands = generate_cpat_candidates(
-                    planner, tokenizer, g_ids, g_mask, g_cpos,
-                    prefix_actions=(alt_a0,), hard_bans=bans, no_backtrack=True, stats_out=stats,
+            if use_ortho_first:
+                tried_a0 = {a[0] for a in pool if a}
+                g_ids, g_mask, g_cpos = _enc_planner_one(
+                    tokenizer, task, "generate", repr_mode, device, fixed_shift=fixed_shift
                 )
-                hit = _try_cands(cands, rnd)
-                if hit is not None and hit[1].valid:
-                    return _ret(hit[0], rnd)
+                for alt_a0 in CANONICAL_ACTIONS:
+                    if alt_a0 in tried_a0:
+                        continue
+                    cands = generate_cpat_candidates(
+                        planner, tokenizer, g_ids, g_mask, g_cpos,
+                        prefix_actions=(alt_a0,), hard_bans=bans, no_backtrack=no_backtrack, stats_out=stats,
+                    )
+                    hit = _try_cands(cands, rnd)
+                    if hit is not None and hit[1].valid:
+                        return _ret(hit[0], rnd)
     return _ret(cur_c, max_rounds)
 
 
@@ -560,6 +570,7 @@ def run_arm_s_one(
     max_rounds: int = 2, use_r_prompt: bool = True, use_reciprocal_plan: bool = True,
     use_reciprocal_verify: bool = True, skip_thresh: float = 0.85, abs_thresh: float = 0.55,
     delta_thresh: float = 0.15, soft_lambda: float = 2.0, rem_conf_thresh: float = 0.80,
+    no_backtrack: bool = True, use_ortho_first: bool = True, early_stop: bool = True,
     direct_g_latency_ms: float = 0.0, fixed_shift: Optional[Coord] = None,
 ) -> Dict[str, Any]:
     """Zero-Online-Executor Self-Verify E2E executed strictly inside forbid_online_executor()."""
@@ -581,7 +592,7 @@ def run_arm_s_one(
             }
 
         def _is_accept(sc: float) -> bool:
-            return sc >= skip_thresh and sc >= abs_thresh and (sc - s0) >= delta_thresh
+            return early_stop and sc >= skip_thresh and sc >= abs_thresh and (sc - s0) >= delta_thresh
 
         if s0 >= skip_thresh:
             return _ret(list(initial_actions), s0, 0)
@@ -622,10 +633,13 @@ def run_arm_s_one(
                 rem=rem if use_r_prompt else None, fixed_shift=fixed_shift,
             )
             next_c, next_p = cur_c, cur_p
-            for _, pref in plan_branch_prefixes(cur_c, cur_p.step, cur_p.reason, rnd):
+            for _, pref in plan_branch_prefixes(
+                cur_c, cur_p.step, cur_p.reason, rnd, include_rewind_1=use_ortho_first
+            ):
                 cands = generate_cpat_candidates(
                     planner, planner_tokenizer, ids, mask, cpos,
-                    prefix_actions=pref, soft_penalties=soft, soft_lambda=soft_lambda, no_backtrack=True,
+                    prefix_actions=pref, soft_penalties=soft, soft_lambda=soft_lambda,
+                    no_backtrack=no_backtrack,
                 )
                 win, upd = _score_cands(cands)
                 if win is not None:
@@ -638,7 +652,9 @@ def run_arm_s_one(
             cur_c, cur_p = next_c, next_p
 
         if use_reciprocal_plan:
-            for fwd in _reciprocal_candidates(planner, planner_tokenizer, task, repr_mode, device, fixed_shift):
+            for fwd in _reciprocal_candidates(
+                planner, planner_tokenizer, task, repr_mode, device, fixed_shift, no_backtrack=no_backtrack
+            ):
                 if tuple(fwd) not in seen:
                     seen.add(tuple(fwd))
                     vp, sc = score_plan_with_verifier(
@@ -649,20 +665,22 @@ def run_arm_s_one(
                     if _is_accept(sc):
                         return _ret(fwd, sc, max_rounds)
 
-        tried_a0 = {x[0][0] for x in scored if x[0]}
-        g_ids, g_mask, g_cpos = _enc_planner_one(
-            planner_tokenizer, task, "generate", repr_mode, device, fixed_shift=fixed_shift
-        )
-        for alt_a0 in CANONICAL_ACTIONS:
-            if alt_a0 in tried_a0:
-                continue
-            cands = generate_cpat_candidates(
-                planner, planner_tokenizer, g_ids, g_mask, g_cpos,
-                prefix_actions=(alt_a0,), soft_penalties=soft, soft_lambda=soft_lambda, no_backtrack=True,
+        if use_ortho_first:
+            tried_a0 = {x[0][0] for x in scored if x[0]}
+            g_ids, g_mask, g_cpos = _enc_planner_one(
+                planner_tokenizer, task, "generate", repr_mode, device, fixed_shift=fixed_shift
             )
-            win, _ = _score_cands(cands)
-            if win is not None:
-                return _ret(win[0], win[1], max_rounds)
+            for alt_a0 in CANONICAL_ACTIONS:
+                if alt_a0 in tried_a0:
+                    continue
+                cands = generate_cpat_candidates(
+                    planner, planner_tokenizer, g_ids, g_mask, g_cpos,
+                    prefix_actions=(alt_a0,), soft_penalties=soft, soft_lambda=soft_lambda,
+                    no_backtrack=no_backtrack,
+                )
+                win, _ = _score_cands(cands)
+                if win is not None:
+                    return _ret(win[0], win[1], max_rounds)
 
         best_a, best_s = max(scored, key=lambda x: x[1])
         if best_a != list(initial_actions) and not (best_s >= abs_thresh and (best_s - s0) >= delta_thresh):

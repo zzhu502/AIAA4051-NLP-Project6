@@ -14,6 +14,8 @@ from .grid import CANONICAL_ACTIONS, ContractError, Coord, TaskView, UNKNOWN_ACT
 CANVAS_SIZE = 9
 CANVAS_CELLS = CANVAS_SIZE * CANVAS_SIZE  # 81
 OUT_CELL_IDX = CANVAS_CELLS               # 81 (82nd slot for OOB)
+DEFAULT_MAX_LEN = 256
+ALPHA_UNARY_MAX_LEN = 512
 SHIFTS_6X6: Tuple[Coord, ...] = ((1, 1), (1, 2), (2, 1), (2, 2))
 SHIFT_7X7: Coord = (1, 1)
 CANVAS_SYMBOLS: Tuple[str, ...] = ("W", "O", "B", "S", "G", "|")
@@ -243,15 +245,20 @@ def encode_prompt_with_spans(
     candidate: Optional[Sequence[str]] = None,
     feedback: Optional[str] = None,
     rem_text: Optional[str] = None,
-    max_length: int = 256,
+    max_length: Optional[int] = None,
 ) -> EncodedPrompt:
-    """Encode prompt and assert 0 UNK, <= max_length, exact 81 canvas & L action spans."""
+    """Encode prompt and assert 0 UNK, <= eff_max (512 for alpha_unary, 256 else), exact spans."""
+    eff_max = (
+        int(max_length)
+        if max_length is not None
+        else (ALPHA_UNARY_MAX_LEN if repr_mode == "alpha_unary" else DEFAULT_MAX_LEN)
+    )
     text, s_idx, g_idx = render_prompt(
         task, task_type, repr_mode=repr_mode, shift=shift, candidate=candidate, feedback=feedback, rem_text=rem_text
     )
     ids = [int(t) for t in tokenizer.encode(text, add_special_tokens=True, truncation=False)]
-    if len(ids) > max_length:
-        raise ContractError(f"Prompt length {len(ids)} exceeds max_length {max_length}.")
+    if len(ids) > eff_max:
+        raise ContractError(f"Prompt length {len(ids)} exceeds max_length {eff_max}.")
     if tokenizer.unk_token_id is not None and int(tokenizer.unk_token_id) in ids:
         raise ContractError(f"UNK token found in encoded prompt: {text}")
 

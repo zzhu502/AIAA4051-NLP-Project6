@@ -364,6 +364,34 @@ def propose_single_error(
     return None
 
 
+def _is_single_edit_reachable(base: Sequence[str], cand: Sequence[str]) -> bool:
+    """Return True iff `cand` can be produced from `base` via any 1 official edit."""
+    n, m = len(base), len(cand)
+    if m == 0 or list(base) == list(cand):
+        return False
+    if m < n and list(cand) == list(base[:m]):  # truncate
+        return True
+    if m == n:  # substitute
+        return sum(a != b for a, b in zip(base, cand)) == 1
+    if m == n - 1:  # delete
+        p = 0
+        while p < m and base[p] == cand[p]:
+            p += 1
+        s = 0
+        while s < m - p and base[n - 1 - s] == cand[m - 1 - s]:
+            s += 1
+        return (p + s) >= m
+    if m == n + 1:  # insert
+        p = 0
+        while p < n and base[p] == cand[p]:
+            p += 1
+        s = 0
+        while s < n - p and base[n - 1 - s] == cand[m - 1 - s]:
+            s += 1
+        return (p + s) >= n
+    return False
+
+
 def propose_double_error(
     task: TaskView, base: Sequence[str], reason: str, rng: random.Random, slot_idx: int
 ) -> Optional[Tuple[List[str], ExecutionResult, List[Dict[str, Any]]]]:
@@ -371,7 +399,7 @@ def propose_double_error(
     et_b = VALID_EDIT_TYPES[(slot_idx // len(REASON_EDITS[reason])) % 4]
     if et_a == "truncate" and et_b == "truncate":
         et_b = "substitute"
-    for _ in range(250):
+    for _ in range(300):
         op_a = _sample_edit(base, et_a, rng, force_unk=(reason == "illegal_action"))
         op_b = _sample_edit(base, et_b, rng, force_unk=False)
         if abs(op_a["anchor"] - op_b["anchor"]) < 2:
@@ -385,6 +413,8 @@ def propose_double_error(
             continue
         cand = replay_edits(base, [op_a, op_b])
         if not cand or len(cand) > len(base) + MAX_CANDIDATE_OVERHEAD or cand in (list(base), ra, rb):
+            continue
+        if _is_single_edit_reachable(base, cand):
             continue
         res = execute(task, cand)
         if not res.valid and res.reason == reason:
@@ -1035,40 +1065,65 @@ def build_sealed_v3_test_splits(
     seed: int = 42,
     project_root: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Post-lock builder: constructs test_id, test_ood, test_dense, test_7x7 with 0 D4 overlap."""
+    """Post-lock builder: strict 0-D4-overlap required ID/OOD + fault-isolated optional Dense/7x7."""
     verify_sealed_authorization(auth, project_root=project_root)
     out, base = assert_v3_output_path(out_dir, project_root=project_root), Path(single_goal_dir)
     std = json.loads((out / "dataset_manifest.json").read_text(encoding="utf-8"))
     used_d4 = set(std["d4_splits"]["train"]) | set(std["d4_splits"]["dev"])
-    reserve_d4 = set(std["d4_splits"]["sealed_reserve"])
 
-    # Combine official sealed 6x6 files + unused reserved D4 groups, strictly excluding train & dev.
+    # Required 6x6 splits: capacity-based deterministic D4 partition (0 overlap with train/dev).
     specs = [(base / fn, sn) for fn, sn in SEALED_6X6_FILES] + [(base / EXPLORE_SOURCE_FILE, "reserve")]
     all_d4, meta_6 = import_ppnl_files(specs, grid_size=6, min_len=3)
     unseen_6 = {k: v for k, v in all_d4.items() if k not in used_d4}
     ordered = _stratified_order_d4(unseen_6, seed + 20)
-    if len(ordered) < 100:
-        raise ContractError(f"Need >=100 unseen 6x6 D4 groups for test_id+test_ood, got {len(ordered)}")
+    if len(ordered) < 2:
+        raise ContractError(f"Need >=2 unseen 6x6 D4 groups for test_id+test_ood, got {len(ordered)}")
     id_keys, ood_keys = ordered[0::2], ordered[1::2]
     id_tasks = [t for k in id_keys for t in unseen_6[k]]
     ood_tasks = [t for k in ood_keys for t in unseen_6[k]]
     id_rows = build_eval_split("test_id", id_tasks, double_error=False, seed=seed + 2)
     ood_rows = build_eval_split("test_ood", ood_tasks, double_error=True, seed=seed + 3)
+    write_jsonl(out / "test_id.jsonl", id_rows, project_root=project_root)
+    write_jsonl(out / "test_ood.jsonl", ood_rows, project_root=project_root)
 
-    dense_d4, meta_d = import_ppnl_files([(base / SEALED_DENSE_FILE, "dense")], grid_size=6, min_len=3)
-    if (used_d4 | reserve_d4 | set(id_keys) | set(ood_keys)) & set(dense_d4.keys()):
-        raise ContractError("D4 overlap detected between standard 6x6 and dense 6x6!")
-    dense_tasks = [t for ts in dense_d4.values() for t in ts]
-    dense_rows = build_eval_split("test_dense", dense_tasks, double_error=False, seed=seed + 10)
+    split_status: Dict[str, Dict[str, Any]] = {
+        "test_id": {"status": "ok", "rows": len(id_rows), "d4_groups": len(id_keys)},
+        "test_ood": {"status": "ok", "rows": len(ood_rows), "d4_groups": len(ood_keys)},
+    }
 
-    g7_d4, meta_7 = import_ppnl_files([(base / SEALED_7X7_FILE, "7x7")], grid_size=7, min_len=3)
-    g7_rows = build_eval_split("test_7x7", [t for ts in g7_d4.values() for t in ts], double_error=False, seed=seed + 11)
+    # Optional Dense 6x6: deterministically filter overlapping D4 groups & isolate shortfall.
+    forbidden_d4 = used_d4 | set(id_keys) | set(ood_keys)
+    meta_d: Dict[str, Any] = {}
+    try:
+        dense_d4, meta_d = import_ppnl_files([(base / SEALED_DENSE_FILE, "dense")], grid_size=6, min_len=3)
+        overlap_d4 = sorted(set(dense_d4.keys()) & forbidden_d4)
+        clean_dense = {k: v for k, v in dense_d4.items() if k not in forbidden_d4}
+        dense_tasks = [t for ts in clean_dense.values() for t in ts]
+        dense_rows = build_eval_split("test_dense", dense_tasks, double_error=False, seed=seed + 10)
+        write_jsonl(out / "test_dense.jsonl", dense_rows, project_root=project_root)
+        split_status["test_dense"] = {
+            "status": "ok", "rows": len(dense_rows), "d4_groups": len(clean_dense),
+            "excluded_overlap_d4_count": len(overlap_d4),
+        }
+    except Exception as exc:
+        split_status["test_dense"] = {"status": "unavailable", "reason": str(exc)}
 
-    for nm, rs in (("test_id", id_rows), ("test_ood", ood_rows), ("test_dense", dense_rows), ("test_7x7", g7_rows)):
-        write_jsonl(out / f"{nm}.jsonl", rs, project_root=project_root)
+    # Optional 7x7 zero-shot: isolated so shortfall never aborts required ID/OOD splits.
+    meta_7: Dict[str, Any] = {}
+    try:
+        g7_d4, meta_7 = import_ppnl_files([(base / SEALED_7X7_FILE, "7x7")], grid_size=7, min_len=3)
+        g7_rows = build_eval_split(
+            "test_7x7", [t for ts in g7_d4.values() for t in ts], double_error=False, seed=seed + 11
+        )
+        write_jsonl(out / "test_7x7.jsonl", g7_rows, project_root=project_root)
+        split_status["test_7x7"] = {"status": "ok", "rows": len(g7_rows), "d4_groups": len(g7_d4)}
+    except Exception as exc:
+        split_status["test_7x7"] = {"status": "unavailable", "reason": str(exc)}
+
     return {
         "test_id_d4": len(id_keys),
         "test_ood_d4": len(ood_keys),
+        "split_status": split_status,
         "test_dense": meta_d,
         "test_7x7": meta_7,
         "meta_6x6": meta_6,

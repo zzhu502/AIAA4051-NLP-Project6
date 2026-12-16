@@ -56,13 +56,19 @@ def _mask_exact_inplace(row_scores: torch.Tensor, allowed_ids: Sequence[int]) ->
 
 
 def validate_prefill_against_cpat(
-    prefix_actions: Sequence[str], hard_bans: Set[TabuEdge], max_actions: int
+    prefix_actions: Sequence[str],
+    hard_bans: Set[TabuEdge],
+    max_actions: int,
+    *,
+    no_backtrack: bool = False,
 ) -> bool:
-    """Reject prefilled prefixes exceeding max_actions or violating any historical hard ban."""
+    """Reject prefilled prefixes exceeding max_actions, violating bans, or backtracking."""
     if len(prefix_actions) > max_actions:
         return False
     for i, act in enumerate(prefix_actions):
         if act not in CANONICAL_ACTIONS:
+            return False
+        if no_backtrack and i > 0 and act == INVERSE_MOVE[prefix_actions[i - 1]]:
             return False
         if TabuEdge(tuple(prefix_actions[:i]), act) in hard_bans:
             return False
@@ -70,13 +76,19 @@ def validate_prefill_against_cpat(
 
 
 def validate_actions_against_cpat(
-    actions: Sequence[str], hard_bans: Set[TabuEdge], max_actions: int
+    actions: Sequence[str],
+    hard_bans: Set[TabuEdge],
+    max_actions: int,
+    *,
+    no_backtrack: bool = False,
 ) -> bool:
-    """Independent post-decode verifier of grammar, length, and every prefix hard ban + EOS."""
+    """Independent post-decode verifier of grammar, length, no_backtrack, & every hard ban + EOS."""
     if not (1 <= len(actions) <= max_actions):
         return False
     for i, act in enumerate(actions):
         if act not in CANONICAL_ACTIONS:
+            return False
+        if no_backtrack and i > 0 and act == INVERSE_MOVE[actions[i - 1]]:
             return False
         if TabuEdge(tuple(actions[:i]), act) in hard_bans:
             return False
@@ -161,7 +173,9 @@ class StatelessCPATLogitsProcessor(LogitsProcessor):
         if parsed is None or parsed[1]:
             return True
         completed = parsed[0]
-        return not validate_actions_against_cpat(completed, self.hard_bans, self.max_actions)
+        return not validate_actions_against_cpat(
+            completed, self.hard_bans, self.max_actions, no_backtrack=self.no_backtrack
+        )
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor) -> torch.FloatTensor:
         vocab = int(scores.shape[-1])
@@ -270,7 +284,7 @@ def generate_cpat_candidates(
 ) -> List[Tuple[List[str], bool]]:
     """Run CPAT-constrained decoding with prefill validation & post-decode hard-ban audit."""
     ban_set = set(hard_bans)
-    if not validate_prefill_against_cpat(prefix_actions, ban_set, max_actions):
+    if not validate_prefill_against_cpat(prefix_actions, ban_set, max_actions, no_backtrack=no_backtrack):
         return []
     dec_ids_list, prompt_len = build_prefill_decoder_ids(tokenizer, planner.base, prefix_actions)
     dec_input = torch.tensor([dec_ids_list], dtype=torch.long, device=input_ids.device)
@@ -305,7 +319,9 @@ def generate_cpat_candidates(
         seq = row.tolist()
         body = proc._extract_body_before_eos(seq)
         acts = parse_actions(tokenizer.decode(list(body), skip_special_tokens=True))
-        ok = (not proc.is_sequence_infeasible(seq)) and validate_actions_against_cpat(acts, ban_set, max_actions)
+        ok = (not proc.is_sequence_infeasible(seq)) and validate_actions_against_cpat(
+            acts, ban_set, max_actions, no_backtrack=no_backtrack
+        )
         key = tuple(acts)
         if key not in seen:
             seen.add(key)
@@ -314,9 +330,14 @@ def generate_cpat_candidates(
 
 
 def plan_branch_prefixes(
-    candidate: Sequence[str], fail_step: Optional[int], fail_reason: Optional[str], round_idx: int
+    candidate: Sequence[str],
+    fail_step: Optional[int],
+    fail_reason: Optional[str],
+    round_idx: int,
+    *,
+    include_rewind_1: bool = True,
 ) -> List[Tuple[str, Tuple[str, ...]]]:
-    """Adaptive Multi-Scale CPAT branch schedule (Global + Step-k + Round-2 Rewind k-2)."""
+    """Adaptive Multi-Scale CPAT branch schedule (Global + Step-k + Round-2 Rewind)."""
     branches: List[Tuple[str, Tuple[str, ...]]] = [("global_j0", ())]
     if fail_step is None or fail_reason is None:
         return branches
@@ -332,7 +353,8 @@ def plan_branch_prefixes(
     if round_idx == 1 and len(safe_pref) == k and k > 0:
         branches.append((f"local_j{k}", safe_pref))
     elif round_idx >= 2 and k >= 1:
-        for step_back in (1, 2):
+        steps_back = (1, 2) if include_rewind_1 else (2,)
+        for step_back in steps_back:
             j_rew = k - step_back
             if j_rew > 0 and len(safe_pref) >= j_rew:
                 branches.append((f"rewind_j{j_rew}", safe_pref[:j_rew]))

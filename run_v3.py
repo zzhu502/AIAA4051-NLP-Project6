@@ -25,8 +25,8 @@ from v3.cpat import generate_cpat_candidates
 from v3.data import (
     PROTECTED_V3_FILENAMES, SealedTestAuthorization, acquire_sealed_test_lock,
     audit_and_register_training_run, build_explore_v3_dataset, build_sealed_v3_test_splits,
-    collect_canonical_audit_cases, load_split, propose_double_error, read_jsonl,
-    verify_perturbation_replay, write_jsonl,
+    collect_canonical_audit_cases, compute_record_fingerprint, load_split, propose_double_error,
+    read_jsonl, verify_perturbation_replay, write_jsonl,
 )
 from v3.engine import (
     build_twin_aware_batches, calibrate_verifier_temperature, collate_planner_batch,
@@ -39,16 +39,21 @@ from v3.eval import (
 )
 from v3.grid import (
     ContractError, Coord, TaskView, assert_v3_output_path,
-    audit_upstream_parity, execute, sha256_canon,
+    audit_upstream_parity, execute, file_sha256, sha256_canon,
 )
 from v3.model import (
     GroundedSurvivalVerifier, SpatialPlanner, compute_head_init_sha256,
     compute_planner_chunk_denominators, compute_verifier_chunk_denominators,
 )
-from v3.prompts import choose_shift, encode_prompt_with_spans, get_action_token_tables
+from v3.prompts import (
+    ALPHA_UNARY_MAX_LEN, DEFAULT_MAX_LEN, choose_shift,
+    encode_prompt_with_spans, get_action_token_tables,
+)
 
-ROOT = Path(__file__).resolve().parent
+CODE_ROOT = Path(__file__).resolve().parent
+ROOT = CODE_ROOT
 SEALED_SPLITS = frozenset({"test_id", "test_ood", "test_dense", "test_7x7"})
+REQUIRED_SEALED_SPLITS = frozenset({"test_id", "test_ood"})
 
 
 def _device() -> torch.device:
@@ -61,7 +66,7 @@ def _dev_type(dev: torch.device) -> str:
 
 def _git_head() -> str:
     try:
-        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=CODE_ROOT, text=True).strip()
     except Exception:
         return "unknown"
 
@@ -69,7 +74,7 @@ def _git_head() -> str:
 def _git_dirty() -> bool:
     try:
         cmd = ["git", "status", "--porcelain", "--", "v3", "run_v3.py", "configs/v3.json"]
-        return bool(subprocess.check_output(cmd, cwd=ROOT, text=True).strip())
+        return bool(subprocess.check_output(cmd, cwd=CODE_ROOT, text=True).strip())
     except Exception:
         return True
 
@@ -77,10 +82,10 @@ def _git_dirty() -> bool:
 def _code_manifest_sha256() -> str:
     """Content digest of all V3 production code & config for exact provenance."""
     h = hashlib.sha256()
-    paths = sorted((ROOT / "v3").glob("*.py")) + [ROOT / "run_v3.py", ROOT / "configs/v3.json"]
+    paths = sorted((CODE_ROOT / "v3").glob("*.py")) + [CODE_ROOT / "run_v3.py", CODE_ROOT / "configs/v3.json"]
     for p in paths:
         if p.is_file():
-            h.update(str(p.relative_to(ROOT)).encode("utf-8"))
+            h.update(str(p.relative_to(CODE_ROOT)).encode("utf-8"))
             h.update(b"\0")
             h.update(p.read_bytes())
             h.update(b"\0")
@@ -135,12 +140,24 @@ def _save_run(run_dir: Path, summary: Mapping[str, Any], preds: Optional[List[Di
         write_jsonl(d / "predictions.jsonl", preds, project_root=ROOT)
 
 
+def _cuda_vram_gb(dev: torch.device) -> Tuple[float, float]:
+    if dev.type != "cuda" or not torch.cuda.is_available():
+        return 0.0, 0.0
+    gb = float(1024**3)
+    return (
+        round(torch.cuda.max_memory_allocated(dev) / gb, 4),
+        round(torch.cuda.max_memory_reserved(dev) / gb, 4),
+    )
+
+
 def _run_logged(
     ledger: ComputeLedger, run_id: str, phase: str, stage: str, dev: torch.device,
     fn: Callable[[], Tuple[Any, Dict[str, Any]]],
 ) -> Any:
-    """Unified wrapper: pre-run cap guard, full wall timing, & failure settlement."""
+    """Unified wrapper: pre-run cap guard, full wall timing, peak VRAM, & failure settlement."""
     ledger.assert_within_cap(require_headroom=(dev.type == "cuda"))
+    if dev.type == "cuda" and torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats(dev)
     t0, status, meta = time.perf_counter(), "ok", {}
     try:
         res, meta = fn()
@@ -150,11 +167,13 @@ def _run_logged(
         raise
     finally:
         wall = time.perf_counter() - t0
+        va_live, vr_live = _cuda_vram_gb(dev)
+        va = float(meta.get("vram_alloc_gb", 0.0)) or va_live
+        vr = float(meta.get("vram_res_gb", 0.0)) or vr_live
         ledger.log(
             run_id=run_id, phase=phase, stage=stage, device_type=_dev_type(dev), wall_sec=wall,
             gpu_hours=(wall / 3600.0 if dev.type == "cuda" else 0.0),
-            vram_alloc_gb=float(meta.get("vram_alloc_gb", 0.0)),
-            vram_res_gb=float(meta.get("vram_res_gb", 0.0)), status=status, meta=meta,
+            vram_alloc_gb=va, vram_res_gb=vr, status=status, meta=meta,
         )
 
 
@@ -183,6 +202,7 @@ def _load_ckpt_model(kind: str, ckpt_dir: Path, dev: torch.device, *, temp_overr
 def _decode_greedy(
     planner: SpatialPlanner, tok: Any, task: TaskView, repr_mode: str, dev: torch.device, shift: Coord
 ) -> Tuple[List[str], float]:
+    t0 = time.perf_counter()
     enc = encode_prompt_with_spans(tok, task, "generate", repr_mode=repr_mode, shift=shift)
     ids = torch.tensor([enc.input_ids], dtype=torch.long, device=dev)
     mask = torch.tensor([enc.attention_mask], dtype=torch.long, device=dev)
@@ -190,7 +210,6 @@ def _decode_greedy(
         None if enc.canvas_positions is None
         else torch.tensor([enc.canvas_positions], dtype=torch.long, device=dev)
     )
-    t0 = time.perf_counter()
     cands = generate_cpat_candidates(planner, tok, ids, mask, cpos)
     return (cands[0][0] if cands else []), (time.perf_counter() - t0) * 1000.0
 
@@ -346,16 +365,17 @@ def cmd_pilot(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: ComputeL
             compute_verifier_chunk_denominators(v_ch),
         )
         del ver
-        va = round(torch.cuda.max_memory_allocated(dev) / (1024**3), 4) if dev.type == "cuda" else 0.0
-        vr = round(torch.cuda.max_memory_reserved(dev) / (1024**3), 4) if dev.type == "cuda" else 0.0
+        p_lim = ALPHA_UNARY_MAX_LEN if p_rm == "alpha_unary" else DEFAULT_MAX_LEN
+        va, vr = _cuda_vram_gb(dev)
         rep = {
             "planner_exp": args.planner_exp, "planner_model": p_mid, "planner_rev": p_rev,
             "planner_repr": p_rm, "planner_2d_pos": p_2d, "planner_affordance": p_aff,
             "verifier_exp": args.verifier_exp, "verifier_model": v_mid, "verifier_rev": v_rev,
             "verifier_arch": v_arch, "max_planner_len": max_p, "max_verifier_len": max_v,
+            "planner_len_limit": p_lim, "verifier_len_limit": DEFAULT_MAX_LEN,
             "planner_ga_rel_err": p_err, "verifier_ga_rel_err": v_err,
             "vram_alloc_gb": va, "vram_res_gb": vr,
-            "pass": (max_p <= 256 and max_v <= 256 and p_err < 1e-4 and v_err < 1e-4 and vr < 7.2),
+            "pass": (max_p <= p_lim and max_v <= DEFAULT_MAX_LEN and p_err < 1e-4 and v_err < 1e-4 and vr < 7.2),
         }
         print(json.dumps(rep, indent=2))
         if not rep["pass"]:
@@ -552,10 +572,13 @@ def cmd_oof_collect(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: Co
             for r in held:
                 tv = TaskView.from_dict(r["task"])
                 acts, _ = _decode_greedy(pl, tok, tv, rm, dev, (1, 1))
-                out_rows.append({
+                derived = {
                     **r, "task_type": "verify", "candidate_actions": acts,
                     "exec_result": execute(tv, acts).to_dict(), "source": "oof_real_rollout",
-                })
+                    "source_fingerprint": r.get("record_fingerprint"),
+                }
+                derived["record_fingerprint"] = compute_record_fingerprint(derived)
+                out_rows.append(derived)
         write_jsonl(out_p, out_rows, project_root=ROOT)
         print(json.dumps({"oof_rows": len(out_rows), "out_path": str(out_p)}, indent=2))
         return out_rows, {"n": len(out_rows)}
@@ -622,10 +645,13 @@ def cmd_oof_eval_2err(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: 
                     cand, res, ops = prop
                     verify_perturbation_replay(tv, r["reference_actions"], cand, ops)
                     sid = f"oof2_f{f_i}_{reason}_{got:02d}"
-                    gold.append({
+                    g_rec = {
                         **r, "sample_id": sid, "task_type": "repair",
                         "candidate_actions": cand, "exec_result": res.to_dict(), "edits": ops,
-                    })
+                        "source_fingerprint": r.get("record_fingerprint"),
+                    }
+                    g_rec["record_fingerprint"] = compute_record_fingerprint(g_rec)
+                    gold.append(g_rec)
                     out = run_arm_e_one(
                         pl, tok, tv, cand, dev, repr_mode=exp.get("repr_mode", "beta"),
                         max_rounds=int(args.k_rounds), use_r_prompt=bool(exp.get("use_r", True)),
@@ -685,6 +711,9 @@ def cmd_eval_split(
 
         dir_p, e_p, s_p = [], [], []
         rm, use_r = p_exp.get("repr_mode", "beta"), bool(p_exp.get("use_r", True))
+        no_bt = bool(getattr(args, "no_backtrack", 1))
+        use_of = bool(getattr(args, "use_ortho_first", 1))
+        es_s = bool(getattr(args, "arm_s_early_stop", 1))
         for r in g_rows:
             task = TaskView.from_dict(r["task"])
             sh = choose_shift(r["sample_id"], task.height, task.width, split_mode="eval", fixed_shift=sh_ov)
@@ -693,7 +722,7 @@ def cmd_eval_split(
             e_out = run_arm_e_one(
                 planner, p_tok, task, g_acts, dev, repr_mode=rm, max_rounds=int(args.k_rounds),
                 use_r_prompt=use_r, use_rem=bool(args.use_rem), use_reciprocal=bool(args.reciprocal_plan),
-                direct_g_latency_ms=g_ms, fixed_shift=sh_ov,
+                no_backtrack=no_bt, use_ortho_first=use_of, direct_g_latency_ms=g_ms, fixed_shift=sh_ov,
             )
             e_p.append({"sample_id": r["sample_id"], "arm": "arm_e", **e_out})
             s_out = run_arm_s_one(
@@ -703,6 +732,7 @@ def cmd_eval_split(
                 use_reciprocal_verify=bool(args.reciprocal_verify),
                 skip_thresh=float(args.skip_thresh), abs_thresh=float(args.abs_thresh),
                 delta_thresh=float(args.delta_thresh), soft_lambda=float(args.soft_lambda),
+                no_backtrack=no_bt, use_ortho_first=use_of, early_stop=es_s,
                 direct_g_latency_ms=g_ms, fixed_shift=sh_ov,
             )
             s_p.append({"sample_id": r["sample_id"], "arm": "arm_s", **s_out})
@@ -716,10 +746,12 @@ def cmd_eval_split(
             r_out = run_arm_e_one(
                 planner, p_tok, TaskView.from_dict(r["task"]), r["candidate_actions"], dev, repr_mode=rm,
                 max_rounds=int(args.k_rounds), use_r_prompt=use_r, use_rem=bool(args.use_rem),
-                use_reciprocal=bool(args.reciprocal_plan), fixed_shift=sh_ov,
+                use_reciprocal=bool(args.reciprocal_plan), no_backtrack=no_bt,
+                use_ortho_first=use_of, fixed_shift=sh_ov,
             )
             r_p.append({"sample_id": r["sample_id"], "arm": "ctrl_repair", **r_out})
 
+        va, vr = _cuda_vram_gb(dev)
         eff_cfg = {
             "phase": args.phase, "stage": p_exp.get("stage", "eval"),
             "verifier_stage": v_exp.get("stage", "eval"), "k_rounds": int(args.k_rounds),
@@ -727,7 +759,8 @@ def cmd_eval_split(
             "reciprocal_verify": bool(args.reciprocal_verify), "calibrate_temp": bool(args.calibrate_temp),
             "temperature": cal_temp, "shift": args.shift, "skip_thresh": float(args.skip_thresh),
             "abs_thresh": float(args.abs_thresh), "delta_thresh": float(args.delta_thresh),
-            "soft_lambda": float(args.soft_lambda),
+            "soft_lambda": float(args.soft_lambda), "no_backtrack": no_bt,
+            "use_ortho_first": use_of, "arm_s_early_stop": es_s,
         }
         summary = {
             "run_id": args.run_id, "split": split, "mode": mode,
@@ -737,6 +770,7 @@ def cmd_eval_split(
             "verifier_model_id": v_exp["resolved_model_id"], "verifier_rev": v_ck["provenance"]["pinned_revision"],
             "planner_dir": str(args.planner_dir), "verifier_dir": str(args.verifier_dir),
             "effective_config": eff_cfg,
+            "vram_alloc_gb": va, "vram_res_gb": vr,
             "direct_g": score_plan_predictions(g_rows, dir_p), "arm_e": score_plan_predictions(g_rows, e_p),
             "arm_s": score_plan_predictions(g_rows, s_p), "verify": score_verification(v_rows, v_p),
             "ctrl_repair": score_plan_predictions(r_rows, r_p),
@@ -756,7 +790,7 @@ def cmd_eval_split(
             for k in ("direct_g", "arm_e", "arm_s", "verify", "ctrl_repair")
         }
         print(json.dumps(brief, indent=2))
-        return summary, {"split": split}
+        return summary, {"split": split, "vram_alloc_gb": va, "vram_res_gb": vr}
 
     return _run_logged(ledger, args.run_id, args.phase, f"eval_{split}", dev, _work)
 
@@ -807,9 +841,16 @@ def _strict_float(val: Any, name: str, *, lo: float, hi: Optional[float] = None,
 
 
 def _parse_and_validate_freeze_manifest(
-    cfg: Mapping[str, Any], fm: Mapping[str, Any]
+    cfg: Mapping[str, Any], fm: Mapping[str, Any], *, require_clean_git: bool = False
 ) -> Tuple[List[Tuple[str, argparse.Namespace]], str, str]:
     """Eagerly validate & parse entire freeze manifest BEFORE acquiring sealed lock."""
+    if require_clean_git and _git_dirty():
+        raise ContractError("Production git tree is dirty; commit cleanly before sealed test-once.")
+    cur_code_sha = _code_manifest_sha256()
+    if fm.get("code_manifest_sha256") != cur_code_sha:
+        raise ContractError(
+            f"Freeze manifest code_manifest_sha256 mismatch: {fm.get('code_manifest_sha256')} != {cur_code_sha}"
+        )
     sel_p = ROOT / cfg["paths"]["primary_selection"]
     if not sel_p.is_file():
         raise ContractError(f"Missing primary_selection.json: {sel_p}")
@@ -823,16 +864,28 @@ def _parse_and_validate_freeze_manifest(
     if not {"baseline", "primary_full", "primary_ablation"}.issubset(roles):
         raise ContractError("Freeze manifest missing baseline / primary_full / primary_ablation roles.")
 
+    dm_p = ROOT / cfg["paths"]["data_dir"] / "dataset_manifest.json"
+    expected_ds_sha = (
+        json.loads(dm_p.read_text(encoding="utf-8")).get("train_fingerprints_sha256")
+        if dm_p.is_file()
+        else None
+    )
+
     seen_tags, seen_runs = set(), set()
-    base_models, base_dsets = set(), set()
-    role_sigs: Dict[str, Tuple[Any, ...]] = {}
+    base_models, all_dsets = set(), set()
+    role_meta: Dict[str, Dict[str, Any]] = {}
     pf_tag = pa_tag = ""
     exec_plan: List[Tuple[str, argparse.Namespace]] = []
 
+    req_keys = (
+        "tag", "role", "planner_dir", "verifier_dir",
+        "planner_ckpt_sha256", "verifier_ckpt_sha256",
+        "splits", "temperature", "calibration_file",
+    )
     for s in systems:
         if not isinstance(s, Mapping):
             raise ContractError("Freeze manifest system entry must be a JSON object.")
-        for req in ("tag", "role", "planner_dir", "verifier_dir", "splits", "temperature", "calibration_file"):
+        for req in req_keys:
             if req not in s:
                 raise ContractError(f"System entry missing {req!r}")
         tag, role = str(s["tag"]), str(s["role"])
@@ -840,7 +893,7 @@ def _parse_and_validate_freeze_manifest(
             raise ContractError(f"Invalid or duplicate tag/role in freeze manifest: {tag!r}/{role!r}")
         seen_tags.add(tag)
 
-        temp = _strict_float(s["temperature"], "temperature", lo=0.0, gt=True)
+        temp = _strict_float(s["temperature"], "temperature", lo=1.0)
         k_rnd = _strict_int(s.get("k_rounds", 2), "k_rounds", lo=1, hi=5)
         u_rem = _strict_int(s.get("use_rem", 1), "use_rem", lo=0, hi=1)
         r_pln = _strict_int(s.get("reciprocal_plan", 1), "reciprocal_plan", lo=0, hi=1)
@@ -849,6 +902,9 @@ def _parse_and_validate_freeze_manifest(
         ab_t = _strict_float(s.get("abs_thresh", 0.55), "abs_thresh", lo=0.0, hi=1.0)
         dl_t = _strict_float(s.get("delta_thresh", 0.15), "delta_thresh", lo=0.0, hi=1.0)
         sf_l = _strict_float(s.get("soft_lambda", 2.0), "soft_lambda", lo=0.0)
+        no_bt = _strict_int(s.get("no_backtrack", 1), "no_backtrack", lo=0, hi=1)
+        use_of = _strict_int(s.get("use_ortho_first", 1), "use_ortho_first", lo=0, hi=1)
+        es_s = _strict_int(s.get("arm_s_early_stop", 1), "arm_s_early_stop", lo=0, hi=1)
 
         splits = s["splits"]
         if (
@@ -863,15 +919,30 @@ def _parse_and_validate_freeze_manifest(
         p_ck_p, v_ck_p = p_dir / "checkpoint.pt", v_dir / "checkpoint.pt"
         if not p_ck_p.is_file() or not v_ck_p.is_file():
             raise ContractError(f"Missing checkpoint in freeze manifest system {tag}")
+        if file_sha256(p_ck_p) != s["planner_ckpt_sha256"]:
+            raise ContractError(f"Planner checkpoint SHA-256 mismatch on {tag}")
+        if file_sha256(v_ck_p) != s["verifier_ckpt_sha256"]:
+            raise ContractError(f"Verifier checkpoint SHA-256 mismatch on {tag}")
         p_ck = torch.load(p_ck_p, map_location="cpu", weights_only=False)
         v_ck = torch.load(v_ck_p, map_location="cpu", weights_only=False)
         p_mid, v_mid = str(p_ck["exp"]["resolved_model_id"]), str(v_ck["exp"]["resolved_model_id"])
+        p_ds = p_ck["provenance"].get("dataset_manifest_sha256")
+        v_ds = v_ck["provenance"].get("dataset_manifest_sha256")
+        all_dsets.update((p_ds, v_ds))
+        if expected_ds_sha is not None and (p_ds != expected_ds_sha or v_ds != expected_ds_sha):
+            raise ContractError(f"System {tag} dataset_manifest_sha256 does not match frozen dataset.")
 
         cal_p = Path(s["calibration_file"])
         if not cal_p.is_file():
             raise ContractError(f"Missing calibration_file {cal_p} for freeze system {tag}")
         cal = json.loads(cal_p.read_text(encoding="utf-8"))
-        if Path(cal.get("verifier_dir", "")).resolve() != v_dir or abs(float(cal["temperature"]) - temp) > 1e-6:
+        cal_t = float(cal.get("temperature", -1.0))
+        if (
+            cal.get("calibrated") is not True
+            or cal_t < 1.0
+            or Path(cal.get("verifier_dir", "")).resolve() != v_dir
+            or abs(cal_t - temp) > 1e-6
+        ):
             raise ContractError(f"Calibration provenance mismatch on {tag}: {cal_p}")
 
         if role == "baseline":
@@ -880,13 +951,14 @@ def _parse_and_validate_freeze_manifest(
             if p_mid != v_mid:
                 raise ContractError(f"Baseline {tag} mixes planner {p_mid} with verifier {v_mid}.")
             base_models.add(p_mid)
-            base_dsets.add(p_ck["provenance"].get("dataset_manifest_sha256"))
-            base_dsets.add(v_ck["provenance"].get("dataset_manifest_sha256"))
         else:
             if p_mid != sel["primary_model_id"] or v_mid != sel["primary_model_id"]:
                 raise ContractError(f"{role} {tag} must bind primary_model_id {sel['primary_model_id']}.")
-            sig = (str(p_dir), str(v_dir), k_rnd, u_rem, r_pln, r_ver, sk_t, ab_t, dl_t, sf_l)
-            role_sigs[role] = sig
+            dec_sig = (k_rnd, u_rem, r_pln, r_ver, sk_t, ab_t, dl_t, sf_l, no_bt, use_of, es_s)
+            role_meta[role] = {
+                "p_dir": str(p_dir), "v_dir": str(v_dir), "dec_sig": dec_sig,
+                "v_exp": v_ck["exp"], "v_prov": v_ck["provenance"],
+            }
             if role == "primary_full":
                 pf_tag = tag
             else:
@@ -902,18 +974,30 @@ def _parse_and_validate_freeze_manifest(
                 k_rounds=k_rnd, use_rem=u_rem, reciprocal_plan=r_pln, reciprocal_verify=r_ver,
                 calibrate_temp=0, temperature=temp, shift=None,
                 skip_thresh=sk_t, abs_thresh=ab_t, delta_thresh=dl_t, soft_lambda=sf_l,
+                no_backtrack=no_bt, use_ortho_first=use_of, arm_s_early_stop=es_s,
             )
             exec_plan.append((sp, ns))
 
-    if len(base_models) < 2 or len(base_dsets) != 1:
-        raise ContractError(f"Freeze manifest needs >=2 distinct matched baselines on 1 dataset: {base_models}")
-    if role_sigs["primary_full"] == role_sigs["primary_ablation"]:
-        raise ContractError("primary_ablation is identical to primary_full (no effective ablation diff).")
+    if len(base_models) < 2 or len(all_dsets) != 1:
+        raise ContractError(f"Freeze manifest needs >=2 matched baselines on 1 dataset: {base_models}/{all_dsets}")
+    pf_m, pa_m = role_meta["primary_full"], role_meta["primary_ablation"]
+    if pf_m["p_dir"] != pa_m["p_dir"] or pf_m["v_dir"] == pa_m["v_dir"] or pf_m["dec_sig"] != pa_m["dec_sig"]:
+        raise ContractError("Single-factor ablation contract violated: planner/decoding must match & verifier differ.")
+    pf_ve, pa_ve = pf_m["v_exp"], pa_m["v_exp"]
+    for k in ("arch", "gru_dim", "use_2d_pos", "allow_swap_aug", "end_lambda", "twin_lambda"):
+        if pf_ve.get(k) != pa_ve.get(k):
+            raise ContractError(f"Ablation verifier factor mismatch on {k!r}: {pf_ve.get(k)} != {pa_ve.get(k)}")
+    if pf_m["v_prov"].get("n_train") != pa_m["v_prov"].get("n_train"):
+        raise ContractError("Ablation verifier n_train mismatch.")
+    if pf_m["v_prov"].get("train_d4_hashes") != pa_m["v_prov"].get("train_d4_hashes"):
+        raise ContractError("Ablation verifier train_d4_hashes mismatch.")
+    if not (float(pf_ve.get("cell_lambda", 0.0)) > 0.0 and float(pa_ve.get("cell_lambda", -1.0)) == 0.0):
+        raise ContractError("Single-factor ablation requires full cell_lambda > 0 and ablation cell_lambda == 0.")
     return exec_plan, pf_tag, pa_tag
 
 
 def _validate_freeze_manifest(cfg: Mapping[str, Any], fm: Mapping[str, Any]) -> None:
-    _parse_and_validate_freeze_manifest(cfg, fm)
+    _parse_and_validate_freeze_manifest(cfg, fm, require_clean_git=False)
 
 
 def cmd_test_once(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: ComputeLedger) -> None:
@@ -921,7 +1005,7 @@ def cmd_test_once(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: Comp
         raise ContractError("test-once requires BOTH --unlock-sealed-test and --confirm-once.")
     ledger.assert_within_cap(require_headroom=(_device().type == "cuda"))
     fm = json.loads(Path(args.freeze_manifest).read_text(encoding="utf-8"))
-    exec_plan, pf, pa = _parse_and_validate_freeze_manifest(cfg, fm)
+    exec_plan, pf, pa = _parse_and_validate_freeze_manifest(cfg, fm, require_clean_git=True)
     auth = acquire_sealed_test_lock(args.freeze_manifest, fm, project_root=ROOT)
     data_dir = ROOT / cfg["paths"]["data_dir"]
 
@@ -929,19 +1013,45 @@ def cmd_test_once(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: Comp
         s_meta = build_sealed_v3_test_splits(
             ROOT / cfg["paths"]["ppnl_single_goal_dir"], data_dir, auth, seed=int(cfg["seed"]), project_root=ROOT
         )
+        sp_stat = s_meta.get("split_status")
+        if isinstance(sp_stat, dict):
+            for req_sp in sorted(REQUIRED_SEALED_SPLITS):
+                if sp_stat.get(req_sp, {}).get("status") != "ok":
+                    raise ContractError(f"Required sealed split {req_sp} unavailable: {sp_stat.get(req_sp)}")
+            ok_splits = [sp for sp in ("test_id", "test_ood", "test_dense", "test_7x7")
+                         if sp_stat.get(sp, {}).get("status") == "ok"]
+        else:
+            ok_splits = ["test_id", "test_ood", "test_dense", "test_7x7"]
         s_rows = [
-            r for sp in ("test_id", "test_ood", "test_dense", "test_7x7")
+            r for sp in ok_splits
             for r in load_split(data_dir, sp, mode="test_once", auth=auth, project_root=ROOT)
         ]
+        s_meta["ok_splits"] = ok_splits
         s_meta["upstream_parity"] = audit_upstream_parity(
             collect_canonical_audit_cases(s_rows), ROOT / cfg["paths"]["upstream_executor"]
         )
         _write_json(data_dir / "sealed_dataset_manifest.json", s_meta)
         return s_meta, s_meta["upstream_parity"]
 
-    _run_logged(ledger, "sealed_build_and_audit", "phase2", "sealed_data_build", torch.device("cpu"), _build_and_audit)
+    s_meta = _run_logged(
+        ledger, "sealed_build_and_audit", "phase2", "sealed_data_build", torch.device("cpu"), _build_and_audit
+    )
+    ok_set = set(s_meta.get("ok_splits", SEALED_SPLITS))
+    eval_status: Dict[str, Dict[str, Any]] = {}
     for sp, ns in exec_plan:
-        cmd_eval_split(cfg, ns, ledger, mode="test_once", split=sp, auth=auth)
+        if sp not in ok_set:
+            eval_status[ns.run_id] = {"split": sp, "status": "skipped_unavailable"}
+            continue
+        if sp in REQUIRED_SEALED_SPLITS:
+            cmd_eval_split(cfg, ns, ledger, mode="test_once", split=sp, auth=auth)
+            eval_status[ns.run_id] = {"split": sp, "status": "ok"}
+        else:
+            try:
+                cmd_eval_split(cfg, ns, ledger, mode="test_once", split=sp, auth=auth)
+                eval_status[ns.run_id] = {"split": sp, "status": "ok"}
+            except Exception as exc:
+                eval_status[ns.run_id] = {"split": sp, "status": "failed_optional", "error": str(exc)}
+    _write_json(ROOT / cfg["paths"]["runs_dir"] / "sealed_eval_status.json", eval_status)
 
     def _run_bootstrap():
         id_all = load_split(data_dir, "test_id", mode="test_once", auth=auth, project_root=ROOT)
@@ -949,11 +1059,16 @@ def cmd_test_once(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: Comp
         runs_dir = ROOT / cfg["paths"]["runs_dir"]
 
         def _arm_s_rows(tag: str) -> List[Dict[str, Any]]:
-            by_sid = {
-                r["sample_id"]: r
-                for r in read_jsonl(runs_dir / f"sealed_{tag}_test_id" / "predictions.jsonl")
-                if r.get("arm") == "arm_s"
-            }
+            by_sid: Dict[str, Dict[str, Any]] = {}
+            for r in read_jsonl(runs_dir / f"sealed_{tag}_test_id" / "predictions.jsonl"):
+                if r.get("arm") != "arm_s":
+                    continue
+                sid = str(r["sample_id"])
+                if sid in by_sid:
+                    raise ContractError(f"Duplicate arm_s sample_id {sid!r} in sealed_{tag}_test_id.")
+                if sid not in g_id:
+                    raise ContractError(f"Unknown extra arm_s sample_id {sid!r} in sealed_{tag}_test_id.")
+                by_sid[sid] = r
             out = []
             for sid in sorted(g_id.keys()):
                 g = g_id[sid]
@@ -968,7 +1083,7 @@ def cmd_test_once(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: Comp
         )
         _save_run(
             runs_dir / "sealed_bootstrap_primary_vs_ablation",
-            {"test_id_arm_s_bootstrap": boot, "ledger": ledger.summarize()},
+            {"test_id_arm_s_bootstrap": boot, "eval_status": eval_status, "ledger": ledger.summarize()},
         )
         return boot, {"n_clusters": boot["n_clusters"]}
 
@@ -1049,7 +1164,8 @@ def _build_parser() -> argparse.ArgumentParser:
         ("--calibrate-temp", {"type": int, "default": 1}), ("--temperature", {"type": float, "default": None}),
         ("--skip-thresh", {"type": float, "default": 0.85}), ("--abs-thresh", {"type": float, "default": 0.55}),
         ("--delta-thresh", {"type": float, "default": 0.15}), ("--soft-lambda", {"type": float, "default": 2.0}),
-        ("--shift", {"default": None}),
+        ("--no-backtrack", {"type": int, "default": 1}), ("--use-ortho-first", {"type": int, "default": 1}),
+        ("--arm-s-early-stop", {"type": int, "default": 1}), ("--shift", {"default": None}),
     )
     for flag, kw in eval_flags:
         pe.add_argument(flag, **kw)
