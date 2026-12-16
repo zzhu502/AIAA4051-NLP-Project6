@@ -593,19 +593,26 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
 
     def _mk_ckpt(
         name: str, mid: str, stage: str, temp: float = 1.1,
-        *, cell_lambda: float = 1.0, arch: str = "grounded_survival",
+        *, kind: str = "verifier", cell_lambda: float = 1.0, arch: str = "grounded_survival",
     ):
         from v3.grid import file_sha256
         d = runs_dir / name
         d.mkdir(parents=True, exist_ok=True)
         ck_p = d / "checkpoint.pt"
+        if kind == "planner":
+            exp_d = {"resolved_model_id": mid, "stage": stage, "repr_mode": "alpha_unary"}
+            sd_d = {"base.shared.weight": torch.zeros(1)}
+        else:
+            exp_d = {
+                "resolved_model_id": mid, "stage": stage, "arch": arch, "gru_dim": 192,
+                "use_2d_pos": True, "allow_swap_aug": False, "end_lambda": 0.5,
+                "twin_lambda": 0.0, "cell_lambda": cell_lambda,
+            }
+            sd_d = {"log_temperature": torch.zeros(1), "step_head.weight": torch.zeros(1)}
         torch.save(
             {
-                "exp": {
-                    "resolved_model_id": mid, "stage": stage, "arch": arch, "gru_dim": 192,
-                    "use_2d_pos": True, "allow_swap_aug": False, "end_lambda": 0.5,
-                    "twin_lambda": 0.0, "cell_lambda": cell_lambda,
-                },
+                "exp": exp_d,
+                "state_dict": sd_d,
                 "provenance": {
                     "dataset_manifest_sha256": "ds1", "n_train": 920, "train_d4_hashes": ["h0", "h1"],
                 },
@@ -619,11 +626,13 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
         )
         return str(d), str(cal_p), file_sha256(ck_p)
 
-    p_t5, c_t5, s_t5 = _mk_ckpt("ck_t5_base", "google-t5/t5-base", "e1_baselines")
-    p_bart, c_bart, s_bart = _mk_ckpt("ck_bart_base", "facebook/bart-base", "e1_baselines")
-    p_pl, _, s_pl = _mk_ckpt("ck_pl", "google-t5/t5-base", "e3_planner")
-    p_full, c_full, s_full = _mk_ckpt("ck_pf", "google-t5/t5-base", "e4_verifier", cell_lambda=1.0)
-    p_abl, c_abl, s_abl = _mk_ckpt("ck_pa", "google-t5/t5-base", "phase2_ablation", cell_lambda=0.0)
+    p_t5_pl, _, s_t5_pl = _mk_ckpt("ck_t5_pl", "google-t5/t5-base", "e1_baselines", kind="planner")
+    p_t5, c_t5, s_t5 = _mk_ckpt("ck_t5_ver", "google-t5/t5-base", "e1_baselines", kind="verifier")
+    p_ba_pl, _, s_ba_pl = _mk_ckpt("ck_bart_pl", "facebook/bart-base", "e1_baselines", kind="planner")
+    p_bart, c_bart, s_bart = _mk_ckpt("ck_bart_ver", "facebook/bart-base", "e1_baselines", kind="verifier")
+    p_pl, _, s_pl = _mk_ckpt("ck_pl", "google-t5/t5-base", "e3_planner", kind="planner")
+    p_full, c_full, s_full = _mk_ckpt("ck_pf", "google-t5/t5-base", "e4_verifier", kind="verifier", cell_lambda=1.0)
+    p_abl, c_abl, s_abl = _mk_ckpt("ck_pa", "google-t5/t5-base", "phase2_ablation", kind="verifier", cell_lambda=0.0)
     cur_code_sha = run_v3._code_manifest_sha256()
 
     # P0-R04: 4 identical checkpoints (duplicate baselines / identical ablation) -> REJECT!
@@ -631,8 +640,8 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
         "primary_selection_sha256": sel["selection_sha256"],
         "code_manifest_sha256": cur_code_sha,
         "systems": [
-            {"tag": t, "role": r, "planner_dir": p_t5, "verifier_dir": p_t5,
-             "planner_ckpt_sha256": s_t5, "verifier_ckpt_sha256": s_t5,
+            {"tag": t, "role": r, "planner_dir": p_t5_pl, "verifier_dir": p_t5,
+             "planner_ckpt_sha256": s_t5_pl, "verifier_ckpt_sha256": s_t5,
              "splits": ["test_id", "test_ood"], "temperature": 1.1, "calibration_file": c_t5}
             for t, r in (("A", "baseline"), ("B", "baseline"), ("C", "primary_full"), ("D", "primary_ablation"))
         ],
@@ -645,11 +654,11 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
         "primary_selection_sha256": sel["selection_sha256"],
         "code_manifest_sha256": cur_code_sha,
         "systems": [
-            {"tag": "b1", "role": "baseline", "planner_dir": p_t5, "verifier_dir": p_t5,
-             "planner_ckpt_sha256": s_t5, "verifier_ckpt_sha256": s_t5,
+            {"tag": "b1", "role": "baseline", "planner_dir": p_t5_pl, "verifier_dir": p_t5,
+             "planner_ckpt_sha256": s_t5_pl, "verifier_ckpt_sha256": s_t5,
              "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_t5, "k_rounds": "bad"},
-            {"tag": "b2", "role": "baseline", "planner_dir": p_bart, "verifier_dir": p_bart,
-             "planner_ckpt_sha256": s_bart, "verifier_ckpt_sha256": s_bart,
+            {"tag": "b2", "role": "baseline", "planner_dir": p_ba_pl, "verifier_dir": p_bart,
+             "planner_ckpt_sha256": s_ba_pl, "verifier_ckpt_sha256": s_bart,
              "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_bart},
             {"tag": "pf", "role": "primary_full", "planner_dir": p_pl, "verifier_dir": p_full,
              "planner_ckpt_sha256": s_pl, "verifier_ckpt_sha256": s_full,
@@ -773,18 +782,20 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
         "primary_selection_sha256": sel["selection_sha256"],
         "code_manifest_sha256": cur_code_sha,
         "systems": [
-            {"tag": "b1", "role": "baseline", "planner_dir": p_t5, "verifier_dir": p_t5,
-             "planner_ckpt_sha256": s_t5, "verifier_ckpt_sha256": s_t5,
-             "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_t5},
-            {"tag": "b2", "role": "baseline", "planner_dir": p_bart, "verifier_dir": p_bart,
-             "planner_ckpt_sha256": s_bart, "verifier_ckpt_sha256": s_bart,
-             "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_bart},
+            {"tag": "b1", "role": "baseline", "planner_dir": p_t5_pl, "verifier_dir": p_t5,
+             "planner_ckpt_sha256": s_t5_pl, "verifier_ckpt_sha256": s_t5,
+             "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_t5, "search_protocol": "legacy_e1"},
+            {"tag": "b2", "role": "baseline", "planner_dir": p_ba_pl, "verifier_dir": p_bart,
+             "planner_ckpt_sha256": s_ba_pl, "verifier_ckpt_sha256": s_bart,
+             "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_bart, "search_protocol": "legacy_e1"},
             {"tag": "pf", "role": "primary_full", "planner_dir": p_pl, "verifier_dir": p_full,
              "planner_ckpt_sha256": s_pl, "verifier_ckpt_sha256": s_full,
-             "splits": ["test_id", "test_ood"], "temperature": 1.1, "calibration_file": c_full},
+             "splits": ["test_id", "test_ood", "test_7x7"], "temperature": 1.1, "calibration_file": c_full,
+             "search_protocol": "v3_multiscale"},
             {"tag": "pa", "role": "primary_ablation", "planner_dir": p_pl, "verifier_dir": p_abl,
              "planner_ckpt_sha256": s_pl, "verifier_ckpt_sha256": s_abl,
-             "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_abl},
+             "splits": ["test_id"], "temperature": 1.1, "calibration_file": c_abl,
+             "search_protocol": "v3_multiscale"},
         ],
     }
     fm_ok_p = tmp_path / "artifacts/v3/ok_fm.json"
@@ -797,14 +808,18 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
     def _fake_eval_split(c, ns, led, *, mode, split, auth=None):
         rd = runs_dir / ns.run_id
         rd.mkdir(parents=True, exist_ok=True)
-        # Deliberately omit sample id_g_3 in BOTH pf & pa!
         preds = [{"sample_id": f"id_g_{i}", "arm": "arm_s", "final_actions": sp6} for i in range(3)]
         (rd / "predictions.jsonl").write_text("\n".join(json.dumps(x) for x in preds) + "\n", encoding="utf-8")
         return {}
+    # Inject optional test_7x7 read error inside cmd_test_once._build_and_audit -> required splits & Bootstrap MUST pass!
+    def _fake_load_opt_fail(d_dir, sp, *, mode, auth=None, project_root=None):
+        if sp == "test_7x7":
+            raise OSError("Simulated corrupt optional test_7x7 file")
+        return g4
     with (
         mock.patch("run_v3._git_dirty", return_value=False),
         mock.patch("run_v3.build_sealed_v3_test_splits", return_value={"ok": True}),
-        mock.patch("run_v3.load_split", return_value=g4),
+        mock.patch("run_v3.load_split", side_effect=_fake_load_opt_fail),
         mock.patch("run_v3.audit_upstream_parity", return_value={"parity": "100%"}),
         mock.patch("run_v3.cmd_eval_split", side_effect=_fake_eval_split),
     ):
@@ -815,11 +830,12 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
         )
     boot_s = json.loads((runs_dir / "sealed_bootstrap_primary_vs_ablation/summary.json").read_text(encoding="utf-8"))
     assert boot_s["test_id_arm_s_bootstrap"]["n_clusters"] == 4
+    assert boot_s["eval_status"]["sealed_pf_test_7x7"]["status"] == "skipped_unavailable"
     led_rows = [json.loads(ln) for ln in (tmp_path / cfg["paths"]["ledger"]).read_text(encoding="utf-8").splitlines()]
     stages = {r["stage"] for r in led_rows}
     assert "sealed_data_build" in stages and "sealed_bootstrap" in stages
 
-    # Gate 3 P1-02 negative contract mutations MUST fail pre-lock!
+    # Gate 3 P1-02 negative contract mutations (including verifier swapped into planner_dir!) MUST fail pre-lock!
     m1 = copy.deepcopy(valid_fm_full)
     m1["code_manifest_sha256"] = "0" * 64
     with pytest.raises(ContractError, match="code_manifest_sha256"):
@@ -835,6 +851,15 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
     m3["systems"][2]["temperature"] = 0.9999995
     with pytest.raises(ContractError, match="temperature"):
         run_v3._validate_freeze_manifest(cfg, m3)
+    m4 = copy.deepcopy(valid_fm_full)
+    m4["systems"][0]["planner_dir"] = m4["systems"][0]["verifier_dir"]
+    m4["systems"][0]["planner_ckpt_sha256"] = m4["systems"][0]["verifier_ckpt_sha256"]
+    with pytest.raises(ContractError, match="Planner checkpoint"):
+        run_v3._validate_freeze_manifest(cfg, m4)
+    m5 = copy.deepcopy(valid_fm_full)
+    m5["systems"][0]["search_protocol"] = "bogus_proto"
+    with pytest.raises(ContractError, match="search_protocol"):
+        run_v3._validate_freeze_manifest(cfg, m5)
 
 
 def test_gate3_p0_01_p0_02_p1_01_p1_04_and_p2_hardening(tmp_path: Path, monkeypatch) -> None:
@@ -969,3 +994,18 @@ def test_gate3_p0_01_p0_02_p1_01_p1_04_and_p2_hardening(tmp_path: Path, monkeypa
     for r in ood_rows:
         if r["task_type"] in ("verify", "repair") and r.get("exec_result", {}).get("valid") is False:
             assert not _is_single_edit_reachable(r["reference_actions"], r["candidate_actions"])
+
+    # P0-02 capacity counterexample: 3 D4 groups sized [60, 59, 1] MUST split 60/60 (both 200 rows)!
+    g3 = _mk_d4_pool(3, 999, tasks_per_g=60, obs_lo=3, obs_hi=5)
+    k3 = list(g3.keys())
+    skewed_3 = {k3[0]: g3[k3[0]][:60], k3[1]: g3[k3[1]][:59], k3[2]: g3[k3[2]][:1]}
+    def _fake_imp_skew(specs, *, grid_size, min_len=3):
+        if grid_size == 7:
+            return tiny_7x7, {"n": 1}
+        if any(sn == "dense" for _, sn in specs):
+            return dense_pool, {"n": len(dense_pool)}
+        return skewed_3, {"n": 3}
+    with mock.patch("v3.data.import_ppnl_files", side_effect=_fake_imp_skew):
+        meta_sk = build_sealed_v3_test_splits(tmp_path, data_dir, auth, seed=42, project_root=tmp_path)
+    assert meta_sk["split_status"]["test_id"]["rows"] == 200
+    assert meta_sk["split_status"]["test_ood"]["rows"] == 200

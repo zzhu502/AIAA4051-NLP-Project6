@@ -1078,7 +1078,19 @@ def build_sealed_v3_test_splits(
     ordered = _stratified_order_d4(unseen_6, seed + 20)
     if len(ordered) < 2:
         raise ContractError(f"Need >=2 unseen 6x6 D4 groups for test_id+test_ood, got {len(ordered)}")
-    id_keys, ood_keys = ordered[0::2], ordered[1::2]
+    order_pos = {k: idx for idx, k in enumerate(ordered)}
+    by_cap = sorted(ordered, key=lambda k: (-len(unseen_6[k]), order_pos[k]))
+    id_keys: List[str] = []
+    ood_keys: List[str] = []
+    id_cap = ood_cap = 0
+    for k in by_cap:
+        sz = len(unseen_6[k])
+        if id_cap <= ood_cap:
+            id_keys.append(k)
+            id_cap += sz
+        else:
+            ood_keys.append(k)
+            ood_cap += sz
     id_tasks = [t for k in id_keys for t in unseen_6[k]]
     ood_tasks = [t for k in ood_keys for t in unseen_6[k]]
     id_rows = build_eval_split("test_id", id_tasks, double_error=False, seed=seed + 2)

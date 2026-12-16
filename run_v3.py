@@ -29,9 +29,10 @@ from v3.data import (
     read_jsonl, verify_perturbation_replay, write_jsonl,
 )
 from v3.engine import (
-    build_twin_aware_batches, calibrate_verifier_temperature, collate_planner_batch,
-    collate_verifier_batch, prepare_planner_examples, prepare_verifier_examples,
-    run_arm_e_one, run_arm_s_one, run_training_loop, score_plan_with_verifier, seed_everything,
+    VALID_SEARCH_PROTOCOLS, build_twin_aware_batches, calibrate_verifier_temperature,
+    collate_planner_batch, collate_verifier_batch, prepare_planner_examples,
+    prepare_verifier_examples, run_arm_e_one, run_arm_s_one, run_training_loop,
+    score_plan_with_verifier, seed_everything,
 )
 from v3.eval import (
     ComputeLedger, cluster_paired_bootstrap, score_plan_predictions,
@@ -711,9 +712,7 @@ def cmd_eval_split(
 
         dir_p, e_p, s_p = [], [], []
         rm, use_r = p_exp.get("repr_mode", "beta"), bool(p_exp.get("use_r", True))
-        no_bt = bool(getattr(args, "no_backtrack", 1))
-        use_of = bool(getattr(args, "use_ortho_first", 1))
-        es_s = bool(getattr(args, "arm_s_early_stop", 1))
+        s_proto = str(getattr(args, "search_protocol", "v3_multiscale"))
         for r in g_rows:
             task = TaskView.from_dict(r["task"])
             sh = choose_shift(r["sample_id"], task.height, task.width, split_mode="eval", fixed_shift=sh_ov)
@@ -722,7 +721,7 @@ def cmd_eval_split(
             e_out = run_arm_e_one(
                 planner, p_tok, task, g_acts, dev, repr_mode=rm, max_rounds=int(args.k_rounds),
                 use_r_prompt=use_r, use_rem=bool(args.use_rem), use_reciprocal=bool(args.reciprocal_plan),
-                no_backtrack=no_bt, use_ortho_first=use_of, direct_g_latency_ms=g_ms, fixed_shift=sh_ov,
+                search_protocol=s_proto, direct_g_latency_ms=g_ms, fixed_shift=sh_ov,
             )
             e_p.append({"sample_id": r["sample_id"], "arm": "arm_e", **e_out})
             s_out = run_arm_s_one(
@@ -732,8 +731,7 @@ def cmd_eval_split(
                 use_reciprocal_verify=bool(args.reciprocal_verify),
                 skip_thresh=float(args.skip_thresh), abs_thresh=float(args.abs_thresh),
                 delta_thresh=float(args.delta_thresh), soft_lambda=float(args.soft_lambda),
-                no_backtrack=no_bt, use_ortho_first=use_of, early_stop=es_s,
-                direct_g_latency_ms=g_ms, fixed_shift=sh_ov,
+                search_protocol=s_proto, direct_g_latency_ms=g_ms, fixed_shift=sh_ov,
             )
             s_p.append({"sample_id": r["sample_id"], "arm": "arm_s", **s_out})
 
@@ -746,8 +744,7 @@ def cmd_eval_split(
             r_out = run_arm_e_one(
                 planner, p_tok, TaskView.from_dict(r["task"]), r["candidate_actions"], dev, repr_mode=rm,
                 max_rounds=int(args.k_rounds), use_r_prompt=use_r, use_rem=bool(args.use_rem),
-                use_reciprocal=bool(args.reciprocal_plan), no_backtrack=no_bt,
-                use_ortho_first=use_of, fixed_shift=sh_ov,
+                use_reciprocal=bool(args.reciprocal_plan), search_protocol=s_proto, fixed_shift=sh_ov,
             )
             r_p.append({"sample_id": r["sample_id"], "arm": "ctrl_repair", **r_out})
 
@@ -759,8 +756,7 @@ def cmd_eval_split(
             "reciprocal_verify": bool(args.reciprocal_verify), "calibrate_temp": bool(args.calibrate_temp),
             "temperature": cal_temp, "shift": args.shift, "skip_thresh": float(args.skip_thresh),
             "abs_thresh": float(args.abs_thresh), "delta_thresh": float(args.delta_thresh),
-            "soft_lambda": float(args.soft_lambda), "no_backtrack": no_bt,
-            "use_ortho_first": use_of, "arm_s_early_stop": es_s,
+            "soft_lambda": float(args.soft_lambda), "search_protocol": s_proto,
         }
         summary = {
             "run_id": args.run_id, "split": split, "mode": mode,
@@ -902,9 +898,9 @@ def _parse_and_validate_freeze_manifest(
         ab_t = _strict_float(s.get("abs_thresh", 0.55), "abs_thresh", lo=0.0, hi=1.0)
         dl_t = _strict_float(s.get("delta_thresh", 0.15), "delta_thresh", lo=0.0, hi=1.0)
         sf_l = _strict_float(s.get("soft_lambda", 2.0), "soft_lambda", lo=0.0)
-        no_bt = _strict_int(s.get("no_backtrack", 1), "no_backtrack", lo=0, hi=1)
-        use_of = _strict_int(s.get("use_ortho_first", 1), "use_ortho_first", lo=0, hi=1)
-        es_s = _strict_int(s.get("arm_s_early_stop", 1), "arm_s_early_stop", lo=0, hi=1)
+        s_proto = str(s.get("search_protocol", "v3_multiscale"))
+        if s_proto not in VALID_SEARCH_PROTOCOLS:
+            raise ContractError(f"Invalid search_protocol {s_proto!r} for freeze system {tag}")
 
         splits = s["splits"]
         if (
@@ -925,7 +921,21 @@ def _parse_and_validate_freeze_manifest(
             raise ContractError(f"Verifier checkpoint SHA-256 mismatch on {tag}")
         p_ck = torch.load(p_ck_p, map_location="cpu", weights_only=False)
         v_ck = torch.load(v_ck_p, map_location="cpu", weights_only=False)
-        p_mid, v_mid = str(p_ck["exp"]["resolved_model_id"]), str(v_ck["exp"]["resolved_model_id"])
+        p_exp_ck, v_exp_ck = p_ck.get("exp", {}), v_ck.get("exp", {})
+        if "repr_mode" not in p_exp_ck or "arch" in p_exp_ck:
+            raise ContractError(f"System {tag} planner_dir does not contain a Planner checkpoint.")
+        if "arch" not in v_exp_ck or "repr_mode" in v_exp_ck:
+            raise ContractError(f"System {tag} verifier_dir does not contain a Verifier checkpoint.")
+        p_sd, v_sd = p_ck.get("state_dict"), v_ck.get("state_dict")
+        if isinstance(p_sd, Mapping) and (
+            not any(str(k).startswith("base.") for k in p_sd) or "log_temperature" in p_sd
+        ):
+            raise ContractError(f"System {tag} planner state_dict incompatible with SpatialPlanner.")
+        if isinstance(v_sd, Mapping) and (
+            "log_temperature" not in v_sd or any(str(k).startswith("base.") for k in v_sd)
+        ):
+            raise ContractError(f"System {tag} verifier state_dict incompatible with GroundedSurvivalVerifier.")
+        p_mid, v_mid = str(p_exp_ck["resolved_model_id"]), str(v_exp_ck["resolved_model_id"])
         p_ds = p_ck["provenance"].get("dataset_manifest_sha256")
         v_ds = v_ck["provenance"].get("dataset_manifest_sha256")
         all_dsets.update((p_ds, v_ds))
@@ -954,7 +964,7 @@ def _parse_and_validate_freeze_manifest(
         else:
             if p_mid != sel["primary_model_id"] or v_mid != sel["primary_model_id"]:
                 raise ContractError(f"{role} {tag} must bind primary_model_id {sel['primary_model_id']}.")
-            dec_sig = (k_rnd, u_rem, r_pln, r_ver, sk_t, ab_t, dl_t, sf_l, no_bt, use_of, es_s)
+            dec_sig = (k_rnd, u_rem, r_pln, r_ver, sk_t, ab_t, dl_t, sf_l, s_proto)
             role_meta[role] = {
                 "p_dir": str(p_dir), "v_dir": str(v_dir), "dec_sig": dec_sig,
                 "v_exp": v_ck["exp"], "v_prov": v_ck["provenance"],
@@ -974,7 +984,7 @@ def _parse_and_validate_freeze_manifest(
                 k_rounds=k_rnd, use_rem=u_rem, reciprocal_plan=r_pln, reciprocal_verify=r_ver,
                 calibrate_temp=0, temperature=temp, shift=None,
                 skip_thresh=sk_t, abs_thresh=ab_t, delta_thresh=dl_t, soft_lambda=sf_l,
-                no_backtrack=no_bt, use_ortho_first=use_of, arm_s_early_stop=es_s,
+                search_protocol=s_proto,
             )
             exec_plan.append((sp, ns))
 
@@ -1014,24 +1024,35 @@ def cmd_test_once(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: Comp
             ROOT / cfg["paths"]["ppnl_single_goal_dir"], data_dir, auth, seed=int(cfg["seed"]), project_root=ROOT
         )
         sp_stat = s_meta.get("split_status")
-        if isinstance(sp_stat, dict):
-            for req_sp in sorted(REQUIRED_SEALED_SPLITS):
-                if sp_stat.get(req_sp, {}).get("status") != "ok":
-                    raise ContractError(f"Required sealed split {req_sp} unavailable: {sp_stat.get(req_sp)}")
-            ok_splits = [sp for sp in ("test_id", "test_ood", "test_dense", "test_7x7")
-                         if sp_stat.get(sp, {}).get("status") == "ok"]
-        else:
-            ok_splits = ["test_id", "test_ood", "test_dense", "test_7x7"]
-        s_rows = [
-            r for sp in ok_splits
+        if not isinstance(sp_stat, dict):
+            sp_stat = {sp: {"status": "ok"} for sp in ("test_id", "test_ood", "test_dense", "test_7x7")}
+            s_meta["split_status"] = sp_stat
+        for req_sp in sorted(REQUIRED_SEALED_SPLITS):
+            if sp_stat.get(req_sp, {}).get("status") != "ok":
+                raise ContractError(f"Required sealed split {req_sp} unavailable: {sp_stat.get(req_sp)}")
+
+        up_path = ROOT / cfg["paths"]["upstream_executor"]
+        req_rows = [
+            r for sp in ("test_id", "test_ood")
             for r in load_split(data_dir, sp, mode="test_once", auth=auth, project_root=ROOT)
         ]
+        parity_by_split: Dict[str, Any] = {
+            "required_id_ood": audit_upstream_parity(collect_canonical_audit_cases(req_rows), up_path)
+        }
+        ok_splits = ["test_id", "test_ood"]
+        for opt_sp in ("test_dense", "test_7x7"):
+            if sp_stat.get(opt_sp, {}).get("status") != "ok":
+                continue
+            try:
+                opt_rows = load_split(data_dir, opt_sp, mode="test_once", auth=auth, project_root=ROOT)
+                parity_by_split[opt_sp] = audit_upstream_parity(collect_canonical_audit_cases(opt_rows), up_path)
+                ok_splits.append(opt_sp)
+            except Exception as exc:
+                sp_stat[opt_sp] = {"status": "unavailable", "reason": str(exc)}
         s_meta["ok_splits"] = ok_splits
-        s_meta["upstream_parity"] = audit_upstream_parity(
-            collect_canonical_audit_cases(s_rows), ROOT / cfg["paths"]["upstream_executor"]
-        )
+        s_meta["upstream_parity"] = parity_by_split
         _write_json(data_dir / "sealed_dataset_manifest.json", s_meta)
-        return s_meta, s_meta["upstream_parity"]
+        return s_meta, parity_by_split
 
     s_meta = _run_logged(
         ledger, "sealed_build_and_audit", "phase2", "sealed_data_build", torch.device("cpu"), _build_and_audit
@@ -1164,8 +1185,7 @@ def _build_parser() -> argparse.ArgumentParser:
         ("--calibrate-temp", {"type": int, "default": 1}), ("--temperature", {"type": float, "default": None}),
         ("--skip-thresh", {"type": float, "default": 0.85}), ("--abs-thresh", {"type": float, "default": 0.55}),
         ("--delta-thresh", {"type": float, "default": 0.15}), ("--soft-lambda", {"type": float, "default": 2.0}),
-        ("--no-backtrack", {"type": int, "default": 1}), ("--use-ortho-first", {"type": int, "default": 1}),
-        ("--arm-s-early-stop", {"type": int, "default": 1}), ("--shift", {"default": None}),
+        ("--search-protocol", {"default": "v3_multiscale"}), ("--shift", {"default": None}),
     )
     for flag, kw in eval_flags:
         pe.add_argument(flag, **kw)
