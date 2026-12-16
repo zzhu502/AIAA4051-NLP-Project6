@@ -217,20 +217,27 @@ def _check_ga_parity(
     loss_fn: Callable[[torch.nn.Module, Dict[str, Any], Optional[Dict[str, int]]], torch.Tensor],
     denoms: Dict[str, int],
 ) -> float:
-    """Zero-deepcopy GA parity check (stores CPU full grads; 3x lower GPU VRAM)."""
+    """Zero-deepcopy exact-FP32 GA parity check (MATH SDPA on CUDA; 3x lower VRAM)."""
     was_train = model.training
+    dev_cuda = next(model.parameters()).device.type == "cuda"
+    old_mm, old_cd = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
     model.eval()
     try:
-        model.zero_grad(set_to_none=True)
-        loss_fn(model, full_b, None).backward()
-        full_grads: Dict[int, torch.Tensor] = {
-            id(p): p.grad.detach().float().cpu().clone()
-            for p in model.parameters()
-            if p.grad is not None
-        }
-        model.zero_grad(set_to_none=True)
-        for bm in chunks:
-            loss_fn(model, bm, denoms).backward()
+        if dev_cuda:
+            torch.backends.cuda.matmul.allow_tf32 = False
+            torch.backends.cudnn.allow_tf32 = False
+        ctx = torch.nn.attention.sdpa_kernel(torch.nn.attention.SDPBackend.MATH)
+        with ctx:
+            model.zero_grad(set_to_none=True)
+            loss_fn(model, full_b, None).backward()
+            full_grads: Dict[int, torch.Tensor] = {
+                id(p): p.grad.detach().float().cpu().clone()
+                for p in model.parameters()
+                if p.grad is not None
+            }
+            model.zero_grad(set_to_none=True)
+            for bm in chunks:
+                loss_fn(model, bm, denoms).backward()
         diff_sq = norm_sq = 0.0
         for p in model.parameters():
             g1 = full_grads.get(id(p))
@@ -245,6 +252,8 @@ def _check_ga_parity(
             norm_sq += float(torch.sum(g1.double() ** 2).item())
         return float(math.sqrt(diff_sq) / (math.sqrt(norm_sq) + 1e-12))
     finally:
+        torch.backends.cuda.matmul.allow_tf32 = old_mm
+        torch.backends.cudnn.allow_tf32 = old_cd
         model.zero_grad(set_to_none=True)
         model.train(was_train)
 
