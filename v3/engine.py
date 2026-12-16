@@ -29,7 +29,7 @@ from .model import (
 )
 from .prompts import (
     OUT_CELL_IDX, cell_to_canvas_idx, choose_shift, encode_action_target_ids,
-    encode_prompt_with_spans, format_action_delta, format_official_verdict,
+    encode_prompt_with_spans, format_action_delta, format_official_verdict, format_unary_delta,
 )
 
 
@@ -89,7 +89,8 @@ def prepare_planner_examples(
             er = r["exec_result"]
             fb = format_official_verdict(er["valid"], er["step"], er["reason"])
             if use_rem and er["reason"] == "goal_not_reached":
-                rem = format_action_delta(tuple(er["last_safe_position"]), task.goal)
+                rem_fn = format_unary_delta if repr_mode == "alpha_unary" else format_action_delta
+                rem = rem_fn(tuple(er["last_safe_position"]), task.goal)
         enc = encode_prompt_with_spans(
             tokenizer, task, ttype, repr_mode=repr_mode, shift=sh,
             candidate=r.get("candidate_actions"), feedback=fb, rem_text=rem,
@@ -370,6 +371,7 @@ def calibrate_verifier_temperature(
                 n += int(b["outcome_idx"].shape[0])
             (tot / max(1, n)).backward()
             opt.step()
+            verifier.log_temperature.data.clamp_(min=0.0)
         return float(torch.exp(verifier.log_temperature).detach().item())
     finally:
         for p in verifier.parameters():
@@ -496,8 +498,9 @@ def run_arm_e_one(
 
     for rnd in range(1, max_rounds + 1):
         fb = format_official_verdict(cur_r.valid, cur_r.step, cur_r.reason)
+        rem_fn = format_unary_delta if repr_mode == "alpha_unary" else format_action_delta
         rem = (
-            format_action_delta(cur_r.last_safe_position, task.goal)
+            rem_fn(cur_r.last_safe_position, task.goal)
             if (use_rem and cur_r.reason == "goal_not_reached")
             else None
         )
@@ -611,6 +614,8 @@ def run_arm_s_one(
                 if (cur_p.reason == "goal_not_reached" and cur_p.endpoint_conf >= rem_conf_thresh)
                 else None
             )
+            if rem is not None and repr_mode == "alpha_unary":
+                rem = rem.split()[0]
             ids, mask, cpos = _enc_planner_one(
                 planner_tokenizer, task, "repair" if use_r_prompt else "generate", repr_mode, device,
                 cand=cur_c if use_r_prompt else None, fb=cur_p.verdict_str if use_r_prompt else None,

@@ -75,6 +75,21 @@ def format_action_delta(src: Coord, dst: Coord) -> str:
     return " ".join(parts) if parts else "at_goal"
 
 
+def format_unary_delta(src: Coord, dst: Coord) -> str:
+    """Compositional unary action-basis displacement (zero OOD digits on 7x7+)."""
+    dr, dc = dst[0] - src[0], dst[1] - src[1]
+    toks: List[str] = []
+    if dr < 0:
+        toks.extend(["up"] * (-dr))
+    elif dr > 0:
+        toks.extend(["down"] * dr)
+    if dc < 0:
+        toks.extend(["left"] * (-dc))
+    elif dc > 0:
+        toks.extend(["right"] * dc)
+    return " ".join(toks) if toks else "at_goal"
+
+
 def cell_to_canvas_idx(coord: Coord, shift: Coord) -> int:
     r, c = coord[0] + shift[0], coord[1] + shift[1]
     if not (0 <= r < CANVAS_SIZE and 0 <= c < CANVAS_SIZE):
@@ -108,6 +123,19 @@ def render_alpha(task: TaskView) -> str:
     return f"{walls}. Obs: {obs_str}."
 
 
+def render_alpha_unary(task: TaskView) -> str:
+    """Digit-free unary action-basis relative frame (eliminates OOD '6' collapse on 7x7)."""
+    sr, sc = task.start
+    w_up = " ".join(["up"] * sr) if sr else "none"
+    w_dn = " ".join(["down"] * (task.height - 1 - sr)) if (task.height - 1 - sr) else "none"
+    w_lt = " ".join(["left"] * sc) if sc else "none"
+    w_rt = " ".join(["right"] * (task.width - 1 - sc)) if (task.width - 1 - sc) else "none"
+    walls = f"Walls: up={w_up}; down={w_dn}; left={w_lt}; right={w_rt}"
+    obs = sorted(task.obstacles(), key=lambda p: (manhattan(task.start, p), p[0], p[1]))
+    obs_str = "; ".join(format_unary_delta(task.start, p) for p in obs) if obs else "none"
+    return f"{walls}. Obs: {obs_str}."
+
+
 def format_official_verdict(valid: bool, step: Optional[int], reason: Optional[str]) -> str:
     """Canonical official verdict format required by Project 6 spec."""
     if valid:
@@ -131,15 +159,19 @@ def render_prompt(
     if repr_mode == "beta":
         canvas, s_idx, g_idx = render_beta_canvas(task, shift)
         grid_part = f"Grid: {canvas}"
-    elif repr_mode == "alpha":
+    elif repr_mode in ("alpha", "alpha_unary"):
         if task_type == "verify":
             raise ContractError("Verifier requires repr_mode='beta' (9x9 canvas).")
-        grid_part = render_alpha(task)
+        grid_part = render_alpha_unary(task) if repr_mode == "alpha_unary" else render_alpha(task)
         s_idx, g_idx = cell_to_canvas_idx(task.start, shift), cell_to_canvas_idx(task.goal, shift)
     else:
         raise ContractError(f"Unknown repr_mode {repr_mode!r}")
 
-    goal_delta = format_action_delta(task.start, task.goal)
+    goal_delta = (
+        format_unary_delta(task.start, task.goal)
+        if repr_mode == "alpha_unary"
+        else format_action_delta(task.start, task.goal)
+    )
     if task_type == "generate":
         return f"Task: generate. {grid_part} Goal: {goal_delta}", s_idx, g_idx
     cand_str = " ".join(candidate or ())

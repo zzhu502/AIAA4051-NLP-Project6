@@ -190,12 +190,20 @@ def test_p0_05_p0_06_p1_06_p1_07_seed_verifier_exact_ga_and_twins_zero_suffix_gr
     assert float(captured["out"]["step_logits"].grad[1, 2].abs().max().item()) == 0.0
     assert float(captured["out"]["end_logits"].grad[1].abs().max().item()) == 0.0
 
-    # P1-06: calibrate_verifier_temperature restores original requires_grad & mode.
+    # P1-06: calibrate_verifier_temperature restores original requires_grad & mode, and clamps T >= 1.0 (anti-overfit).
     v_cal = copy.deepcopy(v_a).train()
     orig_req = [p.requires_grad for p in v_cal.parameters()]
     temp_val = calibrate_verifier_temperature(v_cal, [bf], steps=3)
-    assert temp_val > 0.0 and v_cal.training is True
+    assert temp_val >= 1.0 and v_cal.training is True
     assert [p.requires_grad for p in v_cal.parameters()] == orig_req
+
+    # Digit-free alpha_unary check on 7x7 corner-to-corner (|dr|=6, |dc|=6): zero OOD digits!
+    from v3.prompts import render_prompt
+    t7_far = TaskView(7, 7, tuple(tuple(1 if (r, c) in {(1, 1), (3, 3)} else 0 for c in range(7)) for r in range(7)), (0, 0), (6, 6))
+    txt_u, _, _ = render_prompt(t7_far, "generate", repr_mode="alpha_unary")
+    assert not any(ch.isdigit() for ch in txt_u), f"alpha_unary emitted OOD digits: {txt_u}"
+    enc_u = encode_prompt_with_spans(tok, t7_far, "generate", repr_mode="alpha_unary")
+    assert 10 < len(enc_u.input_ids) <= 256
 
 
 def test_p0_07_non_finite_grad_skip_and_p0_08_pilot_mandatory_and_p1_14_exact_steps() -> None:
