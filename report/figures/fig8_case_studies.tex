@@ -1,0 +1,120 @@
+% Figure 8: Verified Sealed Case Studies — (a) Zero-Shot 7x7 Rescue & (b) Sole ID Coverage Miss
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.48, every node/.style={font=\rmfamily}]
+
+% ==================== PANEL (a): test_7x7_g_021 ====================
+\begin{scope}[xshift=0cm]
+\node[font=\rmfamily\scriptsize\bfseries, color=navycol, anchor=south] at (5.6, 5.45)
+    {(a) $7\times 7$ Rescue (\texttt{test\_7x7\_g\_021}, $|dc|{=}6$, $L^*{=}10$)};
+
+% 7x7 grid: 0-based (r,c) -> tikz (c, 4.5 - r*0.72)
+\foreach \r in {0,...,6} {
+    \node[font=\rmfamily\fontsize{5.8}{6.5}\selectfont, color=slatecol] at (-0.42, 4.5 - \r*0.72) {\r};
+    \foreach \c in {0,...,6} {
+        \fill[white, draw=slatecol!45, line width=0.35pt]
+            (\c*0.72 - 0.36, 4.5 - \r*0.72 - 0.36) rectangle (\c*0.72 + 0.36, 4.5 - \r*0.72 + 0.36);
+    }
+}
+\foreach \c in {0,...,6} {
+    \node[font=\rmfamily\fontsize{5.8}{6.5}\selectfont, color=slatecol] at (\c*0.72, 5.10) {\c};
+}
+% Verified obstacles: (0,1), (2,2), (2,3), (3,6), (4,5)
+\foreach \r/\c in {0/1, 2/2, 2/3, 3/6, 4/5} {
+    \fill[navycol!85, draw=navycol]
+        (\c*0.72 - 0.36, 4.5 - \r*0.72 - 0.36) rectangle (\c*0.72 + 0.36, 4.5 - \r*0.72 + 0.36);
+}
+% Start (2,0) and Goal (4,6)
+\node[circle, fill=ambercol, text=white, inner sep=1.2pt, font=\rmfamily\fontsize{5.8}{6}\selectfont\bfseries]
+    at (0*0.72, 4.5 - 2*0.72) {S};
+\node[star, star points=5, star point ratio=2.2, fill=tealcol, text=white, inner sep=0.6pt,
+      font=\rmfamily\fontsize{5.2}{5.5}\selectfont\bfseries]
+    at (6*0.72, 4.5 - 4*0.72) {G};
+
+% Direct G: D D R R R R R R -> hits (4,5) at step 7
+\draw[crimsoncol, line width=1.15pt, densely dashed, ->, >=Stealth]
+    (0*0.72, 4.5 - 2*0.72) -- (0*0.72, 4.5 - 4*0.72) -- (5*0.72 - 0.10, 4.5 - 4*0.72);
+\node[crimsoncol, font=\rmfamily\scriptsize\bfseries] at (5*0.72, 4.5 - 4*0.72) {$\times$};
+
+% Arm S Final (Cand #4): D D R R R R D R R U -> optimal L=10
+\draw[tealcol!90!black, line width=1.45pt, ->, >=Stealth]
+    (0*0.72 + 0.12, 4.5 - 2*0.72 - 0.10)
+    -- (0*0.72 + 0.12, 4.5 - 4*0.72 - 0.12)
+    -- (4*0.72, 4.5 - 4*0.72 - 0.12)
+    -- (4*0.72, 4.5 - 5*0.72)
+    -- (6*0.72, 4.5 - 5*0.72)
+    -- (6*0.72, 4.5 - 4*0.72 - 0.28);
+
+% Annotation box
+\node[draw=tealcol!55, fill=softbg, rounded corners=2pt, align=left, anchor=north west,
+      font=\rmfamily\fontsize{5.8}{7.1}\selectfont, inner sep=3.5pt, text width=3.5cm] at (5.05, 4.86) {
+    \textbf{\color{crimsoncol}Direct $G$ (same-disp.\ coll.):}\\
+    \texttt{D D R R R R R R} ($\Delta{=}(+2,+6)$)\\
+    Hits $(4,5)$ at step~7.\\[2.5pt]
+    \textbf{\color{navycol}2D-NTM Verifier (0 exec):}\\
+    Tracks $(3,0){\to}\dots{\to}(4,5)$\\
+    \texttt{invalid|step=7|collision}\\
+    $P(\text{valid}) = 0.000015$\\[2.5pt]
+    \textbf{\color{tealcol!85!black}Arm~S Final (Cand.\ \#4):}\\
+    \texttt{D D R R R R D R R U}\\
+    $P(\text{valid}) = 0.999906$\\
+    Valid \& optimal ($L{=}L^*{=}10$)
+};
+\end{scope}
+
+% ==================== PANEL (b): test_id_g_029 ====================
+\begin{scope}[xshift=14.8cm]
+\node[font=\rmfamily\scriptsize\bfseries, color=crimsoncol, anchor=south] at (5.5, 5.45)
+    {(b) Sole ID Failure (\texttt{test\_id\_g\_029}, $M{=}2$, $L^*{=}10$)};
+
+% 6x6 grid: 0-based (r,c) -> tikz (c*0.84, 4.44 - r*0.84)
+\foreach \r in {0,...,5} {
+    \node[font=\rmfamily\fontsize{5.8}{6.5}\selectfont, color=slatecol] at (-0.48, 4.44 - \r*0.84) {\r};
+    \foreach \c in {0,...,5} {
+        \fill[white, draw=slatecol!45, line width=0.35pt]
+            (\c*0.84 - 0.42, 4.44 - \r*0.84 - 0.42) rectangle (\c*0.84 + 0.42, 4.44 - \r*0.84 + 0.42);
+    }
+}
+\foreach \c in {0,...,5} {
+    \node[font=\rmfamily\fontsize{5.8}{6.5}\selectfont, color=slatecol] at (\c*0.84, 5.10) {\c};
+}
+% Verified obstacles: (3,1), (3,3), (4,2), (4,4)
+\foreach \r/\c in {3/1, 3/3, 4/2, 4/4} {
+    \fill[navycol!85, draw=navycol]
+        (\c*0.84 - 0.42, 4.44 - \r*0.84 - 0.42) rectangle (\c*0.84 + 0.42, 4.44 - \r*0.84 + 0.42);
+}
+% Start (5,2) and Goal (4,3)
+\node[circle, fill=ambercol, text=white, inner sep=1.2pt, font=\rmfamily\fontsize{5.8}{6}\selectfont\bfseries]
+    at (2*0.84, 4.44 - 5*0.84) {S};
+\node[star, star points=5, star point ratio=2.2, fill=tealcol, text=white, inner sep=0.6pt,
+      font=\rmfamily\fontsize{5.2}{5.5}\selectfont\bfseries]
+    at (3*0.84, 4.44 - 4*0.84) {G};
+
+% True optimal L*=10 route (dotted gray-teal): L L U U U R R R R D D L
+\draw[tealcol!75, line width=1.1pt, dotted, ->, >=Stealth]
+    (2*0.84, 4.44 - 5*0.84) -- (0*0.84, 4.44 - 5*0.84) -- (0*0.84, 4.44 - 2*0.84)
+    -- (5*0.84, 4.44 - 2*0.84) -- (5*0.84, 4.44 - 5*0.84) -- (3*0.84, 4.44 - 5*0.84)
+    -- (3*0.84, 4.44 - 4*0.84 - 0.30);
+
+% Direct G: L U U R R D -> hits (3,1) at step 3
+\draw[crimsoncol, line width=1.15pt, densely dashed, ->, >=Stealth]
+    (2*0.84, 4.44 - 5*0.84 + 0.10) -- (1*0.84, 4.44 - 5*0.84 + 0.10) -- (1*0.84, 4.44 - 3*0.84 - 0.15);
+\node[crimsoncol, font=\rmfamily\scriptsize\bfseries] at (1*0.84, 4.44 - 3*0.84) {$\times$};
+
+% Annotation box
+\node[draw=crimsoncol!45, fill=softbg, rounded corners=2pt, align=left, anchor=north west,
+      font=\rmfamily\fontsize{5.8}{7.1}\selectfont, inner sep=3.5pt, text width=3.5cm] at (5.00, 4.86) {
+    \textbf{\color{navycol}Extreme Detour Geometry:}\\
+    Goal $(4,3)$ boxed on 3 sides;\\
+    Manhattan $M{=}2$ vs.\ $L^*{=}10$ ($+8$).\\[2.5pt]
+    \textbf{\color{crimsoncol}Direct $G$ \& All 8 Cands:}\\
+    Direct $G$ (\texttt{L U U R R D}) hits $(3,1)$ at step~3. All 8 Arm~S candidates have $L{\le}6$ (never reaching row~2).\\[2.5pt]
+    \textbf{\color{tealcol!85!black}Verifier Integrity (0 Err):}\\
+    All 8 invalid candidates rejected ($\max P < 10^{-4}$; 0 false accept).
+};
+\end{scope}
+
+\end{tikzpicture}
+\caption{Verified trajectories from frozen predictions. (a) On \texttt{test\_7x7\_g\_021}, step~7 hits $(4,5)$ despite matching net displacement; Arm~S recovers the optimal 10-step detour. (b) On \texttt{test\_id\_g\_029}, all eight candidates have at most six moves while the shortest valid route requires ten.}
+\label{fig:8}
+\end{figure}

@@ -1,424 +1,446 @@
 \documentclass{article}
-
-% Official AIAA 4051 NeurIPS 2026 style
 \usepackage[empty,final]{neurips_2026_for_aiaa4051}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{hyperref}
-\usepackage{url}
+\renewcommand{\ttdefault}{pcr}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{amsfonts}
-\usepackage{amsmath}
-\usepackage{amssymb}
-\usepackage{mathtools}
-\usepackage{nicefrac}
+\usepackage{multirow}
+\usepackage{enumitem}
 \usepackage{microtype}
 \usepackage{xcolor}
-\usepackage{graphicx}
-\usepackage{enumitem}
-\usepackage{multirow}
-\usepackage{makecell}
-\usepackage{tcolorbox}
-\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,backgrounds,fit,patterns,shapes.geometric}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
 \usepackage{pgfplots}
 \usetikzlibrary{pgfplots.groupplots}
 \pgfplotsset{compat=1.18}
-\usepackage[capitalize,noabbrev]{cleveref}
+\usepackage[hidelinks]{hyperref}
 
-% Harmonized color palette for figures, badges, and tables
 \definecolor{navycol}{HTML}{1B3B6F}
 \definecolor{tealcol}{HTML}{0E7C7B}
-\definecolor{ambercol}{HTML}{D97706}
+\definecolor{ambercol}{HTML}{C27803}
 \definecolor{crimsoncol}{HTML}{B91C1C}
-\definecolor{purplecol}{HTML}{6D28D9}
 \definecolor{slatecol}{HTML}{475569}
+\definecolor{softbg}{HTML}{F4F7FA}
 
-\hypersetup{
-    colorlinks=true,
-    linkcolor=navycol,
-    citecolor=tealcol,
-    urlcolor=navycol
-}
+\raggedbottom
+\setlength{\emergencystretch}{1em}
+\setlength{\parskip}{4.6pt plus 1pt minus 1pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6.5pt plus 2pt minus 2pt}
 
+\newcommand{\code}[1]{{\small\texttt{#1}}}
 \newcommand{\best}[1]{\textbf{#1}}
-\newcommand{\sig}[1]{\textbf{\textcolor{tealcol!85!black}{#1}}}
-\newcommand{\signeg}[1]{\textbf{\textcolor{crimsoncol!85!black}{#1}}}
-\newcommand{\cpat}{\textsc{CPAT}}
-\setlength{\textfloatsep}{9.5pt plus 2pt minus 2pt}
-\setlength{\intextsep}{9.5pt plus 2pt minus 2pt}
+\newcommand{\sig}[1]{\textbf{\textcolor{tealcol!90!black}{#1}}}
+\newcommand{\signeg}[1]{\textbf{\textcolor{crimsoncol}{#1}}}
+
+\makeatletter
+\newcommand{\methodfig}[2]{%
+    \par\vspace{1.5pt}\noindent\begin{minipage}{\linewidth}%
+    \centering\includegraphics[width=0.96\linewidth]{figures/f#1.pdf}%
+    \def\@captype{figure}\caption{#2}\label{fig:#1}%
+    \end{minipage}\par\vspace{1.5pt}%
+}
+\makeatother
 
 \title{Decoupled 2D-Grounded Generate--Verify--Repair for\\Zero-Executor Small-LM Grid Path Planning}
 
 \author{%
-  Zihong Zhu (\texttt{50026640})$^*$ \quad Yiyang Cai (\texttt{50026949})$^*$ \quad Kedao Feng (\texttt{50026030})$^*$ \\
-  AI Thrust, Information Hub, HKUST (Guangzhou) \\
-  \texttt{\{zzhu502, ycai514, kfeng005\}@connect.hkust-gz.edu.cn} \\
-  \texttt{AIAA 4051 Natural Language Processing --- Final Project (Project 6)} \\
-  {\normalfont\footnotesize $^*$Equal contribution (33.3\% each; see Author Contributions).}
+  \small Zihong Zhu (50026640)$^*$ \quad Yiyang Cai (50026949)$^*$ \quad Kedao Feng (50026030)$^*$\\
+  AI Thrust, Information Hub, HKUST (Guangzhou)\\
+  \texttt{\{zzhu502, ycai514, kfeng005\}@connect.hkust-gz.edu.cn}\\
+  AIAA 4051 Natural Language Processing --- Final Project (Project 6)\\
+  \footnotesize $^*$Equal contribution (33.3\% each).
 }
 
 \begin{document}
-
 \maketitle
 
 \begin{abstract}
-Compact language models trained on natural-language grid path planning under strict data budgets ($\le 4{,}000$ examples, $\le 3$ epochs) face three structural failure modes: (i) map-blind net-displacement shortcuts in verification that collapse obstacle-collision localization; (ii) delayed-collision prefix lock-in during greedy or naive repair; and (iii) Arabic-digit vocabulary collapse when extrapolating zero-shot from $6\times 6$ grids to unseen $7\times 7$ spans. We present a modular, decoupled two-module \emph{Generate--Verify--Repair} (GVR) architecture ($\sim$333M total parameters, zero hardcoded map-physics rules in neural decoding) built through a continuous two-stage engineering progression on single-goal PPNL under strict $D_4$ 8-symmetry environment isolation. After selecting \texttt{google-t5/t5-base} on \texttt{dev} over \texttt{google/flan-t5-base} and \texttt{facebook/bart-base}, we pair a dedicated \textbf{\texttt{SpatialPlanner}} ($\sim$223M, trained on $2{,}600$ Generate + $400$ Repair examples with a digit-free unary relative spatial frame \texttt{alpha\_unary}) with an Encoder-Only \textbf{\texttt{GroundedSurvivalVerifier}} ($\sim$110M, $10.6$ ms/ex, trained on $920$ pure 4-edit single-error Verify examples) that tracks step-by-step cell distributions on a $9\times 9$ wall-framed canvas via learned $3\times 3$ \textbf{2D-NTM Shift-Attention}, FP32-locked \textbf{Factorized Survival-Hazard ($3L{+}2$)}, and training-only \textbf{Step-to-Cell grounding supervision} ($\lambda_{\text{cell}}{=}1.0$). Paired with stateless \textbf{Multi-Scale Adaptive \cpat{}} and \textbf{Reciprocal Planning}, our frozen system is evaluated once via an atomic \texttt{O\_CREAT|O\_EXCL} lock across four zero-overlap sealed splits (\texttt{test\_id}, double-error \texttt{test\_ood}, high-obstacle \texttt{test\_dense} [6--11 obstacles], and zero-shot \texttt{test\_7x7}). Strictly inside a runtime \texttt{forbid\_online\_executor()} guard, zero-executor \textbf{Arm~S} lifts 4-split end-to-end success from $73.75\%$ Direct~$G$ ($177/240$) to \textbf{95.00\%} ($228/240$: \textbf{98.3\% ID / 96.7\% OOD / 85.0\% Dense / 100.0\% $7\times 7$}), rescuing $51$ failures with \textbf{0 regressions}, \textbf{0 selection loss}, and \textbf{100.0\%} ($320/320$) Verify Macro-F1 ($160/160$ joint step+reason), while solving \textbf{5/5} unseen $|d|{=}6$ $7\times 7$ tasks and \textbf{98.3\%} double-error Controlled Repair. A controlled single-factor ablation removing only Step-to-Cell supervision ($\lambda_{\text{cell}}{=}1.0 \to 0.0$) collapses Verify F1 to $58.3\%$--$61.9\%$, drops Arm~S by $-16.7$ to $-28.3$ pp across all four splits (all 95\% $D_4$-clustered Bootstrap CIs $>0$), incurs $40$ selection losses, and slows Arm~S $3.04\times$ ($170.3 \to 517.0$ ms/ex). All cumulative project compute---including Stage-1 unified exploration ($7.15$ GPU-h) and Stage-2 decoupled architecture plus 16-job sealed evaluation ($1.41$ GPU-h)---totals \textbf{$\approx$8.56 / 20.0 GPU-h} on one instructor-approved RTX~4060~Ti~8GB (Gate~4 peak VRAM \textbf{1.35 / 1.78 GiB}).
+A plan can have the right net displacement and still hit an obstacle. This makes grid navigation a useful test of whether a small language model can identify where a plan fails and use that information to repair it. We study this question on single-goal grids from PPNL under strict data ($\le 4{,}000$ examples), training ($\le 3$ epochs), and compute ($\le 20$ GPU-hours) caps. Our Generate--Verify--Repair system pairs a T5-based planner ($\sim$223M) with a decoupled encoder-only neural verifier ($\sim$110M) trained to track the cell visited or attempted at each step. When the verifier detects a failure, the planner revises the offending move or reconsiders an earlier turn. Across 240 planning tasks in four held-out splits, the system solved 228 tasks (95.00\%) without calling a symbolic executor during inference, up from 177 (73.75\%) with direct generation, matching an executor-guided arm on every split. In a separate controlled evaluation, the repair model corrected 59 of 60 plans containing two injected errors after training only on single-error repairs. Removing step-to-cell supervision collapsed collision and out-of-bounds localization from 100\% to 0\%, reduced end-to-end success to 72.92\%, and increased mean latency $3.04\times$ from 170.3 to 517.0 ms per task. In all 12 tasks the full system failed to solve, the search produced no valid candidate, pointing to candidate coverage on long detours rather than verifier error as the remaining bottleneck.
 \end{abstract}
 
 % ============================================================================
 \section{Introduction}
-\label{sec:intro}
+Consider two plans with the same net displacement of two cells down and six cells to the right. One reaches the goal, while the other crosses an obstacle on the way. A verifier that checks only the final displacement will give both plans the same verdict. To guide repair, it must also identify which move first fails and why. Single-goal grid navigation makes these distinctions concrete to evaluate because an executor can check each action against the map~\citep{aghzal2024can,valmeekam2023planbench}.
 
-Grounded spatial path planning from natural language offers a crisp diagnostic benchmark for multi-step reasoning in compact language models \citep{aghzal2024can,valmeekam2023planbench}. Although breadth-first search (BFS) solves $6\times 6$ grids trivially and provides optimal reference paths, the scientific question is whether small encoder--decoder models trained under tight data ($\le 4{,}000$ examples), pass ($\le 3$ epochs), and compute ($\le 20$ GPU-h) budgets can genuinely \emph{generate, verify, and repair} executable plans---especially without calling a symbolic simulator at test time.
+In a Generate--Verify--Repair (GVR) pipeline, feedback determines which parts of a plan the model revisits~\citep{madaan2023selfrefine,shinn2023reflexion,kambhampati2024llms}. A symbolic executor provides exact feedback whenever environment rules are accessible at test time. We ask how reliably a small language model can perform this role after learning from execution traces. We compare a learned verifier (Arm~S) against a symbolic executor (Arm~E) starting from the same initial plan: Arm~S inspects only the public map and proposed actions without calling the executor during online planning.
 
-Iterative \emph{Generate--Verify--Repair} (GVR) pipelines \citep{madaan2023selfrefine,shinn2023reflexion,kambhampati2024llms} separate two complementary evaluation regimes: \textbf{End-to-End (E2E)} planning starts from a model's own Round-0 generation $G$ on unseen layouts ($N{=}60$ per split), whereas \textbf{Controlled Repair} starts from externally corrupted candidates ($N{=}60$ per split---single-error on \texttt{test\_id}/\texttt{test\_dense}/\texttt{test\_7x7} and double-error on \texttt{test\_ood}). We center our study on three research questions:
-\begin{enumerate}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
-    \item \textbf{RQ1 (Spatial Grounding \& Zero-Executor Self-Verification):} Can a compact Encoder-Only neural verifier learn obstacle-aware step-by-step spatial tracking from pure single-error data---defeating the map-blind net-displacement shortcut---so zero-executor \textbf{Arm~S} matches executor-guided \textbf{Arm~E}?
-    \item \textbf{RQ2 (Multi-Scale Decoding vs.\ Prefix Lock-In):} How effectively does stateless \textbf{Multi-Scale Adaptive \cpat{}} paired with \textbf{Reciprocal Planning} overcome delayed-collision prefix lock-in and repair double-error OOD plans?
-    \item \textbf{RQ3 (Dense \& Zero-Shot $7\times 7$ Extrapolation):} Can a digit-free spatial representation (\texttt{alpha\_unary}) and $9\times 9$ wall-framed canvas trained strictly on $6\times 6$ grids generalize zero-shot to dense 6--11 obstacle maps and unseen $7\times 7$ coordinates ($|d|{=}6$), and what governs residual failures?
-\end{enumerate}
+Our project proceeded in two continuous stages. An initial unified single-checkpoint exploration (Stage~1) built the core executor, isolation, decoding, and accounting primitives, while diagnostic audits revealed three structural difficulties that motivate our decoupled Stage-2 design. First, a verifier can exploit the net-displacement shortcut above while autoregressive state-tracking traces incur high latency; we therefore separate planning from verification and supervise an encoder-only verifier's estimate of the agent's position at each step. Second, a collision often occurs several moves after a poor turn, so preserving the entire pre-collision prefix can lock out optimal paths; we let the planner branch at multiple prefix depths and also generate paths in reverse. Third, a $7\times 7$ grid permits a single-axis displacement of six cells, which never occurs on $6\times 6$ training grids; we represent distances by repeating direction tokens so longer offsets use familiar symbols.
 
-\paragraph{Continuous Two-Stage Engineering Progression.}
-Our final system emerged from a disciplined two-stage engineering lifecycle tracked in one continuous compute ledger. In \textbf{Stage~1} ($7.15$ GPU-h, archived in Git tag \texttt{stage1-unified}), we built five core infrastructure primitives reused throughout the project---a zero-dependency 1-based executor with Layer-2 AST parity against PPNL's official \texttt{executor-point-sg.py}, the \texttt{forbid\_online\_executor()} runtime guard, subword prefix-trie \cpat{} decoding, \texttt{sample\_id}-aligned cluster-Bootstrap scoring, and an append-only compute ledger---and explored standard single-checkpoint multitask Seq2Seq (\texttt{Flan-T5-base} + autoregressive state-tracking CoT). Pure training-set structural audits and \texttt{dev} diagnostics revealed four fundamental bottlenecks of unified Seq2Seq GVR: (i) $17.7\%$ $D_4$ rotational/reflectional layout equivalence ($656 \to 540$ canonical layouts in \texttt{1\_train\_set}); (ii) $60.2\%$ delayed single-substitution collisions with $49.9\%$ losing shortest-path recoverability if the pre-collision prefix is frozen; (iii) severe verification latency ($391$ ms/ex) and a mathematical net-displacement shortcut under canonical single edits ($\sum\Delta a_t \neq g-s$); and (iv) Arabic-digit vocabulary collapse on unseen $7\times 7$ spans ($|d|{=}6$).
-
-In \textbf{Stage~2} ($1.41$ GPU-h), we consolidated all Stage-1 primitives into a clean 8-module architecture (\texttt{v3/}, zero lines $>120$ chars, $23/23$ offline tests) under strict $D_4$-canonical environment isolation, introducing four targeted upgrades (\cref{fig:pipeline}):
-\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
-    \item \textbf{Decoupled Planning \& Encoder-Only 2D-NTM Verification ($\sim$333M total):} Separating \texttt{SpatialPlanner} (\texttt{T5-base}, $\sim$223M) from an Encoder-Only \texttt{GroundedSurvivalVerifier} ($\sim$110M, $10.6$ ms/ex) eliminates shared-encoder capacity conflict and cuts verification latency by $37\times$ vs.\ autoregressive CoT. Learned $3\times 3$ \textbf{2D-NTM Shift-Attention} (\texttt{F.unfold+bmm}, zero hardcoded \texttt{MOVES}) with \textbf{Factorized Survival-Hazard ($3L{+}2$)} and training-only \textbf{Step-to-Cell supervision} achieves \textbf{100.0\%} ($320/320$) Verify Macro-F1 and $160/160$ joint step+reason accuracy across all four unseen splits, while rejecting \textbf{104/104} real same-displacement collision candidates during Arm~S search.
-    \item \textbf{Digit-Free Spatial Displacement (\texttt{alpha\_unary}):} Encoding relative walls, obstacles, and goals as compositional unary action tokens eliminates unseen-digit \texttt{"6"} collapse, lifting zero-shot $7\times 7$ Arm~S from $66.7\%$ (E1 \texttt{T5-base}, $0/5$ on $|d|{=}6$) to \textbf{100.0\%} ($60/60$; \textbf{5/5} on $|d|{=}6$ and \textbf{31/31} on new $r/c{=}6$).
-    \item \textbf{Stateless Multi-Scale \cpat{} + Reciprocal Planning (\texttt{v3\_multiscale}):} Combining global ($j{=}0$), local ($k$), and rewind ($k{-}1, k{-}2$) branching, \texttt{no\_backtrack}, reverse-goal planning ($S \leftrightarrow G$), orthogonal first-step exploration, and calibrated early stopping ($P \ge 0.85$) lifts zero-executor Arm~S to \textbf{95.0\%} 4-split E2E SR (\textbf{98.3\% ID / 96.7\% OOD / 85.0\% Dense / 100.0\% $7\times 7$}), exactly matching symbolic-executor Arm~E with \textbf{0 regressions} and \textbf{0 selection loss}.
-    \item \textbf{Causal Grounding Ablation, Error Anatomy \& Transparent Efficiency:} Disabling only $\lambda_{\text{cell}}$ ($1.0 \to 0.0$) degrades Arm~S by $-16.7$ to $-28.3$ pp (all 95\% CIs $>0$, $40$ selection losses) and slows Arm~S $3.04\times$. All $12/240$ residual failures are candidate-coverage misses on multi-step detours ($0$ verifier errors). Total cumulative compute is \textbf{$\approx$8.56 / 20.0 GPU-h} (final Primary Full standalone training takes \textbf{5.7 min}, $0.095$ GPU-h; Gate~4 peak VRAM \textbf{1.35 / 1.78 GiB}).
-\end{itemize}
-
-\input{figures/fig1_pipeline}
+We organize the study around three questions. Can a learned verifier locate the first error and support planning as reliably as executor feedback on the evaluated grids? Can a planner trained only on single-error repairs handle two independently introduced edits? How does the system perform on denser maps and larger grids, and what kinds of paths remain difficult? Across four $D_4$-isolated held-out splits, neural verification and repair lifted end-to-end success from 73.75\% to 95.00\%, corrected 59 of 60 supplied double-error plans, and achieved 100\% zero-shot transfer on $7\times 7$ grids under a cumulative project budget of 8.56 of 20.0 GPU-hours.
 
 % ============================================================================
 \section{Related Work}
-\label{sec:related}
+\textbf{Grid planning and feedback.}
+PPNL benchmarks spatial-temporal grid navigation for language models~\citep{aghzal2024can}, while PlanBench evaluates action-state planning~\citep{valmeekam2023planbench}; both focus primarily on open-loop prompting or direct generation. Chain-of-thought prompting and ReAct expose intermediate reasoning or environment interaction~\citep{wei2022chain,yao2023react}, and Self-Refine and Reflexion revise outputs iteratively from feedback~\citep{madaan2023selfrefine,shinn2023reflexion}. However, unreliable self-feedback frequently degrades self-correction~\citep{huang2024cannot}. LLM-Modulo systems address this by pairing generators with external symbolic critics~\citep{kambhampati2024llms}. Rather than relying on an external critic at test time, we directly pit a learned 2D-grounded critic—whose spatial tracking adapts the differentiable shift operator of Neural Turing Machines~\citep{graves2014neural}—against the symbolic executor arm under matched search budgets.
 
-\paragraph{Grid Path Planning and LLM-Modulo Verification.}
-\citet{aghzal2024can} introduced PPNL to evaluate spatial-temporal reasoning on obstacle grids, showing that small fine-tuned language models degrade on unseen layouts and denser obstacles; PlanBench \citep{valmeekam2023planbench} similarly highlights planning failures under autoregressive decoding. \citet{kambhampati2024llms} advocate \emph{LLM-Modulo} architectures pairing neural generators with external critics, while \citet{huang2024cannot} demonstrate that unconstrained verbal self-correction \citep{madaan2023selfrefine,shinn2023reflexion,wei2022chain,yao2023react} rarely succeeds without grounded verification. Rather than relying on brittle free-form CoT or hardcoding grid physics inside the decoder, we construct a dedicated Encoder-Only neural verifier inspired by differentiable shift addressing in Neural Turing Machines \citep{graves2014neural}, and benchmark it strictly inside \texttt{forbid\_online\_executor()} against a deterministic symbolic executor.
-
-\paragraph{Constrained Decoding, Verifier Reranking, and Compact Backbones.}
-Verifier reranking filters sampled candidates \citep{cobbe2021training}, whereas lexically and finite-state constrained decoding \citep{hokamp2017lexically,post2018fast,willard2023efficient} restricts token-level grammar. Because failing small-LM plans are usually already syntactically valid, static grammar alone cannot prevent repetition; prefix-action tabu edges (\cpat{}) combined with multi-scale prefix rewinding force branching at or before the causal failure point. Following the course protocol, we explicitly distinguish and benchmark three compact open encoder--decoder backbones---\texttt{google-t5/t5-base} \citep{raffel2020t5}, \texttt{google/flan-t5-base} \citep{chung2024flant5}, and \texttt{facebook/bart-base} \citep{lewis2020bart}---never silently conflating T5 and Flan-T5.
+\textbf{Candidate selection and constrained decoding.}
+Trained verifiers can select among sampled candidate solutions~\citep{cobbe2021training}, and lexical or finite-state constraints restrict decoder outputs to valid grammars~\citep{hokamp2017lexically,post2018fast,willard2023efficient}. In grid planning, a syntactically valid action can still enter an obstacle. We therefore condition decoding constraints on the predicted failure step and prefix context rather than syntax alone. Following the benchmark protocol, we compare T5, Flan-T5, and BART as distinct encoder--decoder backbones~\citep{raffel2020t5,chung2024flant5,lewis2020bart}.
 
 % ============================================================================
 \section{Methodology}
-\label{sec:method}
+We compare two isolated sources of feedback for the same planner (Figure~\ref{fig:1}).
 
-\subsection{Strict 1-Based Executor, \texorpdfstring{$D_4$}{D4} Isolation, and Anti-Leakage Data Protocol}
-\label{sec:data}
+\methodfig{1}{The two arms share the initial plan and exchange no feedback. Arm~S runs inside \code{forbid\_online\_executor()}.}
 
-A single-goal grid task is $\mathcal{G} = (H, W, \mathcal{O}, s, g)$ with 0-based cells and canonical actions $\mathcal{A} = \{\texttt{up}, \texttt{down}, \texttt{left}, \texttt{right}\}$. Our zero-dependency executor (\texttt{v3/grid.py}) simulates $a = (a_1,\dots,a_L)$ with strict 1-based first-error indexing, stopping immediately on \texttt{illegal\_action}, \texttt{out\_of\_bounds}, \texttt{collision}, or terminal \texttt{goal\_not\_reached} ($t{=}L{+}1$), and enforces runtime isolation via Python's \texttt{ContextVar} guard \texttt{forbid\_online\_executor()}. Automated Layer-2 AST auditing extracts \texttt{is\_goal()} directly from pinned upstream PPNL \texttt{executor-point-sg.py} (commit \texttt{5fd0376f}, SHA-256 \texttt{37546262...}) and confirms \textbf{100\% return-code parity} across all $5{,}640$ pre-lock canonical plans and all $1{,}260$ sealed canonical plans ($630$ ID+OOD, $315$ Dense, $315$ $7\times 7$), plus all $3{,}840$ final model predictions (synthetic \texttt{jump} extensions---$100$ explore, $100$ sealed---are audited separately by our strict executor since upstream \texttt{is\_goal} ignores unknown words).
+\subsection{Data construction and environment-level splits}
+\textbf{Tasks and labels.}
+Each single-goal PPNL task specifies a grid, obstacle cells, a start cell $s$, and a goal cell $g$. A plan is a sequence of \code{up}, \code{down}, \code{left}, and \code{right} moves. Valid verification examples include both shortest paths and feasible paths with a two-step detour. Invalid candidates are constructed by substituting, deleting, or inserting one action, or by truncating early. We execute each candidate to label its first failure: a collision, out-of-bounds move, or illegal token is indexed from step~1, while a legal sequence of length $L$ missing the goal receives \code{goal\_not\_reached} at $L+1$. Coordinates are zero-based; Appendix~\ref{app:audit} details upstream executor parity checks.
 
-\paragraph{$D_4$ Canonicalization and Pre-Lock Zero-Sealed-Contact.}
-Each obstacle matrix is canonicalized across all 8 dihedral symmetries (4 rotations $\times$ 2 reflections) into \texttt{canonical\_env\_hash}. Prior to Gate~4 unlocking, \texttt{build-data} reads \emph{exclusively} \texttt{1\_train\_set\_6x6\_samples.json} ($11{,}971$ unique tasks $\ge 3$ steps across $540$ $D_4$ groups) and partitions it into $440$ \texttt{train}, $50$ \texttt{dev}, and $50$ \texttt{sealed\_reserve} $D_4$ groups. All other official PPNL files remain completely unread until atomic creation of \texttt{sealed\_test\_opened.lock} (\texttt{O\_CREAT|O\_EXCL}). At Gate~4, unseen $6\times 6$ $D_4$ groups are capacity-balanced into \texttt{test\_id} ($85$ pool / $83$ sampled $D_4$) and \texttt{test\_ood} ($84$ / $82$ $D_4$), alongside \texttt{test\_dense} ($150$ / $118$ $D_4$, 6--11 obstacles) and \texttt{test\_7x7} ($109$ / $95$ $D_4$). Independent recomputation verifies \textbf{0 pairwise $D_4$ overlap across all 15 split pairs} of the six Stage-2 splits.
+\textbf{Separating environments.}
+We group obstacle layouts that coincide under any of the eight rotations and reflections of the square ($D_4$). All tasks sharing a canonical layout belong to one group regardless of start and goal. From 540 canonical groups in the initial $6\times 6$ training file (collapsed from 656 raw layouts), we allocate 440 to training, 50 to development, and 50 to reserve. Final evaluation comprises two $6\times 6$ splits (ID and OOD), a denser $6\times 6$ split with 6--11 obstacles (Dense), and a $7\times 7$ split. No two of the six Stage-2 training, development, and evaluation splits share a canonical $D_4$ layout.
 
-\paragraph{Master 4,000-Example Pool and Reference-Relative Double Errors.}
-From the $440$ \texttt{train} $D_4$ groups we construct a frozen 4,000-example master pool enforced across all 27 Stage-2 training runs by a real-grid-verified \texttt{training\_union\_registry.jsonl}: $2{,}600$ Generate (stratified $60/28/12\%$ across \texttt{RF\_valid} / \texttt{RF\_fail\_reorder} / \texttt{RF\_fail\_detour}, anchors Row-First for \texttt{RF\_valid} and deterministic min-turn shortest paths for \texttt{RF\_fail\_*}), $400$ canonical 4-edit single-error Repair, and $1{,}000$ Verify ($250$ optimal valid including $80$ valid-half Twins, $250$ feasible non-optimal round-trip valid of length $L^*{+}2$, $420$ canonical 4-edit single-error invalid, and $80$ exploratory single-\texttt{adjacent\_swap} invalid). Crucially, \textbf{all formal frozen models use strictly the 3,920-row pure 4-edit subset (920 Verify, 0 Swap invalid)}; the $+80$ exploratory Swap Twins were tested only in Phase-1 OOF probes and remain counted inside the $4{,}000$ Stage-2 union cap. Every evaluation split (\texttt{dev}, \texttt{test\_id}, \texttt{test\_ood}, \texttt{test\_dense}, \texttt{test\_7x7}) contains $200$ examples ($60$ Generate, $80$ Verify [$40$ valid, $10{\times}4$ invalid], $60$ Repair [$15{\times}4$ invalid]). On \texttt{test\_ood}, double-error corruption applies two anchor-separated ($|a_1{-}a_2| \ge 2$), individually invalid edits to Verify and Repair candidates (End-to-End planning starts from scratch), exhaustively filtering out any candidate reachable in one edit from the \emph{designated reference path} (\textbf{0/100} reference-relative degeneration; $25/100$ lie one edit from an alternative equal-length shortest path).
+\textbf{Training examples.}
+The Stage-2 pool contains 4,000 examples. The final models train on 3,920 examples: 2,600 generation, 400 single-error repair, and 920 verification examples (250 shortest valid paths, 250 two-step longer valid paths, and 420 single-edit invalid paths). The remaining 80 examples in the 4,000-example Stage-2 pool are adjacent-swap negatives used only in exploratory checks. Generation tasks span grids where a row-first path succeeds (60\%), a shortest path needs a different move order (28\%), or a detour is required (12\%). Appendix~\ref{app:audit} states the exact scope of this accounting.
 
-\subsection{Digit-Free Spatial Representation (\texttt{alpha\_unary}) and \texorpdfstring{$9\times 9$}{9x9} Wall-Framed Canvas}
-\label{sec:repr}
+\textbf{Evaluation examples.}
+Each development or evaluation split contains 60 generation tasks, 80 verification examples (40 valid and 10 invalid per failure type), and 60 controlled repair examples (15 invalid per type). Invalid candidates contain one edit except on OOD, where we inject two edits at reference positions at least two steps apart, each invalidating the reference individually, and discard any candidate reachable by a single edit from that designated reference. Of the 100 retained OOD invalid candidates, 25 lie one edit from a different equal-length shortest path; the two-edit property therefore applies relative to the designated reference. Generation always starts from a clean grid without injected errors.
 
-Standard coordinate lists or Arabic-digit relative prompts fail to extrapolate when $7\times 7$ grids introduce unseen displacement \texttt{"6"} (never observed on $6\times 6$). For \texttt{SpatialPlanner}, we introduce \textbf{\texttt{alpha\_unary}} (\texttt{v3/prompts.py}), expressing start-centered wall distances, Manhattan-sorted obstacles, and goal displacement purely as compositional unary direction tokens (e.g., \texttt{Goal: down down right right right right right right}) with \texttt{max\_length=512}, \texttt{truncation=False}, and $0$ \texttt{UNK}. For \texttt{GroundedSurvivalVerifier}, we render a fixed \textbf{$9\times 9$ wall-framed canvas} (\texttt{W O B S G |}, exact 1 token/cell + 1 token \texttt{|}, stride $+10$, 4-shift $\{1,2\}^2$ in $6\times 6$ training and centered $(1,1)$ in evaluation and $7\times 7$) so every grid is enclosed by an unbroken \texttt{W} border where out-of-bounds coincides with entering \texttt{W}.
+\subsection{Digit-free spatial representation and wall-framed canvas}
+On a $6\times 6$ grid, the largest single-axis distance is five cells. The $7\times 7$ task in Figure~\ref{fig:2} requires a horizontal offset of six. Our \code{alpha\_unary} scheme encodes walls, obstacles (sorted by Manhattan distance), and the goal relative to the start by repeating direction words—encoding $+6$ columns as six copies of \code{right}. Inputs allow up to 512 tokens with truncation disabled and zero unknown tokens across all splits.
 
-\subsection{Decoupled \texttt{SpatialPlanner} and Encoder-Only 2D-NTM \texttt{GroundedSurvivalVerifier}}
-\label{sec:models}
+\methodfig{2}{Goal fields for \code{test\_7x7\_g\_021}. Brackets measure displacement; following the direction words directly hits an obstacle.}
 
-\paragraph{Module A: \texttt{SpatialPlanner} ($\sim$223M).}
-A dedicated \texttt{google-t5/t5-base} Seq2Seq model trained on $2{,}600\text{ G} + 400\text{ R}$ ($3.0$ epochs, \texttt{bf16}, \texttt{no\_repeat\_ngram\_size=0}). While exploratory Phase-1 probes evaluated auxiliary set-loss and 4-neighbor affordance heads on \texttt{dev}, pure \texttt{alpha\_unary} cross-entropy (\texttt{set\_lambda=0}, \texttt{aff\_lambda=0}) achieved superior \texttt{dev} and synthetic OOD generalization and is frozen in \texttt{p\_alpha\_unary\_400r}.
+The verifier reads a $9\times 9$ canvas bordered by explicit wall tokens (\code{W O B S G |}). Each cell occupies exactly one token and eight row separators yield a fixed stride of 10. During $6\times 6$ training we sample four canvas offsets in $\{1,2\}^2$, and fix offset $(1,1)$ at evaluation. Stepping into the wall border directly represents an out-of-bounds move on both $6\times 6$ and $7\times 7$ grids.
 
-\paragraph{Module B: \texttt{GroundedSurvivalVerifier} ($\sim$110M, $10.6$ ms/ex).}
-Extracting only the encoder and token embeddings of \texttt{T5-base} removes the entire 12-layer autoregressive decoder. Zero-initialized 2D $(r,c)$ canvas embeddings (\texttt{Canvas2DPosEmbed}) cure T5 relative-position bucket aliasing across vertical/diagonal neighbors. Let $E_{\text{grid}} \in \mathbb{R}^{81 \times d}$ and $H_{\text{steps}} \in \mathbb{R}^{L \times d}$ denote encoder hidden states aligned strictly to the 81 canvas tokens and $L$ candidate action tokens. Starting from $p^{(0)}_{\text{grid}} = \text{one\_hot}(s)$ on the $9\times 9$ canvas and $c_0 = G_{\text{mem}}[s]$, at each step $t = 1,\dots,L$ our \textbf{learned 2D-NTM $3\times 3$ Shift-Attention} (\texttt{v3/model.py}) updates:
+\subsection{Decoupled planner and spatial verifier}
+\textbf{SpatialPlanner.}
+We fine-tune T5-base ($\sim$223M parameters) for three epochs on generation and repair using bf16 and cross-entropy. Based on development validation, we disable auxiliary set and affordance losses for the selected planner (\code{p\_alpha\_unary\_400r}) and force \code{no\_repeat\_ngram\_size=0} so the decoder can repeat consecutive moves without suppression.
+
+\textbf{GroundedSurvivalVerifier.}
+The verifier keeps only the encoder and token embeddings of T5-base ($\sim$110M parameters), dropping the 12-layer decoder. Zero-initialized trainable 2D position embeddings disambiguate cells that share T5 relative-position buckets. In Figure~\ref{fig:3}, the frozen verifier tracks the agent's cell step by step and flags the blocked move at step~2 even though the candidate's net displacement matches the goal.
+
+\methodfig{3}{Frozen verifier (\code{e4\_v2\_ntm}) on \code{test\_ood\_g\_010}. Blue squares show cell probabilities $\ge 10^{-6}$ after each move; the cross marks the attempted obstacle cell. Coordinates exclude the gray wall frame.}
+
+Let $E_{\mathrm{grid}}\in\mathbb{R}^{81\times d}$ and $H_{\mathrm{steps}}\in\mathbb{R}^{L\times d}$ denote encoded cells and actions. We initialize $p_{\mathrm{grid}}^{(0)}=\mathrm{one\_hot}(s)$ and $c_0=G_{\mathrm{mem}}[s]$. Given step feature $s_t$ and previous context $c_{t-1}$, a recurrent controller predicts a $3\times 3$ shift distribution without hardcoded directional tables:
 \begin{align}
-    z_t &= \mathrm{GRU}_{192}\!\big([s_t;\, c_{t-1}],\, z_{t-1}\big), \qquad k^{(t)}_{3\times 3} = \mathrm{softmax}\!\big(W_{\text{shift}} z_t\big) \in \Delta^8, \label{eq:ntm_shift} \\
-    p^{(t)}_{\text{sh}} &= \mathrm{bmm}\!\big(k^{(t)}_{3\times 3},\; \mathrm{unfold}_{3\times 3}(p^{(t-1)}_{\text{grid}})\big), \qquad p^{(t)}_{\text{ntm}} = \big[p^{(t)}_{\text{sh}};\; \max(0, 1 - \mathbf{1}^\top p^{(t)}_{\text{sh}})\big], \label{eq:ntm_unfold} \\
-    a^{(t)} &= \log\!\big(\mathrm{clamp}(p^{(t)}_{\text{ntm}}, 10^{-7})\big) + 0.1\,\frac{Q(z_t) K_{\text{all}}^\top}{\sqrt{d_g}}, \qquad p^{(t)}_{\text{all}} = \mathrm{softmax}(a^{(t)}), \qquad c_t = p^{(t)}_{\text{all}} V_{\text{all}}. \label{eq:ntm_read}
+z_t &= \mathrm{GRU}_{192}([s_t\,;\,c_{t-1}],\, z_{t-1}), \qquad
+k_{3\times 3}^{(t)} = \mathrm{softmax}(W_{\mathrm{shift}} z_t), \label{eq:gru}\\
+p_{\mathrm{sh}}^{(t)} &= \mathrm{bmm}\!\big(k_{3\times 3}^{(t)},\, \mathrm{unfold}_{3\times 3}(p_{\mathrm{grid}}^{(t-1)})\big), \qquad
+p_{\mathrm{ntm}}^{(t)} = \big[p_{\mathrm{sh}}^{(t)}\,;\, \max(0,\, 1 - \mathbf{1}^\top p_{\mathrm{sh}}^{(t)})\big], \label{eq:shift}\\
+a^{(t)} &= \log\!\big(\mathrm{clamp}(p_{\mathrm{ntm}}^{(t)},\, 10^{-7})\big) + 0.1\,Q(z_t)K_{\mathrm{all}}^\top / \sqrt{d_g}, \nonumber\\
+p_{\mathrm{all}}^{(t)} &= \mathrm{softmax}(a^{(t)}), \qquad c_t = p_{\mathrm{all}}^{(t)} V_{\mathrm{all}}. \label{eq:read}
 \end{align}
-Crucially, $k^{(t)}_{3\times 3}$ is predicted entirely by the neural network without hardcoded action-to-direction mappings or obstacle checks (translation equivariance applies specifically to this shared shift operator, while encoder features retain boundary and content context).
+The shared $3\times 3$ shift operator is translation equivariant, while the encoder retains boundary and map context.
 
-\paragraph{FP32-Locked Factorized Survival-Hazard ($3L{+}2$) and Step-to-Cell Grounding.}
-From $[z_t; c_t]$ a linear step head predicts 4 local logits $(\texttt{safe}, \texttt{coll}, \texttt{oob}, \texttt{illegal})$, and from $[z_L; c_L; c_{\text{goal}}; c_L{-}c_{\text{goal}}; \mathrm{patch}_{3\times 3}(p^{(L)}_{\text{grid}}, g)]$ a 6-class endpoint head predicts $(\texttt{AT\_GOAL}, \text{4 one-step offsets}, \texttt{OTHER})$. In FP32 (\texttt{autocast} disabled), exact telescoping log-probabilities with single temperature $T$ yield a normalized distribution over all $3L{+}2$ mutually exclusive outcomes summing identically to $1.0$:
+\textbf{Failure probabilities and step-to-cell supervision.}
+A step head predicts safe, collision, out-of-bounds, and illegal-action probabilities from $[z_t\,;\,c_t]$. An endpoint head combines the final state, goal context, context difference, and a $3\times 3$ patch around the goal to distinguish arrival, four one-step offsets, and other misses. Letting $S_t=\prod_{k=1}^t p_k(\mathrm{safe})$ with $S_0=1$, the $3L+2$ mutually exclusive outcomes are computed in FP32 so probabilities sum identically to 1:
 \begin{equation}
-    P(\text{valid}) = \left(\prod_{k=1}^{L} p_k(\text{safe})\right) p_{\text{end}}(\texttt{AT\_GOAL}), \qquad
-    P(t, r) = \left(\prod_{k=1}^{t-1} p_k(\text{safe})\right) p_t(r).
-    \label{eq:survival}
+\begin{aligned}
+P(\mathrm{valid}) &= S_L\, p_{\mathrm{end}}(\mathrm{at\ goal}), \qquad
+P(t, r) = S_{t-1}\, p_t(r), \\
+P(\mathrm{goal\ not\ reached}) &= S_L\,[1 - p_{\mathrm{end}}(\mathrm{at\ goal})],
+\end{aligned}
+\label{eq:surv}
 \end{equation}
-During training only ($0$ ms inference overhead), we supervise $a^{(t)}$ on valid prefixes and attempted obstacle/wall cells via cross-entropy over the $82$ canvas+OUT slots ($\lambda_{\text{cell}}{=}1.0$, $\lambda_{\text{end}}{=}0.5$, $\lambda_{\text{twin}}{=}0.0$ in frozen \texttt{e4\_v2\_ntm}), using chunk-wide exact denominators for bit-exact Gradient Accumulation (GA error $<2\times 10^{-6}$). Post-training, scalar $\log T$ is calibrated on \texttt{dev} with lower bound $T \ge 1.0$ (\texttt{e4\_v2\_ntm}: $T{=}1.0000$; \texttt{abl\_v\_no\_ground}: $T{=}1.0752$) to prevent sharpening overconfidence.
+where $r$ spans the three immediate failure types. During training only, a cross-entropy loss over the 81 canvas cells plus one outside slot supervises the visited or attempted cell at every step, including obstacle and wall entries ($\lambda_{\mathrm{cell}}=1$, $\lambda_{\mathrm{end}}=0.5$, $\lambda_{\mathrm{twin}}=0$). We calibrate temperature on development data with $T\ge 1$.
 
-\subsection{Stateless Multi-Scale Adaptive \texorpdfstring{\cpat{}}{CPAT} and Isolated Arm~E / Arm~S Pipelines}
-\label{sec:cpat}
+\subsection{Repair with multi-scale prefix constraints}
+\textbf{Why revisit an earlier decision?}
+A turn can enter a dead-end corridor several steps before impact. In our training-set audit of single-substitution collisions, keeping the entire pre-collision prefix eliminated shortest-path recoverability in 49.9\% of cases. Repair must therefore branch before the impact step as well as at it.
 
-Single-point prefix bans fail whenever a delayed collision was caused by an earlier wrong turn ($49.9\%$ of train collisions). Our \texttt{StatelessCPATLogitsProcessor} (\texttt{v3/cpat.py}) parses generated token IDs into completed actions without beam-row state pollution, strips trailing BART \texttt{PAD} tokens before \texttt{EOS}, enforces \texttt{no\_backtrack} on repair candidates, and schedules multi-scale branch prefixes: Round~1 explores global rewrite ($j{=}0$) and local step-$k$ branching; Round~2 explores accumulated-tabu global rewrite plus early rewind ($j{=}k{-}1, k{-}2$), supplemented by \textbf{Reciprocal Planning} (swapping $S \leftrightarrow G$, planning in reverse, and reverse-inverting actions) and unvisited orthogonal first-step moves. Both \textbf{Arm~E} (hard bans + symbolic early stop) and \textbf{Arm~S} (wrapped strictly inside \texttt{forbid\_online\_executor()}, soft penalty $\lambda{=}12.0$, neural 6-class \texttt{Rem} when confidence $\ge 0.80$, \texttt{reciprocal\_verify=0}, early stop at $P \ge 0.85$, dual-threshold replacement $P \ge 0.55$ and $\Delta P \ge 0.15$) share only Round-0 Direct~$G$ with zero cross-arm feedback.
+\textbf{Counterfactual Prefix-Action Tabu (CPAT).}
+CPAT associates each failed action with the exact prefix that preceded it. For a collision at step~$t$, let $k=t-1$ count the safe prefix moves; a repair branch retains $j$ prefix actions before resuming decoding. At every decoding step our stateless processor reconstructs completed actions directly from the current token sequence (stripping trailing padding on BART), preventing beam reordering from transferring constraints across hypotheses.
+
+\textbf{Exploring alternative paths.}
+In Figure~\ref{fig:4}, Arm~E bans \code{left} (\code{L}) after \code{DDDL} while still permitting \code{L} after \code{DD}. Round~1 attempts a global rewrite ($j=0$) and a local branch ($j=k$). Round~2 retries with accumulated constraints and tests earlier rewinds $j=k-1$ and $k-2$ (when positive) based on the active candidate's failure. We also probe untried first moves and reciprocal planning (swapping $s\leftrightarrow g$, then reversing and inverting the generated plan). Repair decoding blocks immediate backtracking (\code{no\_backtrack}).
+
+\methodfig{4}{On \code{test\_ood\_g\_037}, Arm~E stopped in Round~1 with (b), a shortest route under the fixed prefix. Panel (c) shows an executor-verified shorter route obtained after rewinding two moves.}
+
+\textbf{Candidate selection.}
+Arm~E applies hard prefix--action bans and stops on the first executor-verified plan. Arm~S runs strictly inside \code{forbid\_online\_executor()} and relies solely on the neural verifier: flagged prefix--action pairs receive a soft logit penalty of $12 \times \max(1 - P(\mathrm{valid}))$, and missed goals inject endpoint direction hints when confidence $\ge 0.80$. An initial score $\ge 0.85$ triggers Round-0 early stopping; a replacement must score $\ge 0.55$, beat the initial score by $\ge 0.15$, and terminates search early if $\ge 0.85$.
 
 % ============================================================================
 \section{Experimental Setup}
-\label{sec:setup}
-
-\paragraph{Matched E1 Baselines and One-Shot \texttt{dev} Backbone Selection.}
-Under fixed seed \texttt{42}, $3.0$ epochs, native \texttt{bf16}, and pure 4-edit data ($3{,}000$ Planner + $920$ Linear Verifier), we benchmarked three pinned HuggingFace backbones on \texttt{dev} using unrounded $\text{Score}_{\text{dev}} = (\text{Gen SR} + \text{Verify F1} + \text{Ctrl } E\text{ SR})/3$ (\cref{tab:dev_sel}). \texttt{google-t5/t5-base} won ($\mathbf{0.756372} > 0.750380$) and was locked as the sole primary backbone for Stage-2 exploration and Phase-2 final training.
+\subsection{Model selection and evaluation protocol}
+We compared T5-base, Flan-T5-base, and BART-base under matched conditions (Table~\ref{tab:1}): seed~42, three epochs, bf16 precision, 3,000 planner examples, and 920 verifier examples. For each E1 baseline, we averaged development generation SR, verification macro-F1, and executor-guided controlled repair SR. T5-base achieved 0.756372 versus 0.750380 for both alternatives; we used this unrounded development score to select T5-base as primary backbone without touching any test set.
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Matched E1 one-shot \texttt{dev} backbone selection (unrounded) and frozen Gate~4 checkpoint inventory.} All 9 checkpoints trained with $3.0$ epochs, $0$ skipped updates, and pinned HuggingFace revisions.}
-\label{tab:dev_sel}
+\caption{Development selection scores, training costs, throughput, and peak VRAM across all nine frozen checkpoints. E1 rows list planner first and linear verifier second; all checkpoints finished 3 epochs with 0 skipped updates.}
+\label{tab:1}
+\setlength{\tabcolsep}{3.5pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{ll rrrr r rrr}
+\begin{tabular}{@{}ll ccc c r r r r c@{}}
 \toprule
-System / Role & HF Checkpoint (Rev.\ Prefix) & \texttt{dev} G & \texttt{dev} V F1 & \texttt{dev} Ctrl E & $\text{Score}_{\text{dev}}$ & Train $N$ & Updates & Wall (s) & Peak VRAM (GiB) \\
+System / Role & Checkpoint (Rev.) & dev $G$ & V F1 & Ctrl E & Score & Train $N$ & Upd. & Wall (s) & ex/s & VRAM (GiB) \\
 \midrule
-\textbf{E1 T5-base (Selected)} & \texttt{google-t5/t5-base} (\texttt{a9723ea7}) & 68.33\% & \best{61.91\%} & 96.67\% & \best{0.756372} & 3,000 / 920 & 564 / 175 & 222.0 / 23.4 & 4.33 / 4.76 \\
-E1 BART-base & \texttt{facebook/bart-base} (\texttt{aadd2ab0}) & 68.33\% & 60.11\% & 96.67\% & 0.750380 & 3,000 / 920 & 564 / 175 & 124.1 / 15.3 & 2.71 / 3.04 \\
-E1 Flan-T5-base & \texttt{google/flan-t5-base} (\texttt{7bcac572}) & 68.33\% & 60.11\% & 96.67\% & 0.750380 & 3,000 / 920 & 564 / 175 & 240.8 / 25.7 & 4.91 / 5.28 \\
+\best{E1 T5-base (Selected)} & \code{t5-base} (\code{a9723ea7}) & 68.33\% & \best{61.91\%} & 96.67\% & \best{0.756372} & 3,000 / 920 & 564 / 175 & 222.0 / 23.4 & 40.5 / 117.8 & 4.33 / 4.76 \\
+E1 BART-base & \code{bart-base} (\code{aadd2ab0}) & 68.33\% & 60.11\% & 96.67\% & 0.750380 & 3,000 / 920 & 564 / 175 & 124.1 / 15.3 & 72.5 / 180.2 & 2.71 / 3.04 \\
+E1 Flan-T5-base & \code{flan-t5-base} (\code{7bcac572}) & 68.33\% & 60.11\% & 96.67\% & 0.750380 & 3,000 / 920 & 564 / 175 & 240.8 / 25.7 & 37.4 / 107.3 & 4.91 / 5.28 \\
 \midrule
-\textbf{Primary Full} (\texttt{p\_alpha\_unary\_400r}) & \texttt{google-t5/t5-base} (\texttt{a9723ea7}) & 83.33\% & --- & 98.33\% & --- & 3,000 & 1,125 & 273.4 & 4.27 / 4.77 \\
-\textbf{Primary Full} (\texttt{e4\_v2\_ntm}, $\lambda_{\text{cell}}{=}1$) & Encoder-Only \texttt{t5-base} & --- & \best{100.0\%} & --- & ($T{=}1.000$) & 920 & 702 & 69.4 & 2.08 / 2.47 \\
-Primary Abl.\ (\texttt{abl\_v\_no\_ground}, $\lambda_{\text{cell}}{=}0$) & Encoder-Only \texttt{t5-base} & --- & 60.11\% & --- & ($T{=}1.075$) & 920 & 702 & 68.1 & 2.08 / 2.47 \\
+\best{Primary Full} (\code{p\_alpha\_unary\_400r}) & \code{t5-base} (\code{a9723ea7}) & \best{83.33\%} & --- & \best{98.33\%} & --- & 3,000 & 1,125 & 273.4 & 32.9 & 4.27 / 4.77 \\
+\best{Primary Full} (\code{e4\_v2\_ntm}, $\lambda_{\mathrm{cell}}{=}1$) & Enc.-Only \code{t5-base} & --- & \best{100.0\%} & --- & ($T{=}1.000$) & 920 & 702 & 69.4 & 39.8 & 2.08 / 2.47 \\
+Primary Abl.\ (\code{abl\_v\_no\_ground}, $\lambda_{\mathrm{cell}}{=}0$) & Enc.-Only \code{t5-base} & --- & 60.11\% & --- & ($T{=}1.075$) & 920 & 702 & 68.1 & 40.6 & 2.08 / 2.47 \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\paragraph{Frozen 16-Job Gate~4 Matrix and Statistical Protocol.}
-Prior to unlocking the sealed splits at frozen commit \texttt{e73a533} (SHA-256 \texttt{8c638ceb...}), we locked \texttt{freeze\_manifest.json} specifying 16 jobs: all 3 E1 baselines on \texttt{test\_id}/\texttt{test\_ood} (with exact \texttt{legacy\_e1} search matching \texttt{dev} selection), E1 \texttt{T5-base} on \texttt{test\_dense}/\texttt{test\_7x7}, and both \texttt{primary\_full} and single-factor \texttt{primary\_ablation} (\texttt{v3\_multiscale}) across all 4 splits. All metrics join strictly on \texttt{sample\_id}; $95\%$ CIs use $B{=}2{,}000$ $D_4$-clustered paired Bootstrap resamples (\texttt{seed=42}, $60$ independent $D_4$ clusters per split \citep{efron1993bootstrap,field2007bootstrapping}), supplemented by two-sided exact McNemar tests. Note that these CIs measure held-out environment sampling uncertainty for fixed seed \texttt{42}.
+Prior to a single atomic unlock (\code{O\_CREAT|O\_EXCL}), we froze 16 evaluation jobs in \code{freeze\_manifest.json}: all three E1 baselines on ID and OOD (retaining \code{legacy\_e1} search), E1 T5-base on Dense and $7\times 7$, and both Primary Full and its single-factor grounding ablation on all four splits. Predictions join strictly on \code{sample\_id}. For end-to-end Arm~S comparisons, we resample the 60 canonical $D_4$ layout groups per split in 2,000 paired bootstrap replicates with seed~42~\citep{efron1993bootstrap,field2007bootstrapping} and report two-sided exact McNemar tests; intervals capture variation across held-out environments for this training seed.
+
+\subsection{Evaluation metrics}
+\textbf{Planning and repair.}
+Let $N$ be the number of tasks, $L_i$ the predicted length, and $L_i^*$ the shortest valid length. Let $F_i$ indicate that all moves are legal, remain inside the grid, and avoid obstacles, and let $S_i$ indicate that the plan is feasible and terminates at $g$. We report
+\[
+\mathrm{Feasibility}=\frac{\sum_i F_i}{N},\qquad
+\mathrm{SR}=\frac{\sum_i S_i}{N},\qquad
+\mathrm{Optimality}=\frac{\sum_i S_i\,\mathbf{1}[L_i=L_i^*]}{N}.
+\]
+A plan stopping one cell short is feasible yet unsuccessful; a valid detour succeeds without being optimal. Direct generation and end-to-end SR use the same 60 tasks per split before and after feedback. Controlled repair SR measures the fraction of 60 supplied invalid plans per split repaired by Arm~E with executor feedback. On OOD, only the supplied invalid verification and repair plans contain two injected edits.
+
+\textbf{Verification.}
+Macro-F1 averages valid-class and invalid-class F1 across 80 examples per split, with $\mathrm{F1}_c=2TP_c/(2TP_c+FP_c+FN_c)$. On the 40 truly invalid examples per split, \emph{first-error step accuracy} checks exact step localization and \emph{joint accuracy} additionally requires the exact failure reason; an invalid plan predicted as valid fails both. Across all 16 sealed evaluations, first-error step accuracy equaled joint accuracy identically.
+
+\textbf{Search and efficiency.}
+Oracle success counts tasks whose candidate pool contains at least one valid plan; a selection loss occurs when a valid plan exists in the pool but is not chosen; a regression occurs when an initially valid plan becomes invalid. We report mean per-task latency, peak allocated/reserved GPU memory (GiB), throughput (ex/s), and cumulative GPU-hours, weighting all four equal-sized splits equally for pooled rates.
 
 % ============================================================================
 \section{Experimental Results and Analysis}
-\label{sec:results}
+\subsection{Planning, verification, and controlled repair}
 
-\subsection{Main Sealed 4-Split Performance}
-\label{sec:main_results}
+\input{figures/fig5_main_results}
 
-\input{figures/fig2_main_results}
+\textbf{Planning from scratch.}
+Direct generation solved 177 of 240 tasks (73.75\%, Figure~\ref{fig:5}). Zero-executor Arm~S retained all 177 solutions and rescued 51 failed tasks, raising end-to-end success by $+21.25$ percentage points to \textbf{95.00\%} (228/240) with zero regressions and zero selection losses. Executor-guided Arm~E achieved the identical success rate on every split (Table~\ref{tab:2}), though equal aggregate rates can mask different trajectories on unresolved tasks. In contrast, across all eight E1 baseline runs, all 480 Arm~S searches terminated with only a single deduplicated candidate equal to the direct output because linear verifiers falsely accepted 67.5\%--72.5\% of invalid plans.
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Complete 16-job Gate~4 official sealed scoreboard (eval production commit \texttt{e73a533}, 100\% independently re-scored with $<7{\times}10^{-17}$ diff).} All rate columns in \%. \texttt{Valid FR}: valid false reject; \texttt{Inv FA}: invalid false accept; \texttt{Joint}: joint first-error step+reason accuracy. On \texttt{test\_ood}, Direct~$G$/Arm~E/Arm~S plan from scratch while double-error candidates enter Verify and Controlled Repair directly.}
-\label{tab:master_results}
+\caption{Complete 16-job sealed scoreboard (5,120 predictions; independently recomputed with $<7\times 10^{-17}$ diff). Rates in \%. Feas/Opt: feasibility/optimality; Reg: regressions; Orc: pool oracle SR; V-FR/I-FA: valid false reject / invalid false accept. First-error step accuracy equals Joint accuracy on all 16 runs.}
+\label{tab:2}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{ll ccc rrrr rrrrr rrrrr ccc}
+\begin{tabular}{@{}ll ccc rrrr rrrrr rrrrr ccc@{}}
 \toprule
- & & \multicolumn{3}{c}{\textbf{Direct $G$ ($60$)}} & \multicolumn{4}{c}{\textbf{Arm E ($60$)}} & \multicolumn{5}{c}{\textbf{Arm S Zero-Exec ($60$)}} & \multicolumn{5}{c}{\textbf{Verify ($80$)}} & \multicolumn{3}{c}{\textbf{Ctrl Repair ($60$)}} \\
+ & & \multicolumn{3}{c}{\textbf{Direct $G$ (60)}} & \multicolumn{4}{c}{\textbf{Arm E (60)}} & \multicolumn{5}{c}{\textbf{Arm S Zero-Exec (60)}} & \multicolumn{5}{c}{\textbf{Verify (80)}} & \multicolumn{3}{c}{\textbf{Ctrl Repair (60)}} \\
 \cmidrule(lr){3-5}\cmidrule(lr){6-9}\cmidrule(lr){10-14}\cmidrule(lr){15-19}\cmidrule(lr){20-22}
 System & Split & SR & Feas & Opt & SR & Opt & Reg & ms & SR & Opt & Orc & Reg & ms & F1 & V-FR & I-FA & Joint & ms & SR & Feas & Opt \\
 \midrule
-\multirow{4}{*}{\textbf{\texttt{Primary Full}}}
- & \texttt{test\_id}    & \best{81.7} & 81.7 & 81.7 & \sig{98.3} & 90.0 & 0 & 111.9 & \sig{98.3} & 90.0 & 98.3 & 0 & 132.8 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.4 & \sig{98.3} & 98.3 & 96.7 \\
- & \texttt{test\_ood}   & \best{76.7} & 76.7 & 76.7 & \sig{96.7} & 83.3 & 0 & 140.5 & \sig{96.7} & 83.3 & 96.7 & 0 & 160.2 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.6 & \sig{98.3} & 98.3 & 96.7 \\
- & \texttt{test\_dense} & \best{56.7} & 56.7 & 56.7 & \sig{85.0} & 80.0 & 0 & 227.7 & \sig{85.0} & 80.0 & 85.0 & 0 & 264.3 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.6 & \sig{86.7} & 88.3 & 86.7 \\
- & \texttt{test\_7x7}   & \best{80.0} & 81.7 & 80.0 & \sig{100.0} & 90.0 & 0 & 108.8 & \sig{100.0} & 90.0 & 100.0 & 0 & 124.0 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.7 & \sig{100.0} & 100.0 & 100.0 \\
+\multirow{4}{*}{\textbf{\code{Primary Full}}}
+ & \code{test\_id}    & \best{81.7} & 81.7 & 81.7 & \sig{98.3} & 90.0 & 0 & 111.9 & \sig{98.3} & 90.0 & 98.3 & 0 & 132.8 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.4 & \sig{98.3} & 98.3 & 96.7 \\
+ & \code{test\_ood}   & \best{76.7} & 76.7 & 76.7 & \sig{96.7} & 83.3 & 0 & 140.5 & \sig{96.7} & 83.3 & 96.7 & 0 & 160.2 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.6 & \sig{98.3} & 98.3 & 96.7 \\
+ & \code{test\_dense} & \best{56.7} & 56.7 & 56.7 & \sig{85.0} & 80.0 & 0 & 227.7 & \sig{85.0} & 80.0 & 85.0 & 0 & 264.3 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.6 & \sig{86.7} & 88.3 & 86.7 \\
+ & \code{test\_7x7}   & \best{80.0} & 81.7 & 80.0 & \sig{100.0} & 90.0 & 0 & 108.8 & \sig{100.0} & 90.0 & 100.0 & 0 & 124.0 & \sig{100.0} & 0.0 & 0.0 & \sig{100.0} & 10.7 & \sig{100.0} & 100.0 & 100.0 \\
 \midrule
-\multirow{4}{*}{\texttt{Primary Abl.}}
- & \texttt{test\_id}    & 81.7 & 81.7 & 81.7 & 98.3 & 90.0 & 0 & 114.4 & 81.7 & 81.7 & 95.0 & 0 & 502.7 & 58.3 & 0.0 & 72.5 & 27.5 & 10.5 & 98.3 & 98.3 & 96.7 \\
- & \texttt{test\_ood}   & 76.7 & 76.7 & 76.7 & 96.7 & 83.3 & 0 & 139.3 & 73.3 & 71.7 & 96.7 & 2 & 522.1 & 61.9 & 0.0 & 67.5 & 27.5 & 10.5 & 98.3 & 98.3 & 96.7 \\
- & \texttt{test\_dense} & 56.7 & 56.7 & 56.7 & 85.0 & 80.0 & 0 & 225.5 & 56.7 & 56.7 & 71.7 & 0 & 498.4 & 58.3 & 0.0 & 72.5 & 27.5 & 10.4 & 86.7 & 88.3 & 86.7 \\
- & \texttt{test\_7x7}   & 80.0 & 81.7 & 80.0 & 100.0 & 90.0 & 0 & 113.0 & 80.0 & 80.0 & 95.0 & 0 & 544.7 & 60.1 & 0.0 & 70.0 & 30.0 & 10.6 & 100.0 & 100.0 & 100.0 \\
+\multirow{4}{*}{\code{Primary Abl.}}
+ & \code{test\_id}    & 81.7 & 81.7 & 81.7 & 98.3 & 90.0 & 0 & 114.4 & 81.7 & 81.7 & 95.0 & 0 & 502.7 & 58.3 & 0.0 & 72.5 & 27.5 & 10.5 & 98.3 & 98.3 & 96.7 \\
+ & \code{test\_ood}   & 76.7 & 76.7 & 76.7 & 96.7 & 83.3 & 0 & 139.3 & 73.3 & 71.7 & 96.7 & 2 & 522.1 & 61.9 & 0.0 & 67.5 & 27.5 & 10.5 & 98.3 & 98.3 & 96.7 \\
+ & \code{test\_dense} & 56.7 & 56.7 & 56.7 & 85.0 & 80.0 & 0 & 225.5 & 56.7 & 56.7 & 71.7 & 0 & 498.4 & 58.3 & 0.0 & 72.5 & 27.5 & 10.4 & 86.7 & 88.3 & 86.7 \\
+ & \code{test\_7x7}   & 80.0 & 81.7 & 80.0 & 100.0 & 90.0 & 0 & 113.0 & 80.0 & 80.0 & 95.0 & 0 & 544.7 & 60.1 & 0.0 & 70.0 & 30.0 & 10.6 & 100.0 & 100.0 & 100.0 \\
 \midrule
-\multirow{4}{*}{\texttt{E1 T5-base}}
- & \texttt{test\_id}    & 61.7 & 61.7 & 61.7 & 86.7 & 83.3 & 0 & 134.0 & 61.7 & 61.7 & 61.7 & 0 & 212.4 & 58.3 & 0.0 & 72.5 & 27.5 & 7.3 & 93.3 & 95.0 & 93.3 \\
- & \texttt{test\_ood}   & 63.3 & 63.3 & 63.3 & 91.7 & 76.7 & 0 & 133.8 & 63.3 & 63.3 & 63.3 & 0 & 214.1 & 60.9 & 2.5 & 67.5 & 27.5 & 7.2 & 95.0 & 96.7 & 95.0 \\
- & \texttt{test\_dense} & 36.7 & 36.7 & 36.7 & 75.0 & 68.3 & 0 & 176.5 & 36.7 & 36.7 & 36.7 & 0 & 202.1 & 58.3 & 0.0 & 72.5 & 27.5 & 7.6 & 76.7 & 86.7 & 71.7 \\
- & \texttt{test\_7x7}   & 66.7 & 71.7 & 66.7 & 86.7 & 80.0 & 0 & 127.6 & 66.7 & 66.7 & 66.7 & 0 & 217.1 & 60.1 & 0.0 & 70.0 & 30.0 & 7.7 & 85.0 & 96.7 & 85.0 \\
+\multirow{4}{*}{\code{E1 T5-base}}
+ & \code{test\_id}    & 61.7 & 61.7 & 61.7 & 86.7 & 83.3 & 0 & 134.0 & 61.7 & 61.7 & 61.7 & 0 & 212.4 & 58.3 & 0.0 & 72.5 & 27.5 & 7.3 & 93.3 & 95.0 & 93.3 \\
+ & \code{test\_ood}   & 63.3 & 63.3 & 63.3 & 91.7 & 76.7 & 0 & 133.8 & 63.3 & 63.3 & 63.3 & 0 & 214.1 & 60.9 & 2.5 & 67.5 & 27.5 & 7.2 & 95.0 & 96.7 & 95.0 \\
+ & \code{test\_dense} & 36.7 & 36.7 & 36.7 & 75.0 & 68.3 & 0 & 176.5 & 36.7 & 36.7 & 36.7 & 0 & 202.1 & 58.3 & 0.0 & 72.5 & 27.5 & 7.6 & 76.7 & 86.7 & 71.7 \\
+ & \code{test\_7x7}   & 66.7 & 71.7 & 66.7 & 86.7 & 80.0 & 0 & 127.6 & 66.7 & 66.7 & 66.7 & 0 & 217.1 & 60.1 & 0.0 & 70.0 & 30.0 & 7.7 & 85.0 & 96.7 & 85.0 \\
 \midrule
-\multirow{2}{*}{\texttt{E1 Flan-T5}}
- & \texttt{test\_id}    & 58.3 & 58.3 & 58.3 & 88.3 & 86.7 & 0 & 136.1 & 58.3 & 58.3 & 58.3 & 0 & 231.7 & 58.3 & 0.0 & 72.5 & 27.5 & 8.5 & 95.0 & 96.7 & 95.0 \\
- & \texttt{test\_ood}   & 63.3 & 63.3 & 63.3 & 91.7 & 76.7 & 0 & 149.1 & 63.3 & 63.3 & 63.3 & 0 & 236.9 & 61.9 & 0.0 & 67.5 & 27.5 & 8.4 & 96.7 & 100.0 & 95.0 \\
+\multirow{2}{*}{\code{E1 Flan-T5}}
+ & \code{test\_id}    & 58.3 & 58.3 & 58.3 & 88.3 & 86.7 & 0 & 136.1 & 58.3 & 58.3 & 58.3 & 0 & 231.7 & 58.3 & 0.0 & 72.5 & 27.5 & 8.5 & 95.0 & 96.7 & 95.0 \\
+ & \code{test\_ood}   & 63.3 & 63.3 & 63.3 & 91.7 & 76.7 & 0 & 149.1 & 63.3 & 63.3 & 63.3 & 0 & 236.9 & 61.9 & 0.0 & 67.5 & 27.5 & 8.4 & 96.7 & 100.0 & 95.0 \\
 \midrule
-\multirow{2}{*}{\texttt{E1 BART}}
- & \texttt{test\_id}    & 58.3 & 58.3 & 58.3 & 81.7 & 80.0 & 0 & 58.4 & 58.3 & 58.3 & 58.3 & 0 & 91.0 & 58.3 & 0.0 & 72.5 & 27.5 & 3.7 & 91.7 & 98.3 & 91.7 \\
- & \texttt{test\_ood}   & 63.3 & 63.3 & 63.3 & 78.3 & 73.3 & 0 & 67.7 & 63.3 & 63.3 & 63.3 & 0 & 98.3 & 60.1 & 0.0 & 70.0 & 25.0 & 3.3 & 91.7 & 98.3 & 91.7 \\
+\multirow{2}{*}{\code{E1 BART}}
+ & \code{test\_id}    & 58.3 & 58.3 & 58.3 & 81.7 & 80.0 & 0 & 58.4 & 58.3 & 58.3 & 58.3 & 0 & 91.0 & 58.3 & 0.0 & 72.5 & 27.5 & 3.7 & 91.7 & 98.3 & 91.7 \\
+ & \code{test\_ood}   & 63.3 & 63.3 & 63.3 & 78.3 & 73.3 & 0 & 67.7 & 63.3 & 63.3 & 63.3 & 0 & 98.3 & 60.1 & 0.0 & 70.0 & 25.0 & 3.3 & 91.7 & 98.3 & 91.7 \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\cref{tab:master_results} and \cref{fig:main_results} present all 16 sealed evaluation runs (independently re-scored over all $5{,}120$ predictions with $<7{\times}10^{-17}$ discrepancy):
-\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
-    \item \textbf{Zero-Executor Arm~S Matches Symbolic Arm~E Everywhere (RQ1):} Across all 240 Generate tasks, \texttt{Primary Full} lifts success from $177/240$ ($73.75\%$) Direct~$G$ to \textbf{228/240 (95.00\%)} in both Arm~E and zero-executor Arm~S ($+51$ rescued tasks, \textbf{0 regressions}, \textbf{0 selection loss}). By contrast, all three E1 baselines stall on Arm~S ($480/480$ tasks finish with a single deduplicated candidate equal to Direct~$G$ because their linear verifiers falsely accept $67.5\%$--$72.5\%$ of invalid trajectories).
-    \item \textbf{Strong Double-Error OOD Repair \& Zero-Shot $7\times 7$ Extrapolation (RQ2--RQ3):} Controlled Repair reaches \textbf{98.3\%} on \texttt{test\_id} ($96.7\%$ Opt), \textbf{98.3\%} on double-error \texttt{test\_ood} ($96.7\%$ Opt; collision/GNR/illegal $15/15$, OOB $14/15$), \textbf{86.7\%} on \texttt{test\_dense} ($13/15$ per reason, Feas $88.3\%$), and \textbf{100.0\%} ($60/60$, $100\%$ Opt) on \texttt{test\_7x7}. On $7\times 7$, \texttt{alpha\_unary} eliminates unseen-digit \texttt{"6"} collapse (\cref{fig:ablation}b): Direct~$G$ reaches $80.0\%$ ($26/31$ on $r/c{=}6$, $2/5$ on $|d|{=}6$), and Arm~S reaches \textbf{100.0\%} (\textbf{31/31} on $r/c{=}6$, \textbf{5/5} on $|d|{=}6$ vs.\ $0/5$ for E1 \texttt{T5-base}), with $0.0\%$ $L{\ge}8$ early-EOS rate across all four splits.
-\end{itemize}
+\textbf{Verification and supplied-plan repair.}
+The full verifier classified all 320 verification examples correctly (macro-F1 1.00) and localized both first-error step and failure reason on all 160/160 invalid examples (40/40 per split; 10/10 per failure type). Controlled repair succeeded on 59/60 ID plans, 59/60 double-error OOD plans (15/15 collisions, 14/15 out-of-bounds, 15/15 illegal actions, 15/15 missed goals; 96.7\% optimal), 52/60 Dense plans (13/15 per type), and 60/60 $7\times 7$ plans (100\% optimal). Table~\ref{tab:5} breaks down both verification and controlled repair by failure type.
 
-\subsection{Single-Factor Grounding Ablation and Anti-Shortcut Proof}
-\label{sec:ablation}
+\textbf{Transfer to larger grids.}
+On $7\times 7$, the full planner solved 48/60 tasks directly and Arm~S solved 60/60 (100\%). On the 31 tasks touching row or column index~6, direct generation solved 26 and Arm~S solved 31. On the five tasks requiring an unseen axis displacement of six, direct generation solved two and Arm~S solved all five, whereas E1 T5 Arm~S solved zero (Figure~\ref{fig:6}b). While consistent with improved out-of-size transfer, this end-to-end comparison also changes the verifier and search policy and cannot isolate unary encoding alone.
 
-\input{figures/fig3_cpat_ablation}
+\input{figures/fig6_ablation}
+
+\subsection{Grounding ablation and checks for displacement shortcuts}
+\textbf{Contribution of step-to-cell supervision.}
+We varied only $\lambda_{\mathrm{cell}}$ from 1 to 0 while holding the planner, ordered 920-row verifier data, initial head weights, 702 updates, and \code{v3\_multiscale} search fixed, calibrating both temperatures on development data ($T=1.0000$ vs.\ $1.0752$). Disabling position supervision caused a sharp mechanistic collapse (Figure~\ref{fig:6}a and Table~\ref{tab:5}): across all four splits, the ungrounded ablation—like all three E1 baselines—still caught \textbf{10/10 (100\%)} lexical \code{illegal\_action} errors, yet scored \textbf{0/10 (0.0\%)} on both \code{collision} and \code{out\_of\_bounds} and only \textbf{0--2/10} on \code{goal\_not\_reached}, dragging overall step/joint localization from 100\% to 27.5\%--30.0\% and macro-F1 to 58.3\%--61.9\%. Consequently, Arm~S fell from 228 to 175 solved tasks: the ablated system generated a valid candidate on 215 tasks but lost 40 solutions at selection (plus 13 fewer oracle hits and 2 regressions on OOD). All eight paired bootstrap intervals in Table~\ref{tab:3} lie strictly above zero ($p\le 0.001953$).
 
 \begin{table}[t]
 \centering
-\caption{\textbf{D4-clustered paired Bootstrap 95\% CIs on Arm~S SR ($n{=}60$ clusters, \texttt{seed=42}) and post-hoc anti-shortcut candidate audit.} All 8 pairs satisfy exact two-sided McNemar $p \le 0.001953$. \texttt{test\_id} Full$-$Abl is frozen on disk; remaining pairs are read-only post-hoc recomputations on frozen predictions.}
-\label{tab:bootstrap}
+\caption{Paired 95\% $D_4$-clustered bootstrap intervals for Arm~S SR gains (percentage points, $n{=}60$ clusters, seed~42). All eight exact two-sided McNemar tests gave $p\le 0.001953$. Only ID Full$-$Abl was written during Gate~4; the others are read-only recomputations from frozen predictions.}
+\label{tab:3}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{l cc | l rr}
+\begin{tabular}{@{}l cc | l rr@{}}
 \toprule
-Sealed Split & Full $-$ Ablation ($\lambda_{\text{cell}}$) & Full $-$ E1 T5-base & 4-Split Arm~S Diagnostic ($N{=}240$) & Primary Full & Ablation ($\lambda_{\text{cell}}{=}0$) \\
+Sealed Split & Full $-$ Ablation ($\lambda_{\mathrm{cell}}$) & Full $-$ E1 T5-base & 4-Split Arm~S Diagnostic ($N{=}240$) & Primary Full & Ablation ($\lambda_{\mathrm{cell}}{=}0$) \\
 \midrule
-\texttt{test\_id} (frozen) & \sig{+16.67 pp} [+8.33, +26.67] & \sig{+36.67 pp} [+25.00, +48.33] & Arm~S Actual Solved / Oracle Solved & \best{228} / 228 & 175 / 215 \\
-\texttt{test\_ood}         & \sig{+23.33 pp} [+13.33, +33.33] & \sig{+33.33 pp} [+21.67, +45.00] & Selection Loss (Valid in Pool, Missed) & \sig{0} & \signeg{40} \\
-\texttt{test\_dense}       & \sig{+28.33 pp} [+16.67, +40.00] & \sig{+48.33 pp} [+35.00, +61.67] & Round-0 Confident Early Stops & \best{177} & 0 \\
-\texttt{test\_7x7}         & \sig{+20.00 pp} [+10.00, +31.67] & \sig{+33.33 pp} [+23.33, +45.00] & Mean Arm~S Latency (ms/ex) & \sig{170.3} & 517.0 ($3.04\times$) \\
+\code{test\_id} (frozen) & \sig{+16.67 pp} [+8.33, +26.67] & \sig{+36.67 pp} [+25.00, +48.33] & Arm~S Actual Solved / Oracle Solved & \best{228} / 228 & 175 / 215 \\
+\code{test\_ood}         & \sig{+23.33 pp} [+13.33, +33.33] & \sig{+33.33 pp} [+21.67, +45.00] & Selection Loss (Valid in Pool, Missed) & \sig{0} & \signeg{40} \\
+\code{test\_dense}       & \sig{+28.33 pp} [+16.67, +40.00] & \sig{+48.33 pp} [+35.00, +61.67] & Round-0 Confident Early Stops & \best{177} & 0 \\
+\code{test\_7x7}         & \sig{+20.00 pp} [+10.00, +31.67] & \sig{+33.33 pp} [+23.33, +45.00] & Mean Arm~S Latency (ms/task) & \sig{170.3} & 517.0 ($3.04\times$) \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\paragraph{Causal Impact of Step-to-Cell Grounding.}
-Comparing \texttt{Primary Full} ($\lambda_{\text{cell}}{=}1.0$) against \texttt{Primary Ablation} ($\lambda_{\text{cell}}{=}0.0$) isolates a single training hyperparameter under identical Planner, identical ordered $920$-row Verify set, identical head initialization SHA-256, identical $702$ updates, and identical \texttt{v3\_multiscale} search (with temperatures independently dev-calibrated via the same procedure: $1.0000$ vs.\ $1.0752$). Removing Step-to-Cell supervision collapses Verify F1 from $100.0\%$ to $58.3\%$--$61.9\%$ and joint step+reason accuracy from $100.0\%$ to $27.5\%$--$30.0\%$, driving a $53$-task Arm~S drop ($228 \to 175/240$; arithmetically decomposing into $13$ candidate-coverage losses and $40$ verifier selection losses) and a $3.04\times$ latency explosion (\cref{tab:bootstrap}, \cref{fig:ablation}a).
-
-\paragraph{Anti-Shortcut Analysis (Transparent Boundary + 4-Layer Evidence).}
-A critical scientific disclosure is that canonical 4-edit Verify splits contain \texttt{same\_disp\_collision\_n=0}: a map-blind rule checking only action legality and net displacement $\sum \Delta a_t = g - s$ achieves $100\%$ binary validity accuracy on the 320 sealed Verify samples. Therefore, binary Macro-F1 alone does not prove map physics understanding. Instead, four independent lines of evidence establish genuine spatial grounding in \texttt{e4\_v2\_ntm}:
-\begin{enumerate}[leftmargin=1.5em,itemsep=1pt,topsep=1pt]
-    \item \textbf{160/160 (100\%) Joint Step+Reason Localization:} Exact 1-based collision and OOB localization ($40/40$ per error type across 4 unseen splits, pooled ECE $= 8.44{\times}10^{-5}$, all length-bin ECEs $<1.8{\times}10^{-4}$) is impossible without reading the obstacle layout.
-    \item \textbf{Post-Hoc Audit of All 476 Arm~S Search Candidates:} Across the four sealed splits, \texttt{e4\_v2\_ntm} scores all $228/228$ valid candidates at $P(\text{valid}) \ge \mathbf{0.999539}$ and all $248/248$ invalid candidates at $P(\text{valid}) \le \mathbf{0.00008387}$---cleanly rejecting \textbf{104/104 real same-displacement obstacle collisions} and \textbf{9/9 same-displacement OOB trajectories} generated during adaptive search (reported transparently as post-hoc candidate analysis, separate from the independent 320-sample Verify denominator).
-    \item \textbf{Pre-Lock 2-Fold OOF Natural Rollouts \& Held-Out Twins:} On held-out folds during Stage-2 development, identical 2D-NTM training scored $400/400$ ($183/183$ real same-displacement collisions) and $140/140$ held-out Twin pairs.
-    \item \textbf{Single-Factor Ablation:} Removing $\lambda_{\text{cell}}$ eliminates obstacle awareness ($40$ selection losses, $-16.7$ to $-28.3$ pp Arm~S).
-\end{enumerate}
-
-\subsection{Residual Error Anatomy and Detailed Case Studies}
-\label{sec:errors}
-
-\input{figures/fig4_rf_strata}
-\input{figures/fig5_case_studies}
-
-\paragraph{All 12/240 E2E Residual Failures Are Candidate-Coverage Misses.}
-Across all four sealed splits, \texttt{Primary Full} fails on exactly 12 tasks ($1$ ID, $2$ OOD, $9$ Dense, $0$ $7\times 7$). Exhaustive inspection confirms that \textbf{12/12 failed tasks never produced a valid path inside the bounded $K{=}2$ candidate pool} (all 12 ran both rounds and covered all four first-step moves; across 102 invalid candidates---59 collisions, 20 OOB, 23 safe \texttt{goal\_not\_reached}---2D-NTM rejected 100\%, keeping Arm~S regressions at $0$). As \cref{fig:rf_strata} shows on \texttt{test\_dense}, failures track \emph{detour geometry} rather than raw obstacle count: $11/11$ maximum-density 11-obstacle grids and $22/22$ \texttt{RF\_valid} grids succeed, whereas \texttt{RF\_fail\_detour} succeeds on $7/14$ ($50.0\%$), $L^*{\ge}8$ on $2/8$, and detour overhead ${\ge}4$ on $0/4$. \cref{fig:cases} contrasts \texttt{test\_7x7\_g\_021} (zero-shot $7\times 7$ $|dc|{=}6$ same-displacement collision rescued into an optimal 10-step detour by Arm~S) with \texttt{test\_id\_g\_029} (the sole ID failure, an $+8$-step extreme detour where candidates stop at $L{\le}6$).
-
-\paragraph{Two Detailed Double-Error Controlled Repair Case Studies (\texttt{test\_ood}).}
-Across all $240$ Controlled Repair tasks, only $10$ fail ($1$ ID, $1$ OOD, $8$ Dense, $0$ $7\times 7$). Two \texttt{test\_ood} traces illustrate distinct repair behaviors:
-\begin{itemize}[leftmargin=1.5em,itemsep=1pt,topsep=1pt]
-    \item \textbf{\texttt{test\_ood\_r\_015} (Valid Non-Optimal Recovery):} Start $(4,5)$, Goal $(5,1)$, $L^*{=}5$ (\texttt{L L L L D}). Two edits (\texttt{sub(2,D)}, \texttt{ins(6,R)}) yield \texttt{L D L L D R}, colliding at step~4. Controlled Repair clears both faults and outputs \texttt{L D L U L L D}---feasible and valid ($L{=}7 > L^*{=}5$).
-    \item \textbf{\texttt{test\_ood\_r\_027} (Original Fault Cleared, New Fault Introduced):} Start $(2,5)$, Goal $(5,0)$, $L^*{=}8$ (\texttt{L D D D L L L L}). Two edits (\texttt{ins(1,R)}, \texttt{del(5)}) produce step-1 OOB (\texttt{R L D D D L L L}). Repair eliminates the step-1 OOB and traverses left cleanly (\texttt{L L L L L D R D D D}), but overshoots vertically into OOB at step~10.
+\textbf{What can a displacement check explain?}
+On the 320 canonical verification examples, checking action legality and net displacement alone achieves 100\% binary accuracy because single canonical edits always alter net displacement and none combine a matching displacement with an obstacle hit. Binary F1 on this benchmark alone therefore cannot prove map grounding. Four independent checks establish spatial tracking beyond net displacement:
+\begin{itemize}[leftmargin=1.4em, itemsep=1.5pt, topsep=2pt, parsep=0pt]
+\item The full verifier localized exact step and reason on all 160 invalid examples, including 40 obstacle collisions and 40 out-of-bounds moves; locating an obstacle collision requires reading obstacle geometry rather than net displacement alone.
+\item In a post-hoc audit of all 476 Arm~S candidates across the four splits, the verifier assigned $P(\mathrm{valid})\ge 0.999539$ to all 228 valid plans and $P(\mathrm{valid})\le 0.00008387$ to all 248 invalid plans—including \textbf{104 collisions and 9 out-of-bounds paths whose net displacement matched the goal}. Because these candidates arose during adaptive search, they are diagnostic rather than independent test samples.
+\item Two-fold out-of-fold validation on real planner rollouts during development scored 400/400 (including 183/183 same-displacement collisions) and 140/140 held-out minimal-pair twins.
+\item Removing only $\lambda_{\mathrm{cell}}$ dropped collision and out-of-bounds localization from 100\% to 0\% while leaving lexical illegal-action accuracy at 100\% (Table~\ref{tab:5}).
 \end{itemize}
+
+\subsection{Residual errors and case studies}
+
+\input{figures/fig7_dense_strata}
+
+\textbf{Candidate coverage.}
+One ID task, two OOD tasks, and nine Dense tasks (12/240 total) remained unsolved. Across all 12 cases, two-round search explored all four first moves and generated 102 candidates (59 collisions, 20 out-of-bounds, 23 safe misses); the verifier rejected all 102 with zero false accepts. Every residual end-to-end failure therefore reflects bounded $K=2$ candidate coverage rather than verifier selection error (Table~\ref{tab:6}). On Dense (Figure~\ref{fig:7}), Arm~S solved 11/11 grids containing 11 obstacles, yet solved 0/4 tasks requiring at least four detour steps beyond Manhattan distance and 2/8 tasks with $L^*\ge 8$ (versus 49/52 shorter tasks). Thus detour geometry, rather than raw obstacle count, governs residual difficulty.
+
+\input{figures/fig8_case_studies}
+
+Figure~\ref{fig:8} contrasts a zero-shot $7\times 7$ detour rescue (\code{test\_7x7\_g\_021}) with the sole ID coverage failure (\code{test\_id\_g\_029}). Below we trace two representative double-error controlled repairs on \code{test\_ood}:
+
+\textbf{Double-error repair with a longer solution (\code{test\_ood\_r\_015}).}
+Start $(4,5)$, goal $(5,1)$, $L^*=5$. A substitution and insertion corrupt shortest path \code{LLLLD} into \code{LDLLDR}, which moves $(4,5)\to(4,4)\to(5,4)\to(5,3)$ and hits obstacle $(5,2)$ on step~4. Guided by executor feedback, repair outputs \code{LDLULLD} via $(5,3)\to(4,3)\to(4,2)\to(4,1)\to(5,1)$: valid and goal-reaching in 7 moves, missing the 5-step optimum by two steps.
+
+\textbf{Double-error repair introducing a new failure (\code{test\_ood\_r\_027}).}
+Start $(2,5)$, goal $(5,0)$, $L^*=8$. An insertion and deletion corrupt \code{LDDDLLLL} into \code{RLDDDLLL}, whose opening \code{right} exits the grid to $(2,6)$ at step~1. Repair eliminates the step-1 error and traverses cleanly across row~2 to $(5,1)$, outputting \code{LLLLLDRDDD}, but overshoots the bottom wall to $(6,1)$ on step~10—leaving the task unsolved despite fixing the initial fault.
 
 % ============================================================================
 \section{Computational Efficiency Analysis}
-\label{sec:efficiency}
-
-\subsection{Hardware Disclosure and Single Append-Only Compute Ledger}
-All experiments ran on one instructor-approved self-owned \texttt{NVIDIA GeForce RTX 4060 Ti 8GB} (Ada SM $8.9$, native \texttt{bf16}, \texttt{torch 2.15.0+cu132}, \texttt{transformers 5.24.1}). Every run across the entire project is recorded in one append-only ledger (\texttt{artifacts/v3/cost\_ledger.jsonl}, $84$ entries, including two failed GPU pilots \texttt{\#3} and \texttt{\#65}; \cref{tab:ledger}). Combining Stage-1 unified exploration ($7.150000$ GPU-h convention; $7.151357$ GPU-h unrounded historical actual spend) with all Stage-2 exploration, training, ablations, and 16-job sealed evaluation ($1.408406$ GPU-h) gives \textbf{8.558406 / 20.0 GPU-h} ($\approx 8.56$ GPU-h, \textbf{42.8\%} of the 20~GPU-h cap; $11.44$ GPU-h headroom). All memory peaks are reported in exact \textbf{GiB} ($1024^3$ bytes): $4.91 / 5.28$ GiB training peak and $1.35 / 1.78$ GiB Gate~4 inference peak ($1.26 / 1.78$ GiB for \texttt{Primary Full}; 32 early GPU dev/OOF eval records logged $0.0$ GiB prior to Gate~3 VRAM instrumentation).
+\subsection{Hardware, throughput, and compute accounting}
+All experiments ran on one instructor-approved NVIDIA GeForce RTX 4060 Ti (8~GB VRAM) using native SM~8.9 bf16, PyTorch~2.15.0+cu132, and Transformers~5.24.1. Our append-only ledger (Table~\ref{tab:4}) accounts for all 84 runs—including both failed GPU pilots (\#3 and \#65)—and logs CPU jobs separately. Stage-1 unified exploration consumed 7.150000 GPU-hours (unrounded 7.151357h) and Stage~2 consumed 1.408406 GPU-hours across all training, diagnostics, and 16 sealed evaluations, totaling \textbf{8.558406 of 20.0 GPU-hours (42.8\% of cap)}. Training the selected planner took 273.4~s (32.9~ex/s) and the verifier took 69.4~s (39.8~ex/s), for a combined standalone training time of \textbf{5.71 minutes (0.095 GPU-hours)}. Stage-2 training peaked at 4.91/5.28~GiB allocated/reserved VRAM; the Gate~3 extreme-length GPU pilot passed 263- and 409-token repair prompts inside 1.30/1.43~GiB; Gate~4 inference peaked at 1.35/1.78~GiB (1.26/1.78~GiB for Primary Full). Thirty-two early development and out-of-fold evaluation rows logged zero before VRAM tracking was added and are treated as missing measurements.
 
 \begin{table}[t]
 \centering
-\caption{\textbf{Complete single-ledger compute and VRAM accounting across Stage~1 and Stage~2 (\texttt{cost\_ledger.jsonl}, 84 entries).} Includes both failed GPU pilots (\texttt{\#3} \texttt{0.00187h}, \texttt{\#65} \texttt{0.00162h}); CPU operations logged separately.}
-\label{tab:ledger}
+\caption{Complete 84-entry compute ledger, including failed pilots \#3 and \#65. The cumulative row combines the rounded Stage-1 balance with Stage-2 training memory peaks (Stage~1 recorded max reserved 5.47~GiB).}
+\label{tab:4}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{ll rrrr}
+\begin{tabular}{@{}ll r r r c@{}}
 \toprule
 Project Phase & Stage / Bucket & Entries & Wall (s) & GPU-h & Peak VRAM Alloc / Res (GiB) \\
 \midrule
-Stage~1 (Unified Foundation) & Historical Opening Balance (unrounded $7.1514$h) & 1 & 25,740.0 & 7.150000 & 4.69 / 5.47 (Stage-1 max) \\
+Stage 1 (Unified Foundation) & Historical Opening Balance (unrounded 7.1514h) & 1 & 25,740.0 & 7.150000 & 4.69 / 5.47 (Stage-1 max) \\
 \midrule
-Stage~2 Phase~1 (Explore) & Cat~2 Pilots (incl.\ \#3 fail) + E1 Baselines & 11 & 700.5 & 0.194569 & 4.91 / 5.28 \\
-Stage~2 Phase~1 (Explore) & E2/E3 Planner + E4 Verifier + OOF/Dev Probes & 40 & 2,758.2 & 0.765886 & 4.33 / 4.76 \\
-Stage~2 Phase~2 (Final) & Final Planners + Ablation + Gate~3 Pilot (\#65/\#66) & 13 & 1,164.2 & 0.323389 & 4.27 / 4.77 \\
-Stage~2 Phase~2 (Gate~4) & 16 Sealed Evaluations (\texttt{ID / OOD / Dense / 7x7}) & 16 & 448.4 & 0.124562 & \best{1.35 / 1.78} \\
+Stage 2 Phase 1 (Explore) & Cat~2 Pilots (incl.\ \#3 fail) + E1 Baselines & 11 & 700.5 & 0.194569 & 4.91 / 5.28 \\
+Stage 2 Phase 1 (Explore) & E2/E3 Planner + E4 Verifier + OOF/Dev Probes & 40 & 2,758.2 & 0.765886 & 4.33 / 4.76 \\
+Stage 2 Phase 2 (Final)   & Final Planners + Ablation + Gate~3 Pilot (\#65/\#66) & 13 & 1,164.2 & 0.323389 & 4.27 / 4.77 \\
+Stage 2 Phase 2 (Gate 4)  & 16 Sealed Evaluations (\code{ID / OOD / Dense / 7x7}) & 16 & 448.4 & 0.124562 & \best{1.35 / 1.78} \\
 \midrule
-\textbf{Cumulative GPU Total} & \textbf{Stage~1 ($7.15$h) + Stage~2 ($1.4084$h)} & \textbf{81 GPU} & \textbf{30,811.3} & \textbf{8.558406} & \textbf{4.91 / 5.28} (42.8\% of cap) \\
-\midrule
-CPU Operations & \texttt{build-data} + sealed data build + Bootstrap & 3 CPU & 5.1 & 0.000000 & --- \\
+\textbf{Cumulative GPU Total} & \textbf{Stage 1 (7.15h) + Stage 2 (1.4084h)} & \textbf{81 GPU} & \textbf{30,811.3} & \best{8.558406} & \textbf{4.91 / 5.28 (42.8\% of cap)} \\
+CPU Operations & \code{build-data} + sealed data build + Bootstrap & 3 CPU & 5.1 & 0.000000 & --- \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\subsection{Efficiency Choices and Quality--Latency Trade-Off}
-\input{figures/fig6_efficiency}
-
-Four architectural choices directly drive both quality and compute efficiency (\cref{fig:efficiency}):
-\begin{enumerate}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
-    \item \textbf{Encoder-Only Verifier ($37\times$ Faster Verification):} Dropping the 12-layer autoregressive decoder cuts single-plan verification from $\sim$391 ms (Stage-1 ST-CoT) to \textbf{10.4--10.7 ms/ex} and trains \texttt{e4\_v2\_ntm} in \textbf{69.4 s} ($0.019$ GPU-h, $2.08 / 2.47$ GiB VRAM). Total standalone training of the complete \texttt{Primary Full} system takes just \textbf{5.71 minutes} ($342.8$ s, $0.095$ GPU-h).
-    \item \textbf{Grounded Early Stopping ($3.04\times$ Arm~S Speedup):} Because \texttt{e4\_v2\_ntm} accurately certifies all $177$ valid Round-0 generations ($P \ge 0.9995$), Arm~S exits at Round~0 on $73.8\%$ of tasks, cutting 4-split mean latency from $517.0$ ms (Ablation, $0$ early stops) to \textbf{170.3 ms/ex} while raising E2E SR by \textbf{+22.08 pp} ($72.92\% \to 95.00\%$).
-    \item \textbf{Near-Parity Cost vs.\ Symbolic Arm~E:} Replacing the online symbolic executor with our neural 2D-NTM verifier adds only $+23.1$ ms/ex ($147.2 \to 170.3$ ms/ex) while achieving identical $95.00\%$ 4-split E2E SR ($98.3\%$ ID, $100.0\%$ $7\times 7$) inside \texttt{1.26 / 1.78 GiB} VRAM.
-    \item \textbf{Compact Model Footprint ($\sim$333M Total) \& \texttt{bf16} Stability:} Native SM~8.9 \texttt{bf16} with chunk-wide exact GA achieved $0$ skipped updates across all 9 frozen checkpoints while keeping Gate~4 inference well below 2~GiB VRAM.
+\subsection{Efficiency choices and justification}
+Four design choices keep both training and inference lightweight without sacrificing spatial reliability:
+\begin{enumerate}[leftmargin=1.4em, itemsep=1.5pt, topsep=2pt, parsep=0pt]
+\item \textbf{Zero-test-cost spatial grounding ($\lambda_{\mathrm{cell}}=1$).} Step-to-cell supervision operates purely as a training loss: compared against $\lambda_{\mathrm{cell}}=0$ (Table~\ref{tab:1}), it adds just $+1.3$~s ($+1.9\%$) of training wall time (69.4 vs.\ 68.1~s), identical training VRAM (2.08/2.47~GiB), and \textbf{0~ms} of inference cost, while raising Arm~S success by $+22.08$~pp and cutting Arm~S latency $3.04\times$.
+\item \textbf{Encoder-only verification ($\sim$110M).} Removing the 12-layer autoregressive decoder reduces verification to a single forward pass at 10.4--10.7~ms/example versus $\sim$391~ms for the earlier autoregressive state-tracking model (a $37\times$ reduction, noting that both architecture and training also changed).
+\item \textbf{Mixed-precision stability on 8~GB VRAM.} Keeping total footprint compact ($\sim$333M across both modules), pairing native bf16 with FP32-locked survival-hazard normalization, and using exact chunk-wide gradient accumulation ($<7\times 10^{-7}$ relative L2 error vs.\ full batch; 0 skipped updates) avoids OOM and numerical drift on an 8~GB consumer GPU.
+\item \textbf{Bounded adaptive search.} Restricting repair to $K\le 2$ rounds with deterministic multi-scale branches ($j\in\{0,k,k{-}1,k{-}2\}$) avoids high-variance multi-sample beam inflation; disabling \code{reciprocal\_verify=0} eliminates a $2\times$ verification multiplier once single-direction 2D-NTM already reached 100\% on development and out-of-fold audits.
 \end{enumerate}
 
+\subsection{Quality versus computational cost}
+
+\input{figures/fig9_efficiency}
+
+Figure~\ref{fig:9} maps the four-split quality--latency frontier. Grounded verification acts as a latency multiplier in reverse: because \code{e4\_v2\_ntm} confidently certifies all 177 valid Round-0 plans ($P\ge 0.9995$), Arm~S skips repair on 73.8\% of tasks and averages \textbf{170.3~ms/task}, versus \textbf{517.0~ms/task} ($3.04\times$ slower) without grounding (0 early stops). Relative to Direct~$G$ (68.8~ms, 73.75\%), Arm~S yields $+21.25$~pp for $+101.5$~ms/task; relative to symbolic Arm~E (147.2~ms, 95.00\%), eliminating the online executor costs only $+23.1$~ms/task at identical accuracy. Comparing backbones in Table~\ref{tab:2} shows a clear speed--accuracy trade-off: \code{E1 BART-base} trains $1.8\times$ faster (124.1~s, 72.5~ex/s) and verifies $2.1\times$ faster (3.3--3.7~ms; Arm~E 58.4--67.7~ms), yet trails \code{E1 T5-base} Arm~E by 5.0--13.4~pp on ID and OOD.
+
 % ============================================================================
-\section{Conclusion, Disclosures, and Limitations}
-\label{sec:conclusion}
+\section{Conclusion and Limitations}
+The value of verification depends on whether it checks map physics rather than endpoint displacement. Although a displacement rule classified all 320 canonical verification items correctly, it would miss every same-displacement collision encountered during search. Our grounded 2D-NTM verifier rejected all 104 such collisions observed in Arm~S and localized 160/160 first errors across all four splits. Paired with digit-free \code{alpha\_unary} planning and multi-scale CPAT, zero-executor Arm~S raised end-to-end success from 73.75\% to 95.00\% (100\% on $7\times 7$), matching executor-guided Arm~E while removing step-to-cell supervision collapsed collision and out-of-bounds localization to 0\% and tripled latency.
 
-We presented a decoupled 2D-grounded Generate--Verify--Repair architecture for PPNL grid path planning trained strictly on $6\times 6$ grids under a unified $\approx 8.56 / 20.0$ GPU-h project budget. Across four $D_4$-isolated sealed splits (\texttt{test\_id}, \texttt{test\_ood}, \texttt{test\_dense}, \texttt{test\_7x7}), our learned Encoder-Only 2D-NTM Verifier achieves \textbf{100.0\%} ($320/320$) Verify Macro-F1 and $160/160$ joint localization at $10.6$ ms/ex, enabling strictly zero-executor \textbf{Arm~S} to lift 4-split end-to-end success from $73.75\%$ to \textbf{95.00\%} ($228/240$; $100.0\%$ zero-shot on $7\times 7$, $5/5$ on unseen $|d|{=}6$) with zero regressions and zero selection loss. A single-factor ablation confirms that Step-to-Cell supervision ($\lambda_{\text{cell}}$) is causally decisive for both accuracy ($+16.7$ to $+28.3$ pp) and speed ($3.04\times$).
+\textbf{Scope and limitations.}
+Arm~S uses no symbolic executor during online decision-making, but retains public-map structural assumptions (relative direction encoding, wall-framed canvas, $3\times 3$ shift neighborhood, and action inversion). Experiments cover single-goal grids and one training seed (seed~42); only five $7\times 7$ tasks require unseen axis offset $|d|=6$; double-error non-degeneracy is defined relative to designated reference paths (25/100 lie one edit from an alternative shortest path); and the 4,000-example cross-run union audit applies specifically to Stage~2 (Appendix~\ref{app:audit}). Finally, \code{e4\_v2\_ntm} drifted at step~22 on a synthetic 24-step oscillating sequence ($>2\times$ max training length 12, excluded during repair by \code{no\_backtrack}), and all 12 unresolved tasks stem from bounded $K=2$ candidate coverage on multi-step detours. Allocating adaptive search depth to long detours is a direct next step.
 
-\paragraph{Explicit Scope Boundaries and Limitations.}
-(1) \emph{Stage-2 Isolation Scope:} The $4{,}000$-example cross-run union ($3{,}920$ formal, $0$ Swap invalid, including $80$ valid-half Twins) and $0$ $D_4$ overlap apply strictly to the Stage-2 $D_4$-canonicalized pipeline rather than a cross-stage union with archived Stage~1.
-(2) \emph{Zero-Executor Scope:} \texttt{forbid\_online\_executor()} governs Arm~S online decision-making; the models retain public-map structural priors (\texttt{alpha\_unary} relative frame, $9\times 9$ canvas, $3\times 3$ shift neighborhood, and action inversion).
-(3) \emph{Reference-Relative Double Errors:} \texttt{test\_ood} has $0/100$ single-edit degeneration relative to designated reference paths, while $25/100$ are one edit from an alternative equal-length shortest path.
-(4) \emph{Horizon \& Coverage Limits:} All $12/240$ E2E failures stem from bounded $K{=}2$ candidate coverage on multi-step detours, and \texttt{e4\_v2\_ntm} drifts at step~22 on synthetic 24-step cyclic oscillations (\texttt{(down up)}$\times 10$, $>2\times$ max training length 12; excluded during repair by \texttt{no\_backtrack}).
-
+% ============================================================================
 \clearpage
 \section*{Author Contributions}
-{\small
-All three authors contributed equally (\textbf{33.3\% each}) across design, implementation, verification, and writing, and every author maintains full mastery over the complete end-to-end codebase:
-\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt,parsep=0pt]
-    \item \textbf{Zihong Zhu (33.3\%):} 1-based strict executor, Layer-2 upstream AST parity audit, $D_4$ canonicalization, zero-leakage pre-lock data pipeline, reference-relative double-error synthesis, digit-free \texttt{alpha\_unary} representation, and E1 matched backbone selection (\texttt{v3/grid.py}, \texttt{v3/data.py}, \texttt{v3/prompts.py}).
-    \item \textbf{Kedao Feng (33.3\%):} Decoupled \texttt{SpatialPlanner} and Encoder-Only 2D-NTM \texttt{GroundedSurvivalVerifier}, FP32-locked Survival-Hazard ($3L{+}2$) and Step-to-Cell grounding supervision, chunk-wide exact GA, stateless Multi-Scale \cpat{}, and strictly isolated Arm~E / Arm~S pipelines (\texttt{v3/model.py}, \texttt{v3/cpat.py}, \texttt{v3/engine.py}).
-    \item \textbf{Yiyang Cai (33.3\%):} Atomic \texttt{O\_CREAT|O\_EXCL} freeze-lock orchestration, 2-fold OOF anti-shortcut diagnostics, $D_4$-clustered paired Bootstrap, single append-only compute ledger, residual failure analysis, and standalone verification script (\texttt{v3/eval.py}, \texttt{run\_v3.py}, \texttt{reproduce.py}, \texttt{tests\_v3/}).
-\end{itemize}
-}
+All three authors contributed equally to the project and report.
+\textbf{Zihong Zhu} implemented the executor, upstream parity checks, symmetry-aware data splits, double-error construction, unary representation, and backbone comparison.
+\textbf{Kedao Feng} developed the planner, verifier, grounding objective, gradient accumulation, multi-scale decoding, and the two feedback pipelines.
+\textbf{Yiyang Cai} implemented the evaluation lock, out-of-fold diagnostics, clustered bootstrap, compute ledger, residual error analysis, and reproduction scripts.
 
 \bibliographystyle{plainnat}
 \bibliography{reference}
 
 % ============================================================================
-\newpage
 \appendix
+\section{Supplementary Results and Failure Analysis}
 
-\section{Frozen Configuration, Calibration, and Complete 12-Failure Ledger}
-\label{app:details}
-
-\begin{table}[!ht]
+\begin{table}[h]
 \centering
-\caption{\textbf{Exact \texttt{Primary Full} Verify length-binned ECE ($\times 10^{-5}$) and Controlled Repair breakdown by input failure reason ($N{=}15$ per reason per split).} Pooled 320-sample post-hoc ECE $= 8.440{\times}10^{-5}$.}
-\label{tab:ece_cr}
+\caption{Length-binned verification ECE ($\times 10^{-5}$; pooled $8.44\times 10^{-5}$), per-failure-type verification step/joint localization (Primary Full vs.\ Ablation $\lambda_{\mathrm{cell}}{=}0$, $N{=}10$ per type), controlled repair SR by input failure type ($N{=}15$ per type), and $D_4$ layout group counts. OOB: out of bounds; GNR: goal not reached.}
+\label{tab:5}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{l rrr | rrrr | cc}
+\begin{tabular}{@{}l ccc | cccc | cccc | rr@{}}
 \toprule
- & \multicolumn{3}{c}{Verify ECE ($\times 10^{-5}$)} & \multicolumn{4}{c}{Controlled Repair SR by Input Reason} & \multicolumn{2}{c}{$D_4$ Groups} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-8}\cmidrule(lr){9-10}
-Sealed Split & $L{\le}5$ & $L{=}6$ & $L{\ge}7$ & Collision & OOB & Illegal & GNR & Pool & Sampled \\
+ & \multicolumn{3}{c}{Verify ECE ($\times 10^{-5}$)} & \multicolumn{4}{c}{Verify Step/Joint (Full / Abl., /10)} & \multicolumn{4}{c}{Ctrl Repair SR by Reason (/15)} & \multicolumn{2}{c}{$D_4$ Groups} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-8}\cmidrule(lr){9-12}\cmidrule(lr){13-14}
+Sealed Split & $L{\le}5$ & $L{=}6$ & $L{\ge}7$ & Coll. & OOB & Illegal & GNR & Coll. & OOB & Illegal & GNR & Pool & Sampled \\
 \midrule
-\texttt{test\_id}    & 4.963 & 10.535 & 7.510  & 15/15 & 15/15 & 15/15 & 14/15 & 85  & 83 \\
-\texttt{test\_ood}   & 17.875 & 6.664 & 6.966  & 15/15 & 14/15 & 15/15 & 15/15 & 84  & 82 \\
-\texttt{test\_dense} & 3.568 & 4.927  & 8.412  & 13/15 & 13/15 & 13/15 & 13/15 & 150 & 118 \\
-\texttt{test\_7x7}   & 2.695 & 10.038 & 16.282 & 15/15 & 15/15 & 15/15 & 15/15 & 109 & 95 \\
+\code{test\_id}    & 4.963  & 10.535 & 7.510  & 10 / 0 & 10 / 0 & 10 / 10 & 10 / 1 & 15/15 & 15/15 & 15/15 & 14/15 & 85  & 83 \\
+\code{test\_ood}   & 17.875 & 6.664  & 6.966  & 10 / 0 & 10 / 0 & 10 / 10 & 10 / 1 & 15/15 & 14/15 & 15/15 & 15/15 & 84  & 82 \\
+\code{test\_dense} & 3.568  & 4.927  & 8.412  & 10 / 0 & 10 / 0 & 10 / 10 & 10 / 1 & 13/15 & 13/15 & 13/15 & 13/15 & 150 & 118 \\
+\code{test\_7x7}   & 2.695  & 10.038 & 16.282 & 10 / 0 & 10 / 0 & 10 / 10 & 10 / 2 & 15/15 & 15/15 & 15/15 & 15/15 & 109 & 95 \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\begin{table}[!ht]
+\begin{table}[h]
 \centering
-\caption{\textbf{Complete inventory of all 12/240 E2E residual failures for \texttt{Primary Full} across all four sealed splits.} Every case is a candidate-coverage miss ($0$ verifier selection errors; all 12 ran $K{=}2$ rounds and covered all 4 first moves).}
-\label{tab:failures12}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{l rrr r l}
+\caption{Complete inventory of all 12 unresolved planning tasks across the 240 sealed tasks. $M$: Manhattan distance; $L^*$: shortest valid length; $C$: Arm~S candidate count. All 12 ran $K{=}2$ rounds with 0 verifier selection errors.}
+\label{tab:6}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l r r r r p{0.52\linewidth}@{}}
 \toprule
-Sample ID & Obs & Manh.\ $M$ & $L^*$ & S Cands & Failure Mechanism \\
+Task & Obs. & $M$ & $L^*$ & $C$ & Observed difficulty \\
 \midrule
-\texttt{test\_id\_g\_029}    & 4 & 2 & 10 & 8 & Extreme $+8$ detour; longest candidate $L{=}6$ \\
-\texttt{test\_ood\_g\_011}   & 4 & 7 & 7  & 9 & Late turn; safe candidate stops 1 step short \\
-\texttt{test\_ood\_g\_027}   & 3 & 6 & 6  & 9 & Early top-row traverse; safe candidate 1 step short \\
-\texttt{test\_dense\_g\_002} & 9 & 9 & 11 & 8 & Enters blocked channel; requires reverse detour \\
-\texttt{test\_dense\_g\_011} & 7 & 7 & 7  & 9 & Overshoots upward; misses lateral opening \\
-\texttt{test\_dense\_g\_018} & 8 & 3 & 9  & 9 & Long $+6$ detour; insufficient branching after 1st move \\
-\texttt{test\_dense\_g\_028} & 6 & 4 & 6  & 9 & Misaligned lateral return timing \\
-\texttt{test\_dense\_g\_030} & 7 & 8 & 8  & 9 & Move-order collision; safe candidate 1 step short \\
-\texttt{test\_dense\_g\_046} & 9 & 5 & 7  & 4 & All 4 initial directions collide in dense maze \\
-\texttt{test\_dense\_g\_054} & 8 & 7 & 11 & 9 & Requires moving away from goal first ($+4$ detour) \\
-\texttt{test\_dense\_g\_055} & 7 & 2 & 8  & 9 & Length underestimation; longest candidate $L{=}6$ \\
-\texttt{test\_dense\_g\_058} & 10 & 6 & 12 & 10 & Longest candidate $L{=}11$; safe candidate 1 step short \\
+\code{test\_id\_g\_029}    & 4  & 2 & 10 & 8  & Longest candidate had six moves (extreme $+8$ detour). \\
+\code{test\_ood\_g\_011}   & 4  & 7 & 7  & 9  & Late turn; a safe path stopped one move short. \\
+\code{test\_ood\_g\_027}   & 3  & 6 & 6  & 9  & Early top-row crossing; a safe path fell short. \\
+\code{test\_dense\_g\_002} & 9  & 9 & 11 & 8  & Blocked channel required a reverse detour. \\
+\code{test\_dense\_g\_011} & 7  & 7 & 7  & 9  & Upward overshoot missed a lateral opening. \\
+\code{test\_dense\_g\_018} & 8  & 3 & 9  & 9  & Limited branching on a six-step detour. \\
+\code{test\_dense\_g\_028} & 6  & 4 & 6  & 9  & Return turn was mistimed. \\
+\code{test\_dense\_g\_030} & 7  & 8 & 8  & 9  & Move ordering led to a collision; a safe path fell short. \\
+\code{test\_dense\_g\_046} & 9  & 5 & 7  & 4  & All four initial candidate directions collided. \\
+\code{test\_dense\_g\_054} & 8  & 7 & 11 & 9  & Required moving away from the goal ($+4$ detour). \\
+\code{test\_dense\_g\_055} & 7  & 2 & 8  & 9  & Longest candidate had six moves. \\
+\code{test\_dense\_g\_058} & 10 & 6 & 12 & 10 & Longest candidate had eleven moves (one step short). \\
 \bottomrule
-\end{tabular}%
-}
+\end{tabular}
 \end{table}
 
-\section{Reproducibility and Verification Commands}
-\label{app:repro}
+\clearpage
+\section{Reproducibility and Verification Checks}
+\label{app:audit}
 
-\begin{itemize}[leftmargin=1.5em,itemsep=2pt,topsep=2pt]
-    \item \textbf{Frozen Evaluation Provenance:} Git branch \texttt{v3-rebuild} / \texttt{main}, evaluation production commit \texttt{e73a533} (tag \texttt{gate4-eval-frozen}, \texttt{code\_manifest\_sha256} \texttt{8c638ceb...}, \texttt{freeze\_manifest.json} canonical SHA-256 \texttt{0ff5d7e5...}); current release commit adds pure Chinese documentation comments proven 100\% AST-identical to \texttt{e73a533}. Stage-1 history preserved in tag \texttt{stage1-unified} (\texttt{rebuild-main}).
-    \item \textbf{Pinned Upstream PPNL Commit:} \texttt{5fd0376fc50ae9860bc986085165ebac5675fd44}; upstream \texttt{executor-point-sg.py} SHA-256 \texttt{37546262...}.
-    \item \textbf{One-Command Offline Verification:} \texttt{pytest -v} ($23/23$ PASS, $0$ lines $>120$ chars); \texttt{python reproduce.py -{}-audit-all} (pure CPU, ~2s, verifies AST identity, $9/9$ checkpoints, $15/15$ zero $D_4$ overlap, all $5{,}120$ predictions $<10^{-12}$, all $8$ Bootstraps, $104$ same-disp collisions, $12$ failures, and $84$-entry ledger); \texttt{python reproduce.py -{}-demo-case test\_7x7} (live step-by-step 2D-NTM + Arm~S walkthrough matching frozen \texttt{test\_7x7\_g\_021}).
-\end{itemize}
+\textbf{Environment and data checks.}
+Stage~2 read only \code{1\_train\_set\_6x6\_samples.json} before unlocking the sealed test files. The initial pool contained 11,971 valid tasks with $L^*\ge 3$; collapsing 656 raw layouts under $D_4$ yielded 540 canonical groups. The split audit verified zero canonical layout overlap across all 15 pairs of the six Stage-2 splits. The registry \code{training\_union\_registry.jsonl} tracked exactly 4,000 distinct examples across all 27 Stage-2 training runs (including 80 exploratory adjacent-swap negatives); the 250 shortest verification paths include 80 valid halves of matched pairs. This registry covers Stage~2 only and cannot establish a cross-stage union with archived Stage~1.
+
+\textbf{Executor parity and isolation.}
+We compared our local executor against the upstream PPNL function \code{is\_goal()} in \code{executor-point-sg.py} at pinned commit \code{5fd0376fc50ae9860bc986085165ebac5675fd44}. Return codes matched on 5,640 pre-evaluation canonical plans, 1,260 held-out canonical plans, and 3,840 final predictions. Because upstream \code{is\_goal()} ignores unknown tokens, our executor separately verified 100 exploratory and 100 held-out synthetic \code{jump} cases. The context-local guard \code{forbid\_online\_executor()} blocks all online executor calls inside Arm~S while keeping offline labeling and scoring intact.
+
+\textbf{Frozen evaluation and provenance.}
+An atomic lock (\code{O\_CREAT|O\_EXCL}, \code{sealed\_test\_opened.lock}) marked the single unlock of sealed splits, binding \code{freeze\_manifest.json} (canonical SHA-256 prefix \code{0ff5d7e5}). Evaluation ran at production commit \code{e73a533} (tag \code{gate4-eval-frozen}, code manifest SHA-256 prefix \code{8c638ceb}); subsequent commits added pure Chinese comments verified 100\% AST-identical to \code{e73a533}. Earlier Stage-1 work is archived under tag \code{stage1-unified}. Independent offline rescoring matched all 5,120 predictions across the 16 runs to within $<7\times 10^{-17}$.
+
+\textbf{Implementation settings.}
+The final planner uses \code{set\_lambda=0} and \code{aff\_lambda=0}. The verifier checkpoints are \code{e4\_v2\_ntm} and \code{abl\_v\_no\_ground}. Primary evaluations use \code{v3\_multiscale} with \code{reciprocal\_verify=0}, while E1 retains \code{legacy\_e1}. Stateless CPAT reconstructs prefixes from subword tokens and strips trailing BART padding before EOS. Measured full-chunk gradient accumulation discrepancy was $2.45\times 10^{-7}$ (planner CPU) and $6.85\times 10^{-7}$ (verifier CUDA).
+
+\textbf{Reproduction commands and frozen checkpoints.}
+All nine frozen checkpoints (matching \code{freeze\_manifest.json} SHA-256 digests) are hosted under GitHub Release \code{v3.0-gate4-weights}. The commands below run the 23 offline tests, fetch the two Primary Full checkpoints, verify all saved audit trails in $\sim$2~s on CPU, and replay the live Figure~\ref{fig:8}a trajectory:
+{\small\begin{verbatim}
+pytest tests_v3 -v
+python reproduce.py --download-weights primary   # or "all" for all 9
+python reproduce.py --audit-all
+python reproduce.py --demo-case test_7x7
+\end{verbatim}}
+
+\textbf{Resource ledger.}
+\code{artifacts/v3/cost\_ledger.jsonl} carries forward 7.150000 GPU-hours for Stage~1. Using the unrounded historical figure (7.151357~h) yields 8.559763 GPU-hours versus the recorded 8.558406; both round to 8.56 GPU-hours. The three CPU operations totaled 5.1~s.
 
 \end{document}

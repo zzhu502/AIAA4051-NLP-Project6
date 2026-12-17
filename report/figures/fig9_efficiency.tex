@@ -1,0 +1,68 @@
+% Figure 9: 4-Split Quality vs Latency Pareto Frontier (240 Sealed Tasks Mean)
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.95\textwidth,
+    height=3.55cm,
+    xlabel={Mean Inference Latency (ms / task, averaged across four sealed splits)},
+    ylabel={4-Split Mean E2E SR (\%)},
+    label style={font=\rmfamily\footnotesize\bfseries, color=navycol},
+    tick label style={font=\rmfamily\scriptsize},
+    xmin=35, xmax=565,
+    ymin=48, ymax=116,
+    xtick={50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550},
+    ytick={50, 60, 70, 80, 90, 100},
+    ymajorgrids=true,
+    xmajorgrids=true,
+    grid style={dashed, gray!28},
+    axis x line*=bottom,
+    axis y line*=left,
+    axis line style={slatecol!80}
+]
+
+% Pareto frontier connecting Direct G -> Primary Arm E -> Primary Arm S
+\addplot[color=tealcol!80, line width=1.5pt, dashed, no markers] coordinates {
+    (68.8, 73.75) (147.2, 95.00) (170.3, 95.00)
+};
+
+% E1 T5 baselines (gray squares)
+\addplot[only marks, mark=square*, mark size=3.3pt, color=slatecol!80] coordinates {
+    (69.4, 57.08) (211.4, 57.08) (143.0, 85.00)
+};
+\node[font=\rmfamily\scriptsize, anchor=west, text=slatecol] at (axis cs:76, 56.8) {E1 T5 Direct $G$ (69.4 ms)};
+\node[font=\rmfamily\scriptsize, anchor=west, text=slatecol] at (axis cs:218, 57.0) {E1 T5 Arm~S (211.4 ms)};
+\node[font=\rmfamily\scriptsize, anchor=west, text=slatecol] at (axis cs:153, 82.8) {E1 T5 Arm~E (85.0\%, 143.0 ms)};
+
+% Primary Direct G
+\addplot[only marks, mark=*, mark size=3.5pt, color=navycol] coordinates {
+    (68.8, 73.75)
+};
+\node[font=\rmfamily\scriptsize\bfseries, anchor=west, text=navycol] at (axis cs:76, 73.8) {Primary Direct $G$ (73.8\%, 68.8 ms)};
+
+% Ungrounded Ablation Arm S
+\addplot[only marks, mark=diamond*, mark size=4.4pt, color=crimsoncol] coordinates {
+    (517.0, 72.92)
+};
+\node[font=\rmfamily\scriptsize\bfseries, anchor=east, text=crimsoncol, align=right]
+    at (axis cs:506, 72.9) {Ablation ($\lambda_{\text{cell}}{=}0$) Arm~S\\72.9\% at 517.0 ms (3.04$\times$ slower)};
+
+% Primary Full Arm E & Arm S
+\addplot[only marks, mark=triangle*, mark size=4.3pt, color=navycol] coordinates {
+    (147.2, 95.00)
+};
+\node[font=\rmfamily\scriptsize\bfseries, anchor=south, text=navycol]
+    at (axis cs:128, 101.0) {Primary Arm~E (95.0\%, 147.2 ms)};
+
+\addplot[only marks, mark=star, mark size=5.8pt, line width=1.35pt, color=tealcol!90!black] coordinates {
+    (170.3, 95.00)
+};
+\draw[tealcol!85, line width=0.8pt] (axis cs:178, 95.0) -- (axis cs:218, 99.0);
+\node[font=\rmfamily\scriptsize\bfseries, anchor=west, text=tealcol!85!black, align=left]
+    at (axis cs:220, 99.2) {\textbf{Primary Full Arm~S (Zero-Exec)}\\95.0\% at 170.3 ms (0 reg, 10.6 ms Verifier)};
+
+\end{axis}
+\end{tikzpicture}
+\caption{Mean planning latency and end-to-end success across four sealed splits ($240$ tasks). Confident Round-0 early stopping ($177$ stops vs.\ $0$ without grounding) cuts Arm~S latency $3.04\times$ while matching executor-guided Arm~E ($147.2$ ms/task) at $+23.1$ ms/task overhead.}
+\label{fig:9}
+\end{figure}

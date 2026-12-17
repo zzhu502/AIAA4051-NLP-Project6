@@ -1,0 +1,88 @@
+% Figure 7: Dense Planning Error Anatomy by Row-First Stratum and Detour Geometry
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={
+        group size=2 by 1,
+        horizontal sep=1.45cm
+    },
+    ybar,
+    height=3.65cm,
+    ymin=0, ymax=116,
+    ytick={0, 25, 50, 75, 100},
+    yticklabel style={font=\rmfamily\scriptsize},
+    ymajorgrids=true,
+    grid style={dashed, gray!30},
+    axis x line*=bottom,
+    axis y line*=left,
+    axis line style={slatecol!80},
+    title style={font=\rmfamily\footnotesize\bfseries, color=navycol, yshift=16pt},
+]
+
+% Panel (a): Row-First Stratum
+\nextgroupplot[
+    width=0.48\textwidth,
+    title={(a) \texttt{test\_dense} by Row-First Stratum},
+    ybar=3.5pt,
+    bar width=11pt,
+    ylabel={Success Rate (\%)},
+    ylabel style={font=\rmfamily\scriptsize\bfseries, color=navycol},
+    symbolic x coords={RFV, Reord, Det},
+    xticklabels={RF\_valid\\(22), Reorder\\(24), Detour\\(14)},
+    xtick=data,
+    xticklabel style={font=\rmfamily\scriptsize, align=center},
+    enlarge x limits=0.31,
+    nodes near coords,
+    point meta=explicit symbolic,
+    nodes near coords style={font=\rmfamily\fontsize{5.8}{6.5}\selectfont, anchor=south, yshift=1pt},
+    legend style={
+        at={(0.5, 1.02)},
+        anchor=south,
+        legend columns=2,
+        draw=none,
+        fill=none,
+        font=\rmfamily\scriptsize,
+        /tikz/every even column/.style={column sep=7pt}
+    }
+]
+\addplot[fill=ambercol!75, draw=ambercol!95] coordinates {
+    (RFV, 100.0) [22/22]
+    (Reord, 45.8) [11/24]
+    (Det, 7.1) [1/14]
+};
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {
+    (RFV, 100.0) [22/22]
+    (Reord, 91.7) [22/24]
+    (Det, 50.0) [7/14]
+};
+\legend{Primary Direct $G$, \textbf{Primary Arm S (=E)}}
+
+% Panel (b): Dense Complexity Subgroups
+\nextgroupplot[
+    width=0.45\textwidth,
+    title={(b) \texttt{test\_dense} Arm S by Path Geometry},
+    bar width=13pt,
+    ylabel={Arm S Success (\%)},
+    ylabel style={font=\rmfamily\scriptsize\bfseries, color=navycol},
+    symbolic x coords={Obs11, Short, Long, Det4},
+    xticklabels={11 Obs\\(11), $L^*{<}8$\\(52), $L^*{\ge}8$\\(8), Detour${\ge}4$\\(4)},
+    xtick=data,
+    xticklabel style={font=\rmfamily\scriptsize, align=center},
+    enlarge x limits=0.22,
+    nodes near coords,
+    point meta=explicit symbolic,
+    nodes near coords style={font=\rmfamily\fontsize{6.3}{7}\selectfont, anchor=south, yshift=1pt}
+]
+\addplot[fill=navycol!80, draw=navycol!95] coordinates {
+    (Obs11, 100.0) [11/11]
+    (Short, 94.2) [49/52]
+    (Long, 25.0) [2/8]
+    (Det4, 0.0) [0/4]
+};
+
+\end{groupplot}
+\end{tikzpicture}
+\caption{Dense planning ($N{=}60$, 6--11 obstacles) by path geometry. Arm~S solved 22/24 reordering and 7/14 detour cases; subgroups in (b) overlap.}
+\label{fig:7}
+\end{figure}

@@ -1,0 +1,96 @@
+% Figure 6: Two-panel Grounding Ablation (a) and Zero-Shot 7x7 Extrapolation (b)
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={
+        group size=2 by 1,
+        horizontal sep=1.45cm
+    },
+    ybar,
+    height=3.95cm,
+    ymin=0, ymax=116,
+    ytick={0, 25, 50, 75, 100},
+    yticklabel style={font=\rmfamily\scriptsize},
+    ymajorgrids=true,
+    grid style={dashed, gray!30},
+    axis x line*=bottom,
+    axis y line*=left,
+    axis line style={slatecol!80},
+    title style={font=\rmfamily\footnotesize\bfseries, color=navycol, yshift=25pt},
+]
+
+% Panel (a): Matched Single-Factor Grounding Ablation (cell_lambda = 1 vs 0)
+\nextgroupplot[
+    width=0.53\textwidth,
+    title={(a) Single-Factor Grounding Ablation ($\lambda_{\text{cell}}{=}1$ vs.\ $0$)},
+    bar width=5.8pt,
+    ylabel={Accuracy / Success (\%)},
+    ylabel style={font=\rmfamily\scriptsize\bfseries, color=navycol},
+    symbolic x coords={ID, OOD, Dense, G7},
+    xticklabels={ID, OOD, Dense, $7{\times}7$},
+    xtick=data,
+    xticklabel style={font=\rmfamily\scriptsize},
+    enlarge x limits=0.22,
+    nodes near coords,
+    nodes near coords style={font=\rmfamily\fontsize{5.8}{6.5}\selectfont, anchor=south, yshift=0.5pt},
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
+    legend style={
+        at={(0.5, 1.02)},
+        anchor=south,
+        legend columns=2,
+        draw=none,
+        fill=none,
+        font=\rmfamily\fontsize{6.6}{7.5}\selectfont,
+        /tikz/every even column/.style={column sep=5pt}
+    }
+]
+\addplot[fill=navycol!85, draw=navycol!95] coordinates {(ID, 100) (OOD, 100) (Dense, 100) (G7, 100)};
+\addplot[fill=ambercol!75, draw=ambercol!95] coordinates {(ID, 27.5) (OOD, 27.5) (Dense, 27.5) (G7, 30.0)};
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {(ID, 98.3) (OOD, 96.7) (Dense, 85.0) (G7, 100.0)};
+\addplot[fill=crimsoncol!68, draw=crimsoncol!95] coordinates {(ID, 81.7) (OOD, 73.3) (Dense, 56.7) (G7, 80.0)};
+\legend{Full V Joint, Abl.\ V Joint, Full Arm S, Abl.\ Arm S}
+
+% Panel (b): Zero-Shot 7x7 Cross-Grid Transfer (Complete Systems)
+\nextgroupplot[
+    width=0.41\textwidth,
+    title={(b) Zero-Shot $7\times 7$ Cross-Grid Transfer},
+    bar width=9.0pt,
+    ylabel={Success Rate (\%)},
+    ylabel style={font=\rmfamily\scriptsize\bfseries, color=navycol},
+    symbolic x coords={AllG, AllS, RC6, D6},
+    xticklabels={All $G$, All S, $r/c{=}6$, $|d|{=}6$},
+    xtick=data,
+    xticklabel style={font=\rmfamily\scriptsize},
+    enlarge x limits=0.23,
+    nodes near coords,
+    point meta=explicit symbolic,
+    nodes near coords style={font=\rmfamily\fontsize{6.2}{7}\selectfont, anchor=south, yshift=0.5pt},
+    legend style={
+        at={(0.5, 1.02)},
+        anchor=south,
+        legend columns=1,
+        draw=none,
+        fill=none,
+        font=\rmfamily\fontsize{6.6}{7.5}\selectfont
+    }
+]
+\addplot[fill=slatecol!48, draw=slatecol!90] coordinates {
+    (AllG, 66.7) [66.7]
+    (AllS, 66.7) [66.7]
+    (RC6, 67.7) [21/31]
+    (D6, 0.0) [0/5]
+};
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {
+    (AllG, 80.0) [80.0]
+    (AllS, 100.0) [100]
+    (RC6, 100.0) [31/31]
+    (D6, 100.0) [5/5]
+};
+\legend{E1 T5 (numeric \texttt{beta}), \textbf{Primary Full (\texttt{alpha\_unary})}}
+
+\end{groupplot}
+\end{tikzpicture}
+\caption{(a) Matched grounding ablation varying only $\lambda_{\text{cell}}$ (bars rounded to integers; exact 1-decimal rates in Table~\ref{tab:2}). (b) Zero-shot $7\times 7$ transfer of two complete systems across all tasks ($N{=}60$), tasks touching row/column 6 ($N{=}31$), and unseen displacement $|d|{=}6$ ($N{=}5$).}
+\label{fig:6}
+\end{figure}
