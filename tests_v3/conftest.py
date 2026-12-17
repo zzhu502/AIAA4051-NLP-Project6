@@ -8,6 +8,7 @@ import random
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+import pytest
 import torch
 from transformers import (
     AutoTokenizer,
@@ -37,10 +38,27 @@ def load_v3_cfg() -> Dict[str, Any]:
     return json.loads((ROOT / "configs/v3.json").read_text(encoding="utf-8"))
 
 
-@functools.lru_cache(maxsize=4)
+_TOK_CACHE: Dict[str, Any] = {}
+_TOK_SKIP_REASON: Dict[str, str] = {}
+
+
 def cached_tokenizer(model_id: str) -> Any:
+    if model_id in _TOK_CACHE:
+        return _TOK_CACHE[model_id]
+    if model_id in _TOK_SKIP_REASON:
+        pytest.skip(_TOK_SKIP_REASON[model_id])
     rev = load_v3_cfg()["pinned_revisions"].get(model_id)
-    return AutoTokenizer.from_pretrained(model_id, local_files_only=True, revision=rev)
+    try:
+        tok = AutoTokenizer.from_pretrained(model_id, local_files_only=True, revision=rev)
+    except OSError:
+        try:
+            tok = AutoTokenizer.from_pretrained(model_id, local_files_only=False, revision=rev)
+        except Exception as exc:
+            reason = f"Tokenizer {model_id}@{rev} unavailable without local HF cache or network ({type(exc).__name__})"
+            _TOK_SKIP_REASON[model_id] = reason
+            pytest.skip(reason)
+    _TOK_CACHE[model_id] = tok
+    return tok
 
 
 def sample_task6() -> TaskView:
