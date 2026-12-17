@@ -128,7 +128,7 @@
 \begin{minipage}[t][69.2cm][s]{24.9cm}
 
 % ---------------- LEFT SEC 1: INTRODUCTION & PROTOCOL ----------------
-\postersec{1}{Introduction \& $D_4$-Isolated Protocol}
+\postersec{1}{Introduction \& Protocol}
 
 {\centering\input{figures/fig0_problem}\par}
 \vspace{0.06cm}
@@ -144,13 +144,13 @@
 \vfill
 
 % ---------------- LEFT SEC 2: METHODOLOGY & THEORY ----------------
-\postersec{2}{Decoupled 2D-NTM Methodology}
+\postersec{2}{Methodology \& Theory}
 
 {\centering\input{figures/fig1_pipeline}\par}
 \vspace{0.06cm}
 {\capfont\color{slatecol}\textbf{Figure 2.} Decoupled GVR ($\sim$333M): \texttt{SpatialPlanner} + Encoder-Only 2D-NTM Verifier + isolated Arm~E / Arm~S.\par}
 
-\vspace{0.14cm}
+\vspace{0.10cm}
 \begin{tcolorbox}[
     enhanced,
     colback=softbg,
@@ -158,26 +158,26 @@
     boxrule=0.8pt,
     borderline west={3.6pt}{0pt}{navycol},
     arc=4.5pt,
-    left=11pt, right=10pt, top=6pt, bottom=6pt,
+    left=11pt, right=10pt, top=5pt, bottom=5pt,
     before skip=0pt, after skip=0pt,
     fontupper=\cardfont
 ]
-    \textbf{\color{navycol}1. Learned 2D-NTM $3{\times}3$ Shift-Attention (0 Hardcoded \texttt{MOVES}):} Neural head predicts 9-way kernel $k^{(t)}_{3\times 3} = \mathrm{softmax}(W_{\text{shift}} z_t)$ over $9{\times}9$ wall-framed canvas:
+    \textbf{\color{navycol}1. Decoupled Spatial Representation.} Planner uses digit-free unary displacement (\texttt{alpha\_unary}); Verifier reads a fixed $9{\times}9$ wall-framed canvas (\texttt{W O B S G |}, stride $+10$).\\[3pt]
+    \textbf{\color{navycol}2. Learned 2D-NTM $3{\times}3$ Shift-Attention.} Neural head predicts 9-way kernel $k^{(t)}_{3\times 3} = \mathrm{softmax}(W_{\text{shift}} z_t)$ with zero hardcoded \texttt{MOVES}:
     \begin{equation}
         p^{(t)}_{\text{sh}} = \mathrm{bmm}\!\big(k^{(t)}_{3\times 3},\; \mathrm{unfold}_{3\times 3}(p^{(t-1)}_{\text{grid}})\big), \quad a^{(t)} = \log(p^{(t)}_{\text{ntm}}) + 0.1\,\tfrac{Q(z_t)K^\top}{\sqrt{d_g}}
     \end{equation}
-    \textbf{\color{navycol}2. FP32 Factorized Survival-Hazard ($3L{+}2$) \& Step-to-Cell Grounding:} Exact telescoping probabilities summing identically to $1.0$ ($T{\ge}1.0$ dev calibration):
+    \textbf{\color{navycol}3. FP32 Survival-Hazard ($3L{+}2$) \& Step-to-Cell Grounding.} Exact telescoping probabilities summing identically to $1.0$ ($T{\ge}1.0$ dev calibration; $\lambda_{\text{cell}}{=}1.0$ in training, 0 ms at test):
     \begin{equation}
         P(\text{valid}) = \Big(\prod_{k=1}^{L} p_k(\text{safe})\Big) p_{\text{end}}(\texttt{AT\_GOAL}), \qquad P(t, r) = \Big(\prod_{k=1}^{t-1} p_k(\text{safe})\Big) p_t(r)
     \end{equation}
-    Supervised in training by Step-to-Cell cross-entropy ($\lambda_{\text{cell}}{=}1.0$; 0 ms test cost).\\[3pt]
-    \textbf{\color{navycol}3. Multi-Scale CPAT + Reciprocal Planning:} Combines Global ($j{=}0$), Local ($k$), Rewind ($k{-}1, k{-}2$), \texttt{no\_backtrack}, $S{\leftrightarrow}G$ reverse planning, \& ortho first moves.
+    \textbf{\color{navycol}4. Multi-Scale CPAT \& Zero-Regression Selection.} Combines Global ($j{=}0$), Local ($k$), Rewind ($k{-}1, k{-}2$), \texttt{no\_backtrack}, $S{\leftrightarrow}G$ reverse planning, and calibrated early stopping ($P{\ge}0.85$).
 \end{tcolorbox}
 
 \vfill
 
-% ---------------- LEFT SEC 3: OFFICIAL 4-SPLIT SEALED RESULTS ----------------
-\postersec{3}{Official 4-Split Sealed Results}
+% ---------------- LEFT SEC 3: EXPERIMENTS: MAIN RESULTS ----------------
+\postersec{3}{Experiments: Main Results}
 
 {\centering\input{figures/fig2_main_results}\par}
 \vspace{0.06cm}
@@ -214,8 +214,8 @@
 \hspace{2.0cm}%
 \begin{minipage}[t][69.2cm][s]{24.9cm}
 
-% ---------------- RIGHT SEC 4: ABLATION, ANTI-SHORTCUT & EFFICIENCY ----------------
-\postersec{4}{Causal Ablation, Anti-Shortcut \& Efficiency}
+% ---------------- RIGHT SEC 4: ABLATION & EFFICIENCY ----------------
+\postersec{4}{Ablation \& Efficiency}
 
 {\centering\input{figures/fig3_cpat_ablation}\par}
 \vspace{0.06cm}
@@ -235,7 +235,7 @@
 \vfill
 
 % ---------------- RIGHT SEC 5: ERROR ANALYSIS & CASE STUDIES ----------------
-\postersec{5}{Error Anatomy \& Sealed Case Studies}
+\postersec{5}{Error Analysis \& Case Studies}
 
 \noindent%
 \begin{minipage}[c]{12.6cm}
@@ -283,7 +283,7 @@
 \vfill
 
 % ---------------- RIGHT SEC 6: CONCLUSION & REFERENCES ----------------
-\postersec{6}{Conclusion \& Reproducibility}
+\postersec{6}{Conclusion \& References}
 
 \begin{itemize}[itemsep=4.5pt]
     \item \textbf{Zero-Executor Parity:} Step-to-Cell grounded 2D-NTM enables zero-executor Arm~S to jump \textbf{73.8\% $\to$ 95.0\%} across 4 unseen splits (+51 rescues, 0 reg, 0 loss).
@@ -300,7 +300,7 @@
 \textbf{[3]} Huang et al., \emph{Self-Correction}, ICLR 2024.\enspace
 \textbf{[4]} Raffel et al., \emph{T5}, JMLR 2020.\enspace
 \textbf{[5]} Graves et al., \emph{NTM}, 2014.\\[2pt]
-\textbf{\color{navycol}Verification:} Eval commit \texttt{e73a533} $\cdot$ \texttt{pytest} 23/23 pass $\cdot$ \texttt{python reproduce.py -{}-audit-all} ($<10^{-12}$ match, 100\% AST identity).\par}
+\textbf{\color{navycol}Reproducibility:} Branch \texttt{main} $\cdot$ Eval \texttt{e73a533} $\cdot$ \texttt{pytest} 23/23 pass $\cdot$ \texttt{python reproduce.py -{}-audit-all} ($<10^{-12}$ match, 100\% AST identity).\par}
 
 \end{minipage}
 
