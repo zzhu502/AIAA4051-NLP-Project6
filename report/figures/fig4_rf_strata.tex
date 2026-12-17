@@ -1,109 +1,86 @@
-% Figure 4: Row-First Stratum Solve Breakdown on test_dense and test_ood
+% Figure 4: Dense Residual Failure Anatomy (Row-First Strata & Shortest-Path Length / Detour Complexity)
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}
 \begin{groupplot}[
-    group style={group size=2 by 1, horizontal sep=1.15cm},
-    height=4.7cm,
-    width=0.47\textwidth,
-    ymin=0, ymax=56,
-    ytick={0, 10, 20, 30, 40, 50},
+    group style={group size=2 by 1, horizontal sep=1.7cm},
+    height=4.2cm,
     ymajorgrids=true,
-    grid style={dashed, gray!28},
+    grid style={dashed, gray!30},
     axis x line*=bottom,
     axis y line*=left,
+    axis line style={slatecol!80},
     tick label style={font=\sffamily\scriptsize},
-    label style={font=\sffamily\footnotesize},
-    title style={font=\sffamily\footnotesize\bfseries, yshift=1pt},
-    enlarge x limits=0.19
+    label style={font=\sffamily\footnotesize\bfseries, color=navycol},
+    title style={font=\sffamily\footnotesize\bfseries, color=navycol, yshift=16pt}
 ]
 
-% Panel (a): test_dense (RF_valid=29, RF_fail_reorder=25, RF_fail_detour=6)
+% Left Panel: test_dense by RF stratum (Direct G vs Arm S)
 \nextgroupplot[
-    ybar stacked,
+    width=0.48\textwidth,
+    ybar=3pt,
     bar width=13pt,
-    title={(a) \texttt{test\_dense} (29 RF-v / 25 Reord / 6 Det)},
-    ylabel={Solved Tasks (out of 60)},
-    symbolic x coords={RF, StdG, StdE, AugG, AugE},
+    title={(a) \texttt{test\_dense} by Row-First Stratum},
+    ylabel={Success Rate (\%)},
+    ymin=0, ymax=118,
+    ytick={0, 25, 50, 75, 100},
+    symbolic x coords={rfv, reord, det},
     xtick=data,
-    xticklabels={RF, \texttt{std}\\$G$, \texttt{std}\\$E_{\text{cpat}}$, \texttt{aug4k}\\$G$, \texttt{aug4k}\\$E_{\text{cpat}}$},
+    xticklabels={\texttt{RF\_valid}\\(22), \texttt{Reorder}\\(24), \texttt{Detour}\\(14)},
     xticklabel style={align=center, font=\sffamily\scriptsize},
+    enlarge x limits=0.25,
     legend style={
-        at={(1.14, 1.21)},
+        at={(0.5, 1.02)},
         anchor=south,
-        legend columns=3,
+        legend columns=2,
+        font=\sffamily\tiny,
         draw=none,
-        font=\sffamily\scriptsize,
-        column sep=10pt
+        fill=none,
+        column sep=8pt
     },
-    after end axis/.code={
-        % Direct per-stratum segment counts drawn ON TOP of bars
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:RF,14.5) {29};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdG,14.0) {28};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,14.5) {29};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,33.0) {8};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,7.0) {14};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,19.0) {10};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,11.5) {23};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,33.0) {20};
-        % Total solved counts above bars
-        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:RF,31.5) {29};
-        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:StdG,31.5) {29};
-        \node[font=\sffamily\scriptsize\bfseries, text=tealcol!80!black] at (axis cs:StdE,40.5) {38};
-        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:AugG,26.5) {24};
-        \node[font=\sffamily\scriptsize\bfseries, text=purplecol!90!black] at (axis cs:AugE,45.5) {43};
-    }
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny\bfseries, above, yshift=1pt},
+    point meta=explicit symbolic
 ]
-\addplot[fill=navycol!65, draw=navycol!90!black] coordinates {
-    (RF, 29) (StdG, 28) (StdE, 29) (AugG, 14) (AugE, 23)
+\addplot[fill=ambercol!70, draw=ambercol!90!black] coordinates {
+    (rfv, 100.0) [22/22]
+    (reord, 45.8) [11/24]
+    (det, 7.1) [1/14]
 };
-\addplot[fill=tealcol!80, draw=tealcol!95!black] coordinates {
-    (RF, 0) (StdG, 1) (StdE, 8) (AugG, 10) (AugE, 20)
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {
+    (rfv, 100.0) [22/22]
+    (reord, 91.7) [22/24]
+    (det, 50.0) [7/14]
 };
-\addplot[fill=ambercol!85, draw=ambercol!95!black] coordinates {
-    (RF, 0) (StdG, 0) (StdE, 1) (AugG, 0) (AugE, 0)
-};
-\legend{\texttt{RF\_valid}, \texttt{RF\_fail\_reorder}, \texttt{RF\_fail\_detour}}
+\legend{Primary Direct $G$, \textbf{Primary Arm S (=E)}}
 
-% Panel (b): test_ood (RF_valid=39, RF_fail_reorder=16, RF_fail_detour=5)
+% Right Panel: test_dense Arm S by Path Complexity (Length, Detour Overhead, 11 Obstacles)
 \nextgroupplot[
-    ybar stacked,
-    bar width=13pt,
-    title={(b) \texttt{test\_ood} (39 RF-v / 16 Reord / 5 Det)},
-    symbolic x coords={RF, StdG, StdE, AugG, AugE},
+    width=0.46\textwidth,
+    ybar=3pt,
+    bar width=16pt,
+    title={(b) \texttt{test\_dense} Arm S by Complexity},
+    ylabel={Arm S Success (\%)},
+    ymin=0, ymax=118,
+    ytick={0, 25, 50, 75, 100},
+    symbolic x coords={obs11, llt8, lge8, det4},
     xtick=data,
-    xticklabels={RF, \texttt{std}\\$G$, \texttt{std}\\$E_{\text{cpat}}$, \texttt{aug4k}\\$G$, \texttt{aug4k}\\$E_{\text{cpat}}$},
+    xticklabels={11 Obs\\(11), $L^*{<}8$\\(52), $L^*{\ge}8$\\(8), Detour${\ge}4$\\(4)},
     xticklabel style={align=center, font=\sffamily\scriptsize},
-    after end axis/.code={
-        % Direct per-stratum segment counts drawn ON TOP of bars
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:RF,19.5) {39};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdG,18.5) {37};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,19.5) {39};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:StdE,42.0) {6};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,12.5) {25};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugG,29.0) {8};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,16.5) {33};
-        \node[font=\sffamily\tiny\bfseries, text=white] at (axis cs:AugE,40.0) {14};
-        % Total solved counts above bars
-        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:RF,41.5) {39};
-        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:StdG,39.5) {37};
-        \node[font=\sffamily\scriptsize\bfseries, text=tealcol!80!black] at (axis cs:StdE,47.5) {45};
-        \node[font=\sffamily\scriptsize\bfseries] at (axis cs:AugG,35.5) {33};
-        \node[font=\sffamily\scriptsize\bfseries, text=purplecol!90!black] at (axis cs:AugE,50.5) {48};
-    }
+    enlarge x limits=0.20,
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny\bfseries, above, yshift=1pt},
+    point meta=explicit symbolic
 ]
-\addplot[fill=navycol!65, draw=navycol!90!black] coordinates {
-    (RF, 39) (StdG, 37) (StdE, 39) (AugG, 25) (AugE, 33)
-};
-\addplot[fill=tealcol!80, draw=tealcol!95!black] coordinates {
-    (RF, 0) (StdG, 0) (StdE, 6) (AugG, 8) (AugE, 14)
-};
-\addplot[fill=ambercol!85, draw=ambercol!95!black] coordinates {
-    (RF, 0) (StdG, 0) (StdE, 0) (AugG, 0) (AugE, 1)
+\addplot[fill=navycol!75, draw=navycol!95!black] coordinates {
+    (obs11, 100.0) [11/11]
+    (llt8, 94.2) [49/52]
+    (lge8, 25.0) [2/8]
+    (det4, 0.0) [0/4]
 };
 
 \end{groupplot}
 \end{tikzpicture}
-\caption{\textbf{Row-First stratum solve decomposition on sealed \texttt{test\_dense} and \texttt{test\_ood} ($N{=}60$ each; \texttt{RF} = Row-First heuristic; single-count segments omitted inside bars: $1$ \texttt{std} $G$ reorder, $1$ \texttt{std} $E_{\text{cpat}}$ dense detour, $1$ \texttt{aug4k} $E_{\text{cpat}}$ OOD detour).} Standard training (\texttt{std} = \texttt{m3\_std\_sample\_mean}) closely memorizes Row-First in Direct $G$ ($56/60$ and $54/60$ exact matches), solving only $1/25$ and $0/16$ \texttt{RF\_fail\_reorder} tasks; \cpat{} increases reorder successes from $1$ to $8$ of $25$ ($+7$) on \texttt{test\_dense} and from $0$ to $6$ of $16$ ($+6$) on \texttt{test\_ood}. Shortcut-breaking training (\texttt{aug4k} = \texttt{m3\_aug\_noswap\_4k}) illustrates a clear stratum trade-off: in Direct $G$ on \texttt{test\_dense}, reorder jumps ($1 \to 10/25$) while \texttt{RF\_valid} drops ($28 \to 14/29$, reducing total $G$ from $29 \to 24$); pairing with \cpat{} lifts totals to $43/60$ ($23$ \texttt{RF\_valid}, $20$ reorder, $0$ detour) on \texttt{test\_dense} and $48/60$ on \texttt{test\_ood}.}
+\caption{\textbf{Error anatomy on high-obstacle \texttt{test\_dense} (6--11 obstacles, $N{=}60$).} \textbf{(a)} Zero-executor Arm~S solves $22/22$ \texttt{RF\_valid} and rescues \texttt{RF\_fail\_reorder} from $45.8\%$ to $91.7\%$ ($22/24$), leaving half of dense true detours ($7/14$) as the primary residual failure mode. \textbf{(b)} Remarkably, all $11/11$ maximum-density (11-obstacle) grids succeed; failures concentrate strictly in long shortest paths ($L^*{\ge}8$: $2/8$) and large detour overheads ($\ge 4$ extra steps: $0/4$). Across all 4 sealed splits, $12/12$ residual failures are candidate-coverage misses ($0$ verifier selection errors).}
 \label{fig:rf_strata}
 \end{figure}

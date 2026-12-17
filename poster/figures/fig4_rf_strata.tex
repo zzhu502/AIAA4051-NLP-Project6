@@ -1,59 +1,35 @@
-% Poster Figure 5 (fig4 file): Clean Dense Row-First Stratum Breakdown (12.1cm wide, zero overlap)
+% Poster Figure 6 (fig4 file): Dense Error Anatomy (12.4cm wide, clean compact bars)
 \begin{tikzpicture}
 \begin{axis}[
-    ybar stacked,
-    width=11.5cm,
+    ybar=3pt,
+    width=12.4cm,
     height=6.2cm,
-    bar width=18pt,
-    ymin=0, ymax=56,
-    ytick={0, 10, 20, 30, 40, 50},
-    title={Dense Split Breakdown ($N{=}60$)},
-    title style={font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=navycol, yshift=26pt},
-    ylabel={Solved Tasks (/60)},
-    ylabel style={font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=navycol},
-    tick label style={font=\sffamily\fontsize{14}{16.5}\selectfont},
-    symbolic x coords={RF, StdG, StdE, AugG, AugE},
+    bar width=16pt,
+    ymin=0, ymax=120,
+    ytick={0, 25, 50, 75, 100},
+    ylabel={Dense Arm S SR (\%)},
+    ylabel style={font=\sffamily\fontsize{13.5}{16}\selectfont\bfseries, color=navycol},
+    symbolic x coords={rfv, reord, det, obs11, lge8},
     xtick=data,
-    xticklabels={RF, Prim.\\$G$, Prim.\\CPAT, Aug-4k\\$G$, Aug-4k\\CPAT},
-    xticklabel style={align=center, font=\sffamily\fontsize{13.5}{15.5}\selectfont},
-    xmin={[normalized]-0.72},
-    xmax={[normalized]5.15},
+    xticklabels={RF-V\\(22), Reord\\(24), Detour\\(14), 11-Obs\\(11), $L^*{\ge}8$\\(8)},
+    xticklabel style={align=center, font=\sffamily\fontsize{12.2}{14.5}\selectfont},
+    yticklabel style={font=\sffamily\fontsize{12.5}{15}\selectfont},
+    enlarge x limits=0.16,
     ymajorgrids=true,
     grid style={dashed, gray!30, line width=0.7pt},
     axis x line*=bottom,
     axis y line*=left,
-    axis line style={line width=1.1pt, slatecol!80},
-    clip=false,
-    legend style={
-        at={(0.5, 1.03)},
-        anchor=south,
-        legend columns=3,
-        draw=none,
-        fill=none,
-        font=\sffamily\fontsize{13.5}{15.5}\selectfont,
-        column sep=5pt
-    },
-    after end axis/.code={
-        \node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, inkcol] at (axis cs:RF,33.2) {29};
-        \node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, inkcol] at (axis cs:StdG,33.2) {29};
-        \node[font=\sffamily\fontsize{14.5}{16.5}\selectfont\bfseries, tealcol!85!black] at (axis cs:StdE,42.2) {38};
-        \node[font=\sffamily\fontsize{14}{16}\selectfont\bfseries, inkcol] at (axis cs:AugG,28.2) {24};
-        \node[font=\sffamily\fontsize{14.5}{16.5}\selectfont\bfseries, navycol] at (axis cs:AugE,47.2) {43};
-        \node[font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, white] at (axis cs:StdE,33.0) {8};
-        \node[font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, white] at (axis cs:AugG,19.0) {10};
-        \draw[tealcol!90!black, line width=1.2pt] ([xshift=9.5pt]axis cs:AugE,33.0) -- ([xshift=15pt]axis cs:AugE,33.0);
-        \node[anchor=west, font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, text=tealcol!85!black, inner sep=2pt] at ([xshift=16pt]axis cs:AugE,33.0) {20/25};
-    }
+    axis line style={line width=1.05pt, slatecol!80},
+    nodes near coords,
+    nodes near coords style={font=\sffamily\fontsize{12.0}{13.5}\selectfont\bfseries, above, yshift=1.5pt},
+    point meta=explicit symbolic
 ]
-\addplot[fill=navycol!65, draw=navycol!90!black, line width=0.8pt] coordinates {
-    (RF, 29) (StdG, 28) (StdE, 29) (AugG, 14) (AugE, 23)
+\addplot[fill=tealcol!85, draw=tealcol!95!black] coordinates {
+    (rfv, 100.0) [22/22]
+    (reord, 91.7) [22/24]
+    (det, 50.0) [7/14]
+    (obs11, 100.0) [11/11]
+    (lge8, 25.0) [2/8]
 };
-\addplot[fill=tealcol!85, draw=tealcol!95!black, line width=0.8pt] coordinates {
-    (RF, 0) (StdG, 1) (StdE, 8) (AugG, 10) (AugE, 20)
-};
-\addplot[fill=ambercol!88, draw=ambercol!95!black, line width=0.8pt] coordinates {
-    (RF, 0) (StdG, 0) (StdE, 1) (AugG, 0) (AugE, 0)
-};
-\legend{RF-Valid (29), Reorder (25), Detour (6)}
 \end{axis}
 \end{tikzpicture}

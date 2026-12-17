@@ -1,4 +1,4 @@
-% Poster Figure 3 (fig2 file): Right-Column Harmonized E2E Success Rate (24.4cm wide, crisp bar separation)
+% Poster Figure 3 (fig2 file): 4-Split Sealed E2E Success Rate (24.4cm wide)
 \definecolor{rcblue}{HTML}{013F86}
 \definecolor{rcorange}{HTML}{CC6E39}
 \definecolor{rcgreen}{HTML}{2C7351}
@@ -9,20 +9,20 @@
 \definecolor{rcslate}{HTML}{505659}
 \begin{tikzpicture}
 \begin{axis}[
-    ybar=4.5pt,
+    ybar=3.2pt,
     width=24.4cm,
-    height=6.5cm,
-    bar width=20pt,
-    ymin=0, ymax=98,
-    ytick={0, 20, 40, 60, 80},
+    height=6.2cm,
+    bar width=16.5pt,
+    ymin=0, ymax=116,
+    ytick={0, 20, 40, 60, 80, 100},
     ylabel={E2E Success Rate (\%)},
-    ylabel style={font=\rmfamily\fontsize{15}{18}\selectfont\bfseries, color=rcblue},
-    symbolic x coords={testid, testood, testdense},
+    ylabel style={font=\rmfamily\fontsize{14.5}{17.5}\selectfont\bfseries, color=rcblue},
+    symbolic x coords={testid, testood, testdense, test7x7},
     xtick=data,
-    xticklabels={\textbf{ID (1-Error)}, \textbf{OOD (2-Error)}, \textbf{Dense (Unseen)}},
-    xticklabel style={font=\rmfamily\fontsize{15}{18}\selectfont, color=rcblue, yshift=-3pt},
-    yticklabel style={font=\rmfamily\fontsize{14}{17}\selectfont, color=rcink},
-    enlarge x limits=0.22,
+    xticklabels={\textbf{ID ($6{\times}6$)}, \textbf{OOD ($6{\times}6$)}, \textbf{Dense (6--11 obs)}, \textbf{Zero-Shot $7{\times}7$}},
+    xticklabel style={font=\rmfamily\fontsize{14.5}{17.5}\selectfont, color=rcblue, yshift=-3pt},
+    yticklabel style={font=\rmfamily\fontsize{13.8}{16.5}\selectfont, color=rcink},
+    enlarge x limits=0.16,
     ymajorgrids=true,
     grid style={dashed, rcgrid, line width=0.75pt},
     axis x line*=bottom,
@@ -34,42 +34,29 @@
         legend columns=5,
         draw=none,
         fill=none,
-        font=\rmfamily\fontsize{14.2}{16.5}\selectfont,
+        font=\rmfamily\fontsize{13.2}{15.5}\selectfont,
         text=rcink,
-        column sep=8pt
+        column sep=6pt
     },
     nodes near coords,
-    nodes near coords style={font=\rmfamily\fontsize{13.8}{15}\selectfont\bfseries, color=rcink, above, yshift=2pt},
+    nodes near coords style={font=\rmfamily\fontsize{12.0}{13.5}\selectfont\bfseries, color=rcink, above, yshift=1.5pt},
     every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=1}
 ]
-
-% 1. Row-First Heuristic (Right-Column light neutral gray)
 \addplot[fill=rcgrid, draw=rcslate, line width=0.8pt] coordinates {
-    (testid, 68.33) (testood, 65.00) (testdense, 48.33)
+    (testid, 61.7) (testood, 63.3) (testdense, 36.7) (test7x7, 66.7)
 };
-% 2. Best M0 baseline (Right-Column warm taupe brown — matches Whole-path ban in Decoding ablation)
-\addplot[fill=rctaupe, draw=rctaupe!80!black, line width=0.8pt] coordinates {
-    (testid, 13.33) (testood, 6.67) (testdense, 8.33)
+\addplot[fill=rcblue!45, draw=rcblue, line width=0.8pt] coordinates {
+    (testid, 86.7) (testood, 91.7) (testdense, 75.0) (test7x7, 86.7)
 };
-% 3. Primary Direct G (Right-Column warm terracotta baseline)
 \addplot[fill=rcorange, draw=rcorange!80!black, line width=0.85pt] coordinates {
-    (testid, 63.33) (testood, 61.67) (testdense, 48.33)
+    (testid, 81.7) (testood, 76.7) (testdense, 56.7) (test7x7, 80.0)
 };
-% 4. Primary + CPAT (Right-Column Hero Deep Royal Blue)
-\addplot[fill=rcblue, draw=rcblue!80!black, line width=1.05pt] coordinates {
-    (testid, 76.67) (testood, 75.00) (testdense, 63.33)
+\addplot[fill=crimsoncol!70, draw=crimsoncol!90!black, line width=0.85pt] coordinates {
+    (testid, 81.7) (testood, 73.3) (testdense, 56.7) (test7x7, 80.0)
 };
-% 5. De-Shortcut Aug-4k + CPAT (Right-Column Deep Forest Green)
 \addplot[fill=rcgreen, draw=rcgreen!80!black, line width=1.05pt] coordinates {
-    (testid, 75.00) (testood, 80.00) (testdense, 71.67)
+    (testid, 98.3) (testood, 96.7) (testdense, 85.0) (test7x7, 100.0)
 };
-
-\legend{
-    Row-First,
-    M0 T5-small,
-    Primary $G$,
-    \textbf{Primary + CPAT},
-    Aug-4k + CPAT
-}
+\legend{E1 T5 Arm S, E1 T5 Arm E, Primary $G$, Abl.\ ($\lambda_{\text{cell}}{=}0$) S, \textbf{Primary Full S (=E)}}
 \end{axis}
 \end{tikzpicture}

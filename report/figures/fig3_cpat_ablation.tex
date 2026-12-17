@@ -1,113 +1,102 @@
-% Figure 3: Same-Checkpoint Decoding Ablation & Round-1 Repetition Collapse Elimination
+% Figure 3: Single-Factor Grounding Ablation & Zero-Shot 7x7 Extrapolation Breakdown
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}
 \begin{groupplot}[
-    group style={group size=2 by 1, horizontal sep=1.35cm},
-    height=5.0cm,
+    group style={group size=2 by 1, horizontal sep=1.7cm},
+    height=4.5cm,
     ymajorgrids=true,
-    grid style={dashed, gray!28},
+    grid style={dashed, gray!30},
     axis x line*=bottom,
     axis y line*=left,
+    axis line style={slatecol!80},
     tick label style={font=\sffamily\scriptsize},
-    label style={font=\sffamily\footnotesize},
-    title style={font=\sffamily\footnotesize\bfseries, yshift=2pt}
+    label style={font=\sffamily\footnotesize\bfseries, color=navycol},
+    title style={font=\sffamily\footnotesize\bfseries, color=navycol, yshift=28pt}
 ]
 
-% Left Panel: Discrete dot plot of same-checkpoint decoding arms on standard primary checkpoint
+% Left Panel: Verify Joint Step+Reason Acc & Arm S Selection Loss across 4 splits
 \nextgroupplot[
-    width=0.55\textwidth,
-    title={(a) Same-Checkpoint Decoding Policies (Std.\ Primary)},
-    ylabel={Success Rate (\%)},
-    ymin=44, ymax=94,
-    ytick={45, 55, 65, 75, 85},
-    xmin=0.5, xmax=6.5,
-    xtick={1, 2, 3, 4, 5, 6},
-    xticklabels={Direct $G$, $S_{\text{soft}}$, $E_{\text{greedy}}$, $E_{\text{gram}}$, $E_{\text{whole}}$, \textbf{$E_{\text{cpat}}$}},
-    xticklabel style={rotate=18, anchor=east, yshift=-1pt},
-    xmajorgrids=true,
-    major x grid style={dotted, gray!25},
-    legend style={
-        at={(0.02, 0.98)},
-        anchor=north west,
-        legend columns=3,
-        font=\sffamily\tiny,
-        draw=gray!35,
-        fill=white,
-        fill opacity=0.94,
-        inner sep=2pt,
-        column sep=3pt
-    }
-]
-% E2E solid markers (slightly left-offset where Ctrl also plotted for zero overlap)
-% test_id E2E
-\addplot[only marks, color=navycol, mark=*, mark size=2.3pt] coordinates {
-    (1.00, 63.33) (2.00, 65.00) (2.90, 63.33) (3.90, 63.33) (4.90, 65.00) (5.90, 76.67)
-};
-% test_ood E2E
-\addplot[only marks, color=tealcol, mark=square*, mark size=2.2pt] coordinates {
-    (1.00, 61.67) (2.00, 63.33) (2.90, 63.33) (3.90, 63.33) (4.90, 63.33) (5.90, 75.00)
-};
-% test_dense E2E
-\addplot[only marks, color=crimsoncol, mark=triangle*, mark size=2.6pt] coordinates {
-    (1.00, 48.33) (2.00, 48.33) (2.90, 50.00) (3.90, 50.00) (4.90, 50.00) (5.90, 63.33)
-};
-% Ctrl K=2 hollow markers (slightly right-offset across the 4 E-panel policies)
-% test_id Ctrl K=2
-\addplot[only marks, color=navycol, thick, mark=o, mark size=2.4pt] coordinates {
-    (3.12, 58.57) (4.12, 58.57) (5.12, 64.29) (6.12, 80.00)
-};
-% test_ood Ctrl K=2 (previously missing!)
-\addplot[only marks, color=tealcol, thick, mark=square, mark size=2.2pt] coordinates {
-    (3.12, 52.86) (4.12, 52.86) (5.12, 57.14) (6.12, 68.57)
-};
-% test_dense Ctrl K=2
-\addplot[only marks, color=crimsoncol, thick, mark=triangle, mark size=2.5pt] coordinates {
-    (3.12, 55.71) (4.12, 55.71) (5.12, 57.14) (6.12, 74.29)
-};
-\legend{ID E2E, OOD E2E, Dense E2E, ID Ctrl, OOD Ctrl, Dense Ctrl}
-
-% Right Panel: Round-1 exact repetition rate on failed initial G
-\nextgroupplot[
-    width=0.38\textwidth,
-    ybar,
-    bar width=9.5pt,
-    title={(b) R1 Exact Repeat on Failed $G$},
-    ylabel={Exact Repeat Rate (\%)},
-    ymin=0, ymax=126,
+    width=0.49\textwidth,
+    ybar=2pt,
+    bar width=8.5pt,
+    title={(a) Single-Factor Ablation ($\lambda_{\text{cell}}{=}1$ vs.\ $0$)},
+    ylabel={Accuracy / Success (\%)},
+    ymin=0, ymax=116,
     ytick={0, 25, 50, 75, 100},
-    symbolic x coords={testid, testood, testdense},
+    symbolic x coords={ID, OOD, Dense, G7},
     xtick=data,
-    xticklabels={\textbf{ID}, \textbf{OOD}, \textbf{Dense}},
-    enlarge x limits=0.26,
+    xticklabels={ID, OOD, Dense, 7$\times$7},
+    enlarge x limits=0.23,
     legend style={
-        at={(0.5, 0.98)},
-        anchor=north,
+        at={(0.5, 1.02)},
+        anchor=south,
         legend columns=2,
-        font=\sffamily\scriptsize,
+        font=\sffamily\tiny,
         draw=none,
-        fill=white,
-        fill opacity=0.85,
-        inner sep=1pt
+        fill=none,
+        column sep=4pt
     },
     nodes near coords,
-    nodes near coords style={font=\sffamily\tiny, above, inner sep=1.5pt},
+    nodes near coords style={font=\sffamily\tiny\bfseries, above, yshift=0.5pt},
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0}
+]
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {
+    (ID, 100) (OOD, 100) (Dense, 100) (G7, 100)
+};
+\addplot[fill=crimsoncol!45, draw=crimsoncol!85!black] coordinates {
+    (ID, 27.5) (OOD, 27.5) (Dense, 27.5) (G7, 30.0)
+};
+\addplot[fill=navycol!85, draw=navycol!95!black] coordinates {
+    (ID, 98.3) (OOD, 96.7) (Dense, 85.0) (G7, 100.0)
+};
+\addplot[fill=ambercol!75, draw=ambercol!90!black] coordinates {
+    (ID, 81.7) (OOD, 73.3) (Dense, 56.7) (G7, 80.0)
+};
+\legend{Full V Joint, Abl.\ V Joint, Full Arm S, Abl.\ Arm S}
+
+% Right Panel: Zero-Shot 7x7 Extrapolation (E1 Numeric Beta vs Primary alpha_unary)
+\nextgroupplot[
+    width=0.45\textwidth,
+    ybar=2.5pt,
+    bar width=11pt,
+    title={(b) Zero-Shot $7\times 7$ Extrapolation},
+    ylabel={Success Rate (\%)},
+    ymin=0, ymax=118,
+    ytick={0, 25, 50, 75, 100},
+    symbolic x coords={allg, alls, rc6, d6},
+    xtick=data,
+    xticklabels={All $G$, All S, $r/c{=}6$, $|d|{=}6$},
+    enlarge x limits=0.20,
+    legend style={
+        at={(0.5, 1.02)},
+        anchor=south,
+        legend columns=2,
+        font=\sffamily\tiny,
+        draw=none,
+        fill=none,
+        column sep=6pt
+    },
+    nodes near coords,
+    nodes near coords style={font=\sffamily\tiny\bfseries, above, yshift=0.5pt},
     point meta=explicit symbolic
 ]
-\addplot[fill=crimsoncol!75, draw=crimsoncol!95!black] coordinates {
-    (testid, 90.91) [20/22]
-    (testood, 95.65) [22/23]
-    (testdense, 96.77) [30/31]
+\addplot[fill=slatecol!55, draw=slatecol!85!black] coordinates {
+    (allg, 66.7) [66.7]
+    (alls, 66.7) [66.7]
+    (rc6, 67.7) [21/31]
+    (d6, 0.0) [0/5]
 };
-\addplot[fill=tealcol!85, draw=tealcol!95!black] coordinates {
-    (testid, 0.0) [0/22]
-    (testood, 0.0) [0/23]
-    (testdense, 0.0) [0/31]
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {
+    (allg, 80.0) [80.0]
+    (alls, 100.0) [100]
+    (rc6, 100.0) [31/31]
+    (d6, 100.0) [5/5]
 };
-\legend{$E_{\text{greedy}}$, $E_{\text{cpat}}$}
+\legend{E1 T5 (numeric \texttt{beta}), \textbf{Primary Full (\texttt{alpha\_unary})}}
 
 \end{groupplot}
 \end{tikzpicture}
-\caption{\textbf{Mechanistic isolation of \cpat{} on the identical standard primary checkpoint (\texttt{m3\_std\_sample\_mean}).} \textbf{(a)} Discrete comparison across decoding policies for both E2E ($N{=}60$, filled markers) and Controlled Repair $K{=}2$ ($N{=}70$, hollow markers; $S_{\text{soft}}$ Ctrl scores $20.0\%$--$35.7\%$ fall below the plotted range). Grammar masking ($E_{\text{gram}}$) matches greedy repair ($E_{\text{greedy}}$) identically across all splits, and whole-path deduplication ($E_{\text{whole}}$) adds only $0$--$1.67$ pp on E2E; prefix-step tabu decoding ($E_{\text{cpat}}$) unlocks $+11.67$--$13.33$ pp on E2E and $+15.71$--$21.43$ pp on Ctrl $K{=}2$ across ID, OOD, and Dense. \textbf{(b)} Under $E_{\text{greedy}}$, $90.9\%$--$96.8\%$ ($72/76$) of failed initial generations repeat verbatim in Round 1 despite executor feedback; $E_{\text{cpat}}$ drops Round-1 exact repetition to $0/76$.}
-\label{fig:cpat_ablation}
+\caption{\textbf{Causal grounding ablation and zero-shot $7\times 7$ transfer.} \textbf{(a)} Turning off only \texttt{cell\_lambda} ($1.0 \to 0.0$) on identical 920-row V data, initialization, and search collapses Verify joint step+reason localization ($100\% \to 27.5\%$--$30.0\%$) and incurs $40$ Arm~S selection losses across the 4 splits ($0$ in Full). \textbf{(b)} Digit-free \texttt{alpha\_unary} eliminates unseen-digit \texttt{"6"} vocabulary collapse on $7\times 7$, lifting unseen $|d|{=}6$ Arm~S success from \textbf{0/5} (E1 T5) to \textbf{5/5} and new-coordinate $r/c{=}6$ tasks from $21/31$ to \textbf{31/31}.}
+\label{fig:ablation}
 \end{figure}

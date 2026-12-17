@@ -1,98 +1,82 @@
-% Poster Figure 2 (fig3 file): Same-Checkpoint Decoding Ablation (24.5cm wide, generous padding)
+% Poster Figure 4 (fig3 file): Single-Factor Grounding Ablation & Zero-Shot 7x7 Extrapolation (24.5cm wide)
 \begin{tikzpicture}
 \begin{groupplot}[
-    group style={group size=2 by 1, horizontal sep=2.5cm},
-    height=6.6cm,
+    group style={group size=2 by 1, horizontal sep=2.2cm},
+    height=6.0cm,
     ymajorgrids=true,
     grid style={dashed, gray!30, line width=0.7pt},
     axis x line*=bottom,
     axis y line*=left,
     axis line style={line width=1.1pt, slatecol!80},
-    tick label style={font=\sffamily\fontsize{14}{16.5}\selectfont},
-    label style={font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=navycol},
-    title style={font=\sffamily\fontsize{15}{18}\selectfont\bfseries, color=navycol, yshift=38pt}
+    tick label style={font=\sffamily\fontsize{13.2}{15.5}\selectfont},
+    label style={font=\sffamily\fontsize{14.2}{17.0}\selectfont\bfseries, color=navycol},
+    title style={font=\sffamily\fontsize{14.5}{17.5}\selectfont\bfseries, color=navycol, yshift=40pt}
 ]
 
-% Left Panel: Decoding Ladder on identical frozen Primary checkpoint
+% Left Panel: Grounding Ablation (cell_lambda=1 vs 0)
 \nextgroupplot[
-    width=12.8cm,
-    title={(a) Decoding Ladder (Frozen Primary)},
-    ylabel={Success Rate (\%)},
-    ylabel style={yshift=4pt},
-    ymin=44, ymax=88,
-    ytick={45, 55, 65, 75, 85},
-    symbolic x coords={DirectG, Ssoft, Egrd, Egram, Ewhole, Ecpat},
-    xtick=data,
-    xticklabels={Direct $G$, Self-Ver, Greedy, Gram, Whole, \textbf{CPAT}},
-    xticklabel style={rotate=15, anchor=east, font=\sffamily\fontsize{14}{16}\selectfont},
-    legend style={
-        at={(0.5, 1.04)},
-        anchor=south,
-        legend columns=3,
-        font=\sffamily\fontsize{13.5}{15.5}\selectfont,
-        draw=none,
-        fill=none,
-        inner sep=1pt,
-        column sep=6pt
-    }
-]
-\addplot[color=navycol, line width=2.2pt, mark=*, mark size=4pt] coordinates {
-    (DirectG, 63.33) (Ssoft, 65.00) (Egrd, 63.33) (Egram, 63.33) (Ewhole, 65.00) (Ecpat, 76.67)
-};
-\addplot[color=tealcol, line width=2.2pt, mark=square*, mark size=4pt] coordinates {
-    (DirectG, 61.67) (Ssoft, 63.33) (Egrd, 63.33) (Egram, 63.33) (Ewhole, 63.33) (Ecpat, 75.00)
-};
-\addplot[color=crimsoncol, line width=2.2pt, mark=triangle*, mark size=4.5pt] coordinates {
-    (DirectG, 48.33) (Ssoft, 48.33) (Egrd, 50.00) (Egram, 50.00) (Ewhole, 50.00) (Ecpat, 63.33)
-};
-\addplot[color=navycol!70, line width=2.0pt, dashed, mark=o, mark size=4pt] coordinates {
-    (Egrd, 58.57) (Egram, 58.57) (Ewhole, 64.29) (Ecpat, 80.00)
-};
-\addplot[color=crimsoncol!70, line width=2.0pt, dashed, mark=triangle, mark size=4.5pt] coordinates {
-    (Egrd, 55.71) (Egram, 55.71) (Ewhole, 57.14) (Ecpat, 74.29)
-};
-\legend{ID E2E, OOD E2E, Dense E2E, ID Ctrl $K{=}2$, Dense Ctrl $K{=}2$}
-
-% Right Panel: Round-1 exact repetition rate on failed initial G (72/76 -> 0/76)
-\nextgroupplot[
-    width=9.0cm,
-    ybar=3pt,
-    bar width=20pt,
-    title={(b) R1 Repeat on Failed $G$},
-    ylabel={Exact Repeat (\%)},
-    ylabel style={yshift=4pt},
-    ymin=0, ymax=122,
+    width=12.2cm,
+    ybar=2.5pt,
+    bar width=13.5pt,
+    title={(a) Single-Factor Ablation ($\lambda_{\text{cell}}{=}1$ vs.\ $0$)},
+    ylabel={Accuracy / SR (\%)},
+    ymin=0, ymax=118,
     ytick={0, 25, 50, 75, 100},
-    symbolic x coords={testid, testood, testdense},
+    symbolic x coords={ID, OOD, Dense, G7},
     xtick=data,
-    xticklabels={ID, OOD, Dense},
-    xticklabel style={font=\sffamily\fontsize{14}{16.5}\selectfont},
-    enlarge x limits=0.25,
+    xticklabels={ID, OOD, Dense, 7$\times$7},
+    enlarge x limits=0.22,
     legend style={
-        at={(0.5, 1.04)},
+        at={(0.5, 1.03)},
         anchor=south,
         legend columns=2,
-        font=\sffamily\fontsize{13.5}{16}\selectfont,
+        font=\sffamily\fontsize{12.2}{14.5}\selectfont,
         draw=none,
         fill=none,
-        inner sep=1pt,
-        column sep=10pt
+        column sep=8pt
     },
     nodes near coords,
-    nodes near coords style={font=\sffamily\fontsize{13.5}{15}\selectfont\bfseries, above, yshift=2pt},
+    nodes near coords style={font=\sffamily\fontsize{11.0}{12.5}\selectfont\bfseries, above, yshift=1pt},
+    every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0}
+]
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {(ID, 100) (OOD, 100) (Dense, 100) (G7, 100)};
+\addplot[fill=crimsoncol!45, draw=crimsoncol!85!black] coordinates {(ID, 27.5) (OOD, 27.5) (Dense, 27.5) (G7, 30.0)};
+\addplot[fill=navycol!85, draw=navycol!95!black] coordinates {(ID, 98.3) (OOD, 96.7) (Dense, 85.0) (G7, 100.0)};
+\addplot[fill=ambercol!78, draw=ambercol!95!black] coordinates {(ID, 81.7) (OOD, 73.3) (Dense, 56.7) (G7, 80.0)};
+\legend{Full V Joint, Abl.\ V Joint, Full Arm S, Abl.\ Arm S}
+
+% Right Panel: Zero-Shot 7x7 Extrapolation
+\nextgroupplot[
+    width=10.2cm,
+    ybar=3pt,
+    bar width=16pt,
+    title={(b) Zero-Shot $7\times 7$ Extrapolation},
+    ylabel={Success Rate (\%)},
+    ymin=0, ymax=118,
+    ytick={0, 25, 50, 75, 100},
+    symbolic x coords={allg, alls, rc6, d6},
+    xtick=data,
+    xticklabels={All $G$, All S, $r/c{=}6$, $|d|{=}6$},
+    enlarge x limits=0.22,
+    legend style={
+        at={(0.5, 1.04)},
+        anchor=south,
+        legend columns=1,
+        font=\sffamily\fontsize{11.5}{14.2}\selectfont,
+        draw=none,
+        fill=none,
+        row sep=1.5pt
+    },
+    nodes near coords,
+    nodes near coords style={font=\sffamily\fontsize{11.8}{13.5}\selectfont\bfseries, above, yshift=1pt},
     point meta=explicit symbolic
 ]
-\addplot[fill=crimsoncol!80, draw=crimsoncol!95!black, line width=0.9pt] coordinates {
-    (testid, 90.91) [20/22]
-    (testood, 95.65) [22/23]
-    (testdense, 96.77) [30/31]
+\addplot[fill=slatecol!55, draw=slatecol!85!black] coordinates {
+    (allg, 66.7) [66.7] (alls, 66.7) [66.7] (rc6, 67.7) [21/31] (d6, 0.0) [0/5]
 };
-\addplot[fill=tealcol!88, draw=tealcol!95!black, line width=0.9pt] coordinates {
-    (testid, 0.0) [0/22]
-    (testood, 0.0) [0/23]
-    (testdense, 0.0) [0/31]
+\addplot[fill=tealcol!88, draw=tealcol!95!black] coordinates {
+    (allg, 80.0) [80.0] (alls, 100.0) [100] (rc6, 100.0) [31/31] (d6, 100.0) [5/5]
 };
-\legend{Greedy (72/76), CPAT (0/76)}
-
+\legend{E1 T5 (numeric \texttt{beta}), \textbf{Primary Full (\texttt{alpha\_unary})}}
 \end{groupplot}
 \end{tikzpicture}
