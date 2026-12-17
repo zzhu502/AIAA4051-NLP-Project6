@@ -137,7 +137,7 @@
 \vspace{0.12cm}
 \begin{itemize}[itemsep=4.5pt]
     \item \textbf{From Unified to Decoupled (Two-Stage Evolution):} Stage-1 audits exposed 17.7\% $D_4$ layout symmetry, 49.9\% delayed-collision prefix lock-in, 391 ms ST-CoT latency, net-displacement verifier shortcuts, and unseen-digit \texttt{"6"} collapse on $7{\times}7$.
-    \item \textbf{Zero-Overlap $D_4$ Protocol:} Collapsing all 8 dihedral symmetries guarantees \textbf{0 overlap across all 15 split pairs} (\texttt{train/dev/ID/OOD/Dense/7$\times$7}); formal models use strictly \textbf{3,920} pure 4-edit $6{\times}6$ rows (0 Swap invalid; 4,000 Stage-2 union), with $1{,}260/1{,}260$ upstream AST parity and an atomic \texttt{O\_CREAT|O\_EXCL} one-shot lock.
+    \item \textbf{Zero-Overlap $D_4$ Protocol:} Collapsing all 8 dihedral symmetries guarantees \textbf{0 overlap across all 15 split pairs} (\texttt{train/dev/ID/OOD/Dense/7$\times$7}); formal models use strictly \textbf{3,920} pure 4-edit $6{\times}6$ rows (0 Swap invalid; 4,000 Stage-2 union), with $1{,}260/1{,}260$ canonical upstream parity and an atomic \texttt{O\_CREAT|O\_EXCL} one-shot lock.
     \item \textbf{Three Questions:} \textbf{RQ1} zero-executor Arm~S vs.\ symbolic Arm~E; \textbf{RQ2} Multi-Scale CPAT on double-error OOD; \textbf{RQ3} zero-shot dense (6--11 obs) \& $7{\times}7$ transfer.
 \end{itemize}
 
@@ -300,7 +300,7 @@
 \textbf{[3]} Huang et al., \emph{Self-Correction}, ICLR 2024.\enspace
 \textbf{[4]} Raffel et al., \emph{T5}, JMLR 2020.\enspace
 \textbf{[5]} Graves et al., \emph{NTM}, 2014.\\[2pt]
-\textbf{\color{navycol}Reproducibility:} Branch \texttt{main} $\cdot$ Eval \texttt{e73a533} $\cdot$ \texttt{pytest} 23/23 pass $\cdot$ \texttt{python reproduce.py -{}-audit-all} ($<10^{-12}$ match, 100\% AST identity).\par}
+\textbf{\color{navycol}Reproducibility:} Branch \texttt{main} $\cdot$ Eval \texttt{e73a533} $\cdot$ \texttt{pytest} 45/45 pass $\cdot$ \texttt{python reproduce.py -{}-audit-all} ($<10^{-12}$ match, 100\% AST identity).\par}
 
 \end{minipage}
 

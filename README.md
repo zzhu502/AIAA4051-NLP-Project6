@@ -2,16 +2,16 @@
 
 > **Course:** AIAA 4051 Natural Language Processing · HKUST (Guangzhou)
 > **Authors:** Zihong Zhu (`50026640`) · Yiyang Cai (`50026949`) · Kedao Feng (`50026030`) *(Equal contribution: 33.3% each)*
-> **Frozen Evaluation Anchor:** Production commit `e73a533` (`code_manifest_sha256`: `8c638ceb6125...`; current HEAD adds pure Chinese comments with **100% AST identity**, verified by `reproduce.py`)
-> **Quality & Efficiency:** `23/23` offline pytest PASS (`0` lines `> 120` chars) · Cumulative Compute: **`~8.56 / 20.0 GPU-h`** (`7.15h` Stage-1 foundation + `1.41h` Stage-2 decoupled architecture & 16-job sealed eval on instructor-approved `1× RTX 4060 Ti 8GB`, native `bf16`) · Gate 4 Peak VRAM: **`1.35 GiB` alloc / `1.78 GiB` res**
+> **Frozen Evaluation Anchor:** Production commit `e73a533` (tag `gate4-eval-frozen`, `code_manifest_sha256`: `8c638ceb6125...`; current HEAD preserves **100% AST identity** on all 9 production files & byte-identical `configs/v3.json`, verified by `reproduce.py --audit-all --strict`)
+> **Quality & Efficiency:** `45/45` offline pytest PASS (`0` lines `> 120` chars repo-wide) · Cumulative Compute: **`~8.56 / 20.0 GPU-h`** (`7.15h` Stage-1 prototype + `1.41h` Stage-2 decoupled architecture & 16-job sealed eval across `84` ledger entries on instructor-approved `1× RTX 4060 Ti 8GB`, native `bf16`) · Gate 4 Peak VRAM: **`1.35 GiB` alloc / `1.78 GiB` res**
 
 ---
 
 ## 1. Project Overview & Two-Stage Engineering Progression
 
-This repository implements a compact, rule-compliant **Generate–Verify–Repair (GVR)** framework (`~333M` total parameters, zero hardcoded map-physics rules in neural decoding) for **PPNL Single-Goal Grid Path Planning** under strict `≤ 4,000` training examples, `≤ 3.0` epochs, and `≤ 20.0 GPU-h` total compute:
+This repository implements a compact **Generate–Verify–Repair (GVR)** framework (`~333M` total parameters, zero hardcoded map-physics rules in neural decoding) for **PPNL Single-Goal Grid Path Planning**. All final Stage-2 checkpoints are trained from fresh pinned HuggingFace backbones under `≤ 4,000` Stage-2 training examples (`3,920` formal / `4,000` 27-run union), `≤ 3.0` epochs, and `≤ 20.0 GPU-h` cumulative project compute (including the full `7.15 GPU-h` Stage-1 prototype):
 
-1. **Stage 1 — Core Infrastructure & Unified Multitask Exploration (`7.15 GPU-h`, preserved in Git branch `rebuild-main`):**
+1. **Stage 1 — Core Infrastructure & Unified Multitask Prototype (`7.15 GPU-h`, preserved in Git branch `rebuild-main` / tag `stage1-unified`):**
    Established the five foundational systems primitives reused throughout the project (strict 1-based executor with upstream AST parity, `forbid_online_executor()` zero-leakage guard, subword prefix-trie CPAT decoding, cluster-Bootstrap evaluator, and single append-only compute ledger) and studied single-checkpoint multitask Seq2Seq (`Flan-T5-base` + ST-CoT). Structural training-set audits and `dev` diagnostics revealed `17.7%` D4 layout symmetry (`656 → 540`), `49.9%` delayed-collision prefix lock-in, ST-CoT latency/shortcut bottlenecks (`391 ms/ex`), and `7×7` numeric extrapolation collapse (`|d|=6`).
 2. **Stage 2 — Decoupled 2D-Grounded GVR, Ablation & Frozen Sealed Evaluation (`1.41 GPU-h`):**
    Consolidated the codebase into 8 clean modules (`v3/` + `run_v3.py`) with strict D4-canonical environment isolation (`0` overlap across all 6 splits), decoupling planning and verification into:
@@ -46,10 +46,10 @@ All 9 checkpoints were frozen in [artifacts/v3/freeze_manifest.json](artifacts/v
 | `e1_bart_base` (`legacy_e1`) | `test_id` | `58.3` / `58.3` / `58.3` | `81.7` / `80.0` / `0` / `58.4` | `58.3` / `58.3` / `58.3` / `0` / `91.0` | `58.3` / `0.0` / `72.5` / `27.5` / `3.7` | `91.7` / `98.3` / `91.7` |
 | `e1_bart_base` (`legacy_e1`) | `test_ood` | `63.3` / `63.3` / `63.3` | `78.3` / `73.3` / `0` / `67.7` | `63.3` / `63.3` / `63.3` / `0` / `98.3` | `60.1` / `0.0` / `70.0` / `25.0` / `3.3` | `91.7` / `98.3` / `91.7` |
 
-- **Statistical Significance (`Arm S`, D4-Clustered Paired Bootstrap `n=60`, `seed=42`, exact McNemar `p ≤ 0.00195`):**
+- **Statistical Significance (`Arm S`, D4-Clustered Paired Bootstrap `n=60`, `seed=42`, exact McNemar `p < 0.002`, max exact `0.001953`):**
   - `Full − Ablation`: `ID +16.67pp [+8.33, +26.67]` *(frozen)* · `OOD +23.33pp [+13.33, +33.33]` · `Dense +28.33pp [+16.67, +40.00]` · `7×7 +20.00pp [+10.00, +31.67]`.
   - `Full − E1 T5`: `ID +36.67pp [+25.00, +48.33]` · `OOD +33.33pp [+21.67, +45.00]` · `Dense +48.33pp [+35.00, +61.67]` · `7×7 +33.33pp [+23.33, +45.00]`.
-- **Key Highlights:** Zero-executor `Arm S` rescues `51` failed tasks (`177/240 → 228/240`, `0` regressions, `0` selection loss), cuts latency `3.0×` vs ungrounded ablation (`170.3 ms` vs `517.0 ms`), solves **`5/5` unseen `|d|=6` tasks** and **`31/31` new `row/col=6` tasks** zero-shot on `7×7`, and cleanly separates `228/228` valid candidates (`P ≥ 0.9995`) from `248/248` invalid candidates (`P ≤ 8.4e-5`), including **`104/104` real same-displacement collisions**.
+- **Key Highlights:** Zero-executor `Arm S` rescues `51` failed tasks (`177/240 → 228/240`, `0` regressions, `0` selection loss), cuts latency `3.04×` vs ungrounded ablation (`170.3 ms` vs `517.0 ms`), solves **`5/5` unseen `|d|=6` tasks** and **`31/31` new `row/col=6` tasks** zero-shot on `7×7`, and cleanly separates `228/228` valid candidates (`P ≥ 0.9995`, min `0.999539`) from `248/248` invalid candidates (`P ≤ 8.4e-5`), including **`104/104` real same-displacement collisions**. Separate executor-guided controlled repair (`Arm E`) solves `59/60` double-error OOD plans (`98.3%`).
 
 ---
 
@@ -61,21 +61,25 @@ All 9 checkpoints were frozen in [artifacts/v3/freeze_manifest.json](artifacts/v
 # 0. Install Python dependencies (Python >= 3.10)
 pip install -r requirements.txt
 
-# 1. Run full offline regression suite (23/23 PASS in ~6s, zero GPU, zero weights needed)
+# 1. Run full offline regression suite (45/45 PASS in ~7s, zero GPU, zero weights needed)
 pytest tests_v3 -v
 
 # 2. Download frozen checkpoints from GitHub Release (auto-verifies SHA-256 against freeze_manifest.json)
 python reproduce.py --download-weights primary   # 2 Primary Full checkpoints (~1.27 GB, for live demos)
-# python reproduce.py --download-weights all     # All 9 frozen checkpoints (~5.18 GB, for 9/9 audit)
+# python reproduce.py --download-weights all     # All 9 frozen checkpoints (~5.18 GB, for 9/9 strict audit)
 
-# 3. Pure-CPU complete Gate 4 audit (~2s, zero GPU, zero disk writes):
-#    Verifies e73a533 AST identity, lock & checkpoint SHA-256, 15/15 zero D4 overlap,
-#    exact <1e-12 re-scoring of all 5,120 predictions, 8 Bootstraps, 104 same-disp
-#    collisions, 12 residual failures, and the 84-entry compute ledger.
+# 3. Pure-CPU complete read-only Gate 4 audit (~2s, zero GPU, zero disk writes):
+#    Verifies e73a533 AST identity, lock & checkpoint SHA-256, dev primary selection,
+#    27-run Stage-2 4,000-union registry, 15/15 zero D4 overlap, recursive <1e-12 re-scoring
+#    of all 16 frozen jobs (5,120 predictions), 8 Bootstraps, 104 same-disp collisions,
+#    12 residual failures, and the 84-entry compute ledger (add --strict to require 9/9 local weights).
 python reproduce.py --audit-all
 
-# 4. Live interpretable inference walkthrough on real frozen weights (CPU or GPU, ~10s on CPU):
-#    Displays alpha_unary prompt -> Direct G -> 2D-NTM per-step cell trace -> Arm S repair
+# 4. Pure-CPU single-case trace inspector (<0.2s, zero GPU, zero weights needed):
+python reproduce.py --trace --run-id sealed_primary_full_test_ood --sample-id test_ood_r_015 --arm ctrl_repair
+
+# 5. Live interpretable inference walkthrough on real frozen weights (CPU or GPU, ~10s on CPU):
+#    Verifies checkpoint SHA-256 -> displays alpha_unary prompt -> Direct G -> 2D-NTM cell trace -> Arm S repair
 #    and asserts 100% action-for-action match against frozen predictions.jsonl.
 python reproduce.py --demo-case test_7x7
 ```
@@ -87,9 +91,9 @@ python reproduce.py --demo-case test_7x7
 ```text
 NLP_Project6/
 ├── README.md                        # Project overview, official Gate 4 scoreboard & verification commands
-├── requirements.txt                 # Exact Python dependency specification (mirrors pyproject.toml)
+├── requirements.txt                 # Python minimum version bounds (mirrors pyproject.toml)
 ├── pyproject.toml                   # Package & pytest configuration
-├── reproduce.py                     # 1-command weight fetcher, CPU full audit, & live single-case walkthrough
+├── reproduce.py                     # 1-command weight fetcher, read-only full audit, case tracer & live demo
 ├── run_v3.py                        # Declarative CLI for data build, pilot, training, dev eval, & test-once
 ├── v3/                              # Core 8-module package (PEP8 <= 120 chars, Chinese comments, AST === e73a533)
 │   ├── grid.py                      # 1-based strict executor, forbid_online_executor(), D4 hash, upstream AST parity
@@ -99,14 +103,28 @@ NLP_Project6/
 │   ├── cpat.py                      # Stateless prefix-trie Multi-Scale CPAT (hard ban, soft tabu, no_backtrack)
 │   ├── engine.py                    # bf16 exact-GA trainer, T>=1 calibration, isolated Arm E & Arm S pipelines
 │   └── eval.py                      # sample_id scorer, anti-shortcut & ECE metrics, D4 Bootstrap, ComputeLedger
-├── configs/v3.json                  # Single declarative experiment configuration & pinned HuggingFace revisions
-├── tests_v3/                        # 23 offline anti-leakage, GA parity, CPAT, & lock regression tests
+├── configs/v3.json                  # Declarative experiment configuration & pinned HuggingFace revisions
+├── tests_v3/                        # 45 modular behavioral offline tests (0 lines > 120 chars, zero sealed contact)
 ├── artifacts/v3/                    # Frozen manifests, cost_ledger.jsonl, data splits & 16 sealed summaries/preds
 │                                    # (9 frozen checkpoint.pt files hosted on GitHub Release v3.0-gate4-weights)
 ├── docs/architecture_evolution.md   # Technical progression, audit disclosures, & residual error analysis
-├── report/                          # Final 13-page course report (LaTeX + pure-vector TikZ + main.pdf)
+├── report/                          # Final 13-page course report (10-page main body + 3-page refs/appendix)
 └── poster/                          # Final 56x86cm course poster (LaTeX + pure-vector TikZ + poster.pdf)
 ```
+
+### Formal Frozen Systems vs. Exploratory Runs Index
+
+`artifacts/v3/runs/` preserves full audit provenance for all `74` Stage-2 runs; the **5 formal frozen systems (`9` checkpoints, `16` sealed evaluation jobs)** reported in the main tables are pinned exclusively in [artifacts/v3/freeze_manifest.json](artifacts/v3/freeze_manifest.json):
+
+| Frozen System Tag | Role | Planner Checkpoint (`configs/v3.json`) | Verifier Checkpoint (`configs/v3.json`) | Sealed Runs (`artifacts/v3/runs/`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **`primary_full`** | Proposed System | `p_alpha_unary_400r` (`e3_alpha_unary_400r`) | `e4_v2_ntm` (`e4_v2_survival_full`, $\lambda_{\text{cell}}=1$) | `sealed_primary_full_{test_id,test_ood,test_dense,test_7x7}` |
+| `primary_ablation` | Single-Factor Ablation | `p_alpha_unary_400r` *(identical)* | `abl_v_no_ground` (`ablation_no_grounding`, $\lambda_{\text{cell}}=0$) | `sealed_primary_ablation_{test_id,test_ood,test_dense,test_7x7}` |
+| `e1_t5_base` | Dev-Selected Baseline | `e1_p_t5` (`e1_t5_base`) | `e1_v_t5` (`e1_t5_linear`) | `sealed_e1_t5_base_{test_id,test_ood,test_dense,test_7x7}` |
+| `e1_flan_t5_base` | Matched Baseline | `e1_p_flan` (`e1_flan_t5_base`) | `e1_v_flan` (`e1_flan_linear`) | `sealed_e1_flan_t5_base_{test_id,test_ood}` |
+| `e1_bart_base` | Matched Baseline | `e1_p_bart` (`e1_bart_base`) | `e1_v_bart` (`e1_bart_linear`) | `sealed_e1_bart_base_{test_id,test_ood}` |
+
+*(All other `e2_*`, `e3_*`, `e4_*`, `e5_*`, `oof_*`, and `abl_p_no_ground` directories are Stage-2 `dev`/OOF exploratory runs retained strictly for provenance.)*
 
 ### Paper-to-Code Traceability Map
 
