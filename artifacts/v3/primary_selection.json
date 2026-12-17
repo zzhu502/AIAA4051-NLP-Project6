@@ -1,0 +1,32 @@
+{
+  "primary_run_id": "e1_dev_t5",
+  "primary_model_id": "google-t5/t5-base",
+  "ranking": [
+    {
+      "run_id": "e1_dev_t5",
+      "model_id": "google-t5/t5-base",
+      "composite": 0.7563715981896197,
+      "sr_g": 0.6833333333333333,
+      "f1_v": 0.6191147945688591,
+      "sr_ctrl_e": 0.9666666666666667
+    },
+    {
+      "run_id": "e1_dev_bart",
+      "model_id": "facebook/bart-base",
+      "composite": 0.7503798670465337,
+      "sr_g": 0.6833333333333333,
+      "f1_v": 0.6011396011396011,
+      "sr_ctrl_e": 0.9666666666666667
+    },
+    {
+      "run_id": "e1_dev_flan",
+      "model_id": "google/flan-t5-base",
+      "composite": 0.7503798670465337,
+      "sr_g": 0.6833333333333333,
+      "f1_v": 0.6011396011396011,
+      "sr_ctrl_e": 0.9666666666666667
+    }
+  ],
+  "pinned_revision": "a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1",
+  "selection_sha256": "334b0cb5a3131bc78dc0ff378f139eb64a1426093303e535d87a08ca3cdeabcf"
+}

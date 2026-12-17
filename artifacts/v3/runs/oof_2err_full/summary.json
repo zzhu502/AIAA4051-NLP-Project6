@@ -1,0 +1,65 @@
+{
+  "run_id": "oof_2err_full",
+  "per_reason": 8,
+  "fold0_planner_dir": "artifacts/v3/runs/oof_p_full_f0",
+  "fold1_planner_dir": "artifacts/v3/runs/oof_p_full_f1",
+  "oof_2err_ctrl_repair": {
+    "n": 64,
+    "missing": 0,
+    "success_rate": 0.640625,
+    "feasibility": 0.875,
+    "optimality": 0.609375,
+    "oracle_sr": 0.640625,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 170.49927215521166,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 11,
+        "n": 26,
+        "sr": 0.4230769230769231
+      },
+      "rf_fail_reorder": {
+        "succ": 16,
+        "n": 22,
+        "sr": 0.7272727272727273
+      },
+      "rf_valid": {
+        "succ": 14,
+        "n": 16,
+        "sr": 0.875
+      }
+    },
+    "by_failure_reason": {
+      "collision": {
+        "succ": 10,
+        "n": 16,
+        "sr": 0.625
+      },
+      "goal_not_reached": {
+        "succ": 10,
+        "n": 16,
+        "sr": 0.625
+      },
+      "illegal_action": {
+        "succ": 14,
+        "n": 16,
+        "sr": 0.875
+      },
+      "out_of_bounds": {
+        "succ": 7,
+        "n": 16,
+        "sr": 0.4375
+      }
+    },
+    "obs5_sr": 0.6153846153846154,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.07142857142857142,
+    "gnr_failure_decomp": {
+      "never_reached_dist1": 5,
+      "never_reached_dist2": 3,
+      "never_reached_dist3plus": 7
+    }
+  }
+}

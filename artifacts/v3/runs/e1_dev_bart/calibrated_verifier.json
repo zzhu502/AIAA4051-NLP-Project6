@@ -1,0 +1,6 @@
+{
+  "verifier_dir": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/e1_v_bart",
+  "temperature": 1.0833954811096191,
+  "calibrated": true,
+  "run_id": "e1_dev_bart"
+}

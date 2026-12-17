@@ -1,0 +1,6 @@
+{
+  "schema_version": "3.0",
+  "freeze_manifest": "artifacts/v3/freeze_manifest.json",
+  "freeze_manifest_sha256": "0ff5d7e5843c516ebec00b24cdb12fd5b088bc107bf3ac786c8240933aa85ba1",
+  "session_token_sha256": "6cfd960feba9805921b68125f9c27ba084be32dbda26a9b5f06840fa0f9cf95c"
+}

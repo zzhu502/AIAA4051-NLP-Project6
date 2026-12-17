@@ -11,6 +11,15 @@ CRITICAL ANTI-LEAKAGE CONTRACT (P0-01/P0-02):
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 7（v3/data.py）：PPNL 数据导入、D4 布局隔离、4,000 冻结母集与原子封存锁
+# 核心防泄漏契约：
+#   1. 锁前 build_explore_v3_dataset() 仅读取 1_train_set_6x6_samples.json（零接触其他官方文件）
+#   2. 跨实验训练并集守卫 audit_and_register_training_run()：真实网格重算哈希，确保跨 run 并集 <= 4,000
+#   3. propose_double_error()：严格排除相对指定参考路径可单步编辑到达的退化候选（0/100 退化）
+#   4. acquire_sealed_test_lock()：O_CREAT|O_EXCL 原子建锁 + 进程内令牌校验，确保封存集仅开箱一次
+# =============================================================================
+
 import json
 import os
 import random
@@ -126,6 +135,7 @@ def verify_sealed_authorization(
         raise ContractError("Sealed test lock payload failed cryptographic session verification.")
 
 
+# 原子创建一次性封存测试锁（O_CREAT|O_EXCL）：仅首次调用成功并签发进程内授权令牌，拒绝重复开箱
 def acquire_sealed_test_lock(
     freeze_manifest_path: Path | str,
     freeze_payload: Mapping[str, Any],
@@ -392,6 +402,7 @@ def _is_single_edit_reachable(base: Sequence[str], cand: Sequence[str]) -> bool:
     return False
 
 
+# 真双错构造器：两处编辑间距 >= 2、各自单独致错，且穷举校验相对指定参考路径不可由单次编辑到达
 def propose_double_error(
     task: TaskView, base: Sequence[str], reason: str, rng: random.Random, slot_idx: int
 ) -> Optional[Tuple[List[str], ExecutionResult, List[Dict[str, Any]]]]:
@@ -716,6 +727,7 @@ def _fill_valid_verify(
     return idx
 
 
+# 构建严格 4,000 条冻结训练母集（2,600 G + 400 R + 1,000 V），逐层配额强断言，禁止静默降级
 def build_train_mother_pool(
     train_tasks: Sequence[RawTask],
     *,
@@ -897,6 +909,7 @@ def build_eval_split(
     return rows
 
 
+# 跨实验训练并集审计与登记：从真实网格重算哈希与完整摘要，强制跨所有训练 run 唯一样本并集 <= 4,000
 def audit_and_register_training_run(
     run_id: str,
     subset_rows: Sequence[Mapping[str, Any]],
@@ -996,6 +1009,7 @@ def collect_canonical_audit_cases(rows: Sequence[Mapping[str, Any]]) -> List[Tup
     return cases
 
 
+# 锁前探索集构建：严格只读 1_train_set_6x6_samples.json，拆分为 440 train / 50 dev / 50 reserve D4 组
 def build_explore_v3_dataset(
     single_goal_dir: Path | str,
     out_dir: Path | str,
@@ -1057,6 +1071,7 @@ def build_explore_v3_dataset(
     return manifest
 
 
+# 锁后封存测试集构建：按任务容量贪心平衡切分 ID/OOD D4 组，过滤 Dense 重叠并做可选集故障隔离
 def build_sealed_v3_test_splits(
     single_goal_dir: Path | str,
     out_dir: Path | str,

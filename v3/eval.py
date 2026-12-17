@@ -5,6 +5,15 @@ atomic append-only ComputeLedger with immutable V2 7.15h opening balance.
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 5（v3/eval.py）：全项目算力账本、sample_id 严格对齐评分与 D4 聚类 Bootstrap
+# 核心职责：
+#   1. ComputeLedger：单一追加式算力账本（含不可变 7.15h 历史期初余额与 20 GPU-h 硬上限守卫）
+#   2. score_plan_predictions()：严禁 zip()，缺失留分母，统计 SR / 可行率 / 最优率 / 退化数 / 延迟
+#   3. score_verification()：统计 Macro-F1、四类错误联合定位、同位移碰撞、3 分箱长度 ECE
+#   4. cluster_paired_bootstrap()：按 D4 canonical_env_hash 聚类配对重采样，输出 95% 置信区间
+# =============================================================================
+
 import json
 import os
 import random
@@ -27,6 +36,7 @@ V2_FROZEN_HISTORICAL_GPU_HOURS = 7.15
 PROJECT_GPU_CAP_HOURS = 20.0
 
 
+# 单一追加式项目算力账本：强制校验第一行历史期初余额（7.15 GPU-h），防止累计超 20 GPU-h 红线
 class ComputeLedger:
     """Single append-only V3 ledger with verified immutable V2 7.15h opening balance."""
 
@@ -157,6 +167,7 @@ def classify_gnr_failure(task: TaskView, actions: Sequence[str]) -> str:
     return f"{'passed_goal' if visited else 'never_reached'}_{d_tag}"
 
 
+# 规划与修复评分器：严格按 sample_id 精确对齐，拒绝重复/多余 ID，同时统计 Oracle 覆盖率与选择损失
 def score_plan_predictions(
     gold_rows: Sequence[Mapping[str, Any]], pred_rows: Sequence[Mapping[str, Any]]
 ) -> Dict[str, Any]:
@@ -264,6 +275,7 @@ def _compute_ece(probs: Sequence[float], labels: Sequence[int], n_bins: int = 10
     return ece
 
 
+# 验证器评分器：计算 Macro-F1、误拒/漏检、首错步+原因联合准确率、同位移碰撞反捷径指标与分长度 ECE
 def score_verification(
     gold_rows: Sequence[Mapping[str, Any]], pred_rows: Sequence[Mapping[str, Any]]
 ) -> Dict[str, Any]:
@@ -391,6 +403,7 @@ def score_verification(
     }
 
 
+# 官方 dev 选型规则：至少比较 2 个匹配基线，严格使用未舍入三分量均值 (G + V + Ctrl_E) / 3 排序
 def select_primary_model(dev_candidates: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
     """Select primary backbone strictly on >=2 unrounded dev baseline composites."""
     if len(dev_candidates) < 2:
@@ -412,6 +425,7 @@ def select_primary_model(dev_candidates: Mapping[str, Mapping[str, Any]]) -> Dic
     return {"primary_run_id": ranked[0]["run_id"], "primary_model_id": ranked[0]["model_id"], "ranking": ranked}
 
 
+# 按 D4 规范布局哈希分簇的配对 Bootstrap：评估环境抽样不确定性（默认 2,000 次重采样，seed=42）
 def cluster_paired_bootstrap(
     items_a: Sequence[Mapping[str, Any]],
     items_b: Sequence[Mapping[str, Any]],

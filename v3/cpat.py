@@ -5,6 +5,14 @@ Adaptive CPAT (Global + Step-k + Early Rewind k-2).
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 3（v3/cpat.py）：无状态前缀树 CPAT 约束解码与多尺度自适应分支调度
+# 核心职责：
+#   1. StatelessCPATLogitsProcessor：仅支持 4 个合法动作词 + EOS，支持 Arm E 硬禁忌与 Arm S 软惩罚
+#   2. 彻底修复多束重排状态污染（按序列内容而非行号判死）与 BART 尾部 PAD 切片漏洞
+#   3. plan_branch_prefixes()：多尺度自适应分支（全局重规划 j=0 + 局部首错步 k + 第 2 轮早回退 k-1/k-2）
+# =============================================================================
+
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
@@ -55,6 +63,7 @@ def _mask_exact_inplace(row_scores: torch.Tensor, allowed_ids: Sequence[int]) ->
     row_scores[allowed_ids] = keep
 
 
+# 预填前缀预检：拦截超长、违背历史硬禁边或触发立即折返（no_backtrack）的非法前缀
 def validate_prefill_against_cpat(
     prefix_actions: Sequence[str],
     hard_bans: Set[TabuEdge],
@@ -95,6 +104,7 @@ def validate_actions_against_cpat(
     return TabuEdge(tuple(actions), EOS_ACTION) not in hard_bans
 
 
+# 核心 LogitsProcessor：逐步解析当前已生成动作，动态屏蔽非法/硬禁 token，对软禁忌边施加 soft_lambda 扣分
 class StatelessCPATLogitsProcessor(LogitsProcessor):
     """Exact token-level 4-action grammar + CPAT hard-ban / soft-penalty processor.
 
@@ -264,6 +274,7 @@ def tabu_edge_from_failure(
     return None
 
 
+# 统一 CPAT 解码入口：预填校验 -> 强制 no_repeat_ngram_size=0（避免 BART 截断合法重复动作）-> 解码后独立复核
 @torch.no_grad()
 def generate_cpat_candidates(
     planner: Any,
@@ -329,6 +340,7 @@ def generate_cpat_candidates(
     return results
 
 
+# 多尺度自适应分支表：破解 49.9% 延迟碰撞前缀锁死（Round 1 全局+局部首错；Round 2 全局+早回退）
 def plan_branch_prefixes(
     candidate: Sequence[str],
     fail_step: Optional[int],

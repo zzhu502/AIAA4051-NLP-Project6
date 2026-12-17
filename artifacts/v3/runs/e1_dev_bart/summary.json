@@ -1,0 +1,246 @@
+{
+  "run_id": "e1_dev_bart",
+  "split": "dev",
+  "mode": "explore",
+  "git_commit": "06debde",
+  "git_dirty": false,
+  "code_manifest_sha256": "43c6eb338e5a962cac7770bd53300810997b7c7945ece58ef631647f22ed5ebe",
+  "planner_model_id": "facebook/bart-base",
+  "planner_rev": "aadd2ab0ae0c8268c7c9693540e9904811f36177",
+  "verifier_model_id": "facebook/bart-base",
+  "verifier_rev": "aadd2ab0ae0c8268c7c9693540e9904811f36177",
+  "planner_dir": "artifacts/v3/runs/e1_p_bart",
+  "verifier_dir": "artifacts/v3/runs/e1_v_bart",
+  "effective_config": {
+    "phase": "phase1",
+    "stage": "e1_baselines",
+    "verifier_stage": "e1_baselines",
+    "k_rounds": 2,
+    "use_rem": true,
+    "reciprocal_plan": false,
+    "reciprocal_verify": false,
+    "calibrate_temp": true,
+    "temperature": 1.0833954811096191,
+    "shift": null,
+    "skip_thresh": 0.85,
+    "abs_thresh": 0.55,
+    "delta_thresh": 0.15,
+    "soft_lambda": 2.0
+  },
+  "direct_g": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.6833333333333333,
+    "feasibility": 0.6833333333333333,
+    "optimality": 0.6833333333333333,
+    "oracle_sr": 0.6833333333333333,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 30.618273716633365,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 0,
+        "n": 3,
+        "sr": 0.0
+      },
+      "rf_fail_reorder": {
+        "succ": 0,
+        "n": 16,
+        "sr": 0.0
+      },
+      "rf_valid": {
+        "succ": 41,
+        "n": 41,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.625,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  },
+  "arm_e": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.8166666666666667,
+    "feasibility": 0.9166666666666666,
+    "optimality": 0.8,
+    "oracle_sr": 0.8166666666666667,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 61.04061488246467,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 2,
+        "n": 3,
+        "sr": 0.6666666666666666
+      },
+      "rf_fail_reorder": {
+        "succ": 6,
+        "n": 16,
+        "sr": 0.375
+      },
+      "rf_valid": {
+        "succ": 41,
+        "n": 41,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.75,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {
+      "never_reached_dist1": 2,
+      "never_reached_dist2": 2,
+      "never_reached_dist3plus": 1,
+      "passed_goal_dist3plus": 1
+    }
+  },
+  "arm_s": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.6833333333333333,
+    "feasibility": 0.6833333333333333,
+    "optimality": 0.6833333333333333,
+    "oracle_sr": 0.6833333333333333,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 95.38456221586482,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 0,
+        "n": 3,
+        "sr": 0.0
+      },
+      "rf_fail_reorder": {
+        "succ": 0,
+        "n": 16,
+        "sr": 0.0
+      },
+      "rf_valid": {
+        "succ": 41,
+        "n": 41,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.625,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  },
+  "verify": {
+    "n": 80,
+    "macro_f1": 0.6011396011396011,
+    "valid_false_reject_rate": 0.0,
+    "valid_fp_rate": 0.0,
+    "invalid_false_accept_rate": 0.7,
+    "invalid_recall": 0.3,
+    "first_error_step_acc": 0.275,
+    "joint_step_reason_acc": 0.275,
+    "mean_latency_ms": 3.4701764245255617,
+    "by_reason": {
+      "collision": {
+        "n": 10,
+        "invalid_det": 0.1,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "out_of_bounds": {
+        "n": 10,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "illegal_action": {
+        "n": 10,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      },
+      "goal_not_reached": {
+        "n": 10,
+        "invalid_det": 0.1,
+        "reason_recall": 0.1,
+        "step_acc": 0.1,
+        "joint_acc": 0.1
+      }
+    },
+    "twins_pair_n": 0,
+    "twins_joint_pair_acc": null,
+    "same_disp_collision_n": 0,
+    "same_disp_coll_invalid_det_rate": null,
+    "same_disp_coll_reason_recall": null,
+    "same_disp_coll_step_acc": null,
+    "same_disp_coll_joint_acc": null,
+    "ece_l_le_5": 0.1717878498570321,
+    "ece_l_6": 0.0337011702358723,
+    "ece_l_ge_7": 0.11409059263044789
+  },
+  "ctrl_repair": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.9666666666666667,
+    "feasibility": 1.0,
+    "optimality": 0.9666666666666667,
+    "oracle_sr": 0.9666666666666667,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 39.64543205074733,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 3,
+        "n": 3,
+        "sr": 1.0
+      },
+      "rf_fail_reorder": {
+        "succ": 12,
+        "n": 14,
+        "sr": 0.8571428571428571
+      },
+      "rf_valid": {
+        "succ": 43,
+        "n": 43,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {
+      "collision": {
+        "succ": 13,
+        "n": 15,
+        "sr": 0.8666666666666667
+      },
+      "goal_not_reached": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      },
+      "illegal_action": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      },
+      "out_of_bounds": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      }
+    },
+    "obs5_sr": 0.9333333333333333,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {
+      "never_reached_dist2": 1,
+      "passed_goal_dist1": 1
+    }
+  }
+}

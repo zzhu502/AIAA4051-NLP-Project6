@@ -4,6 +4,14 @@ exact subword span alignment assertions, and canonical plan/verdict parsers.
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 2（v3/prompts.py）：空间表征渲染、子词跨度对齐断言与官方格式解析
+# 核心职责：
+#   1. Rep-Beta（9x9 围墙画布 W O B S G |，行步长 +10）：供 2D-NTM 验证器与 E1 基线使用
+#   2. alpha_unary（无数字一元空间位移，如 "up up left"）：彻底消除 7x7 未见数字 "6" 的词表外推崩塌
+#   3. encode_prompt_with_spans()：强制断言 0 UNK、不截断、81 格画布与候选动作精确单 token 对齐
+# =============================================================================
+
 import hashlib
 import re
 from dataclasses import dataclass
@@ -77,6 +85,7 @@ def format_action_delta(src: Coord, dst: Coord) -> str:
     return " ".join(parts) if parts else "at_goal"
 
 
+# 无数字一元位移表示：用重复方向词替代阿拉伯数字，使 6x6 训练的模型可直接组合外推至 7x7（|d|=6）
 def format_unary_delta(src: Coord, dst: Coord) -> str:
     """Compositional unary action-basis displacement (zero OOD digits on 7x7+)."""
     dr, dc = dst[0] - src[0], dst[1] - src[1]
@@ -99,6 +108,7 @@ def cell_to_canvas_idx(coord: Coord, shift: Coord) -> int:
     return r * CANVAS_SIZE + c
 
 
+# 9x9 围墙画布渲染：外圈固定为 W 墙，内部嵌入 6x6（4 种平移）或 7x7（居中 (1,1)），使越界等价于踏入 W
 def render_beta_canvas(task: TaskView, shift: Coord) -> Tuple[str, int, int]:
     """Render 9x9 wall-framed W O B S G | canvas (exact 81 cells + 8 '|', stride +10)."""
     off_r, off_c = shift
@@ -125,6 +135,7 @@ def render_alpha(task: TaskView) -> str:
     return f"{walls}. Obs: {obs_str}."
 
 
+# 主规划器采用的无数字相对空间帧：以起点为原点，用一元方向词描述四面墙距与按曼哈顿距离排序的障碍
 def render_alpha_unary(task: TaskView) -> str:
     """Digit-free unary action-basis relative frame (eliminates OOD '6' collapse on 7x7)."""
     sr, sc = task.start
@@ -235,6 +246,7 @@ def _find_subseq(haystack: Sequence[int], needle: Sequence[int]) -> int:
     raise ContractError(f"Prefix token sequence {needle} not found in encoded prompt.")
 
 
+# 统一编码入口：alpha_unary 上限 512、其余 256，严格禁止静默截断，并定位 81 格画布与 L 个动作的 token 索引
 def encode_prompt_with_spans(
     tokenizer: Any,
     task: TaskView,

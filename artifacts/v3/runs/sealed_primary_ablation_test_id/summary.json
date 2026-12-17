@@ -1,0 +1,241 @@
+{
+  "run_id": "sealed_primary_ablation_test_id",
+  "split": "test_id",
+  "mode": "test_once",
+  "git_commit": "e73a533",
+  "git_dirty": false,
+  "code_manifest_sha256": "8c638ceb61258981615baff66de5a38f914e36e51fdb1891743e221a4a47e1cc",
+  "planner_model_id": "google-t5/t5-base",
+  "planner_rev": "a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1",
+  "verifier_model_id": "google-t5/t5-base",
+  "verifier_rev": "a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1",
+  "planner_dir": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/p_alpha_unary_400r",
+  "verifier_dir": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/abl_v_no_ground",
+  "effective_config": {
+    "phase": "phase2",
+    "stage": "e3_planner",
+    "verifier_stage": "phase2_ablation",
+    "k_rounds": 2,
+    "use_rem": true,
+    "reciprocal_plan": true,
+    "reciprocal_verify": false,
+    "calibrate_temp": false,
+    "temperature": 1.0752408504486084,
+    "shift": null,
+    "skip_thresh": 0.85,
+    "abs_thresh": 0.55,
+    "delta_thresh": 0.15,
+    "soft_lambda": 12.0,
+    "search_protocol": "v3_multiscale"
+  },
+  "vram_alloc_gb": 1.2598,
+  "vram_res_gb": 1.7812,
+  "direct_g": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.8166666666666667,
+    "feasibility": 0.8166666666666667,
+    "optimality": 0.8166666666666667,
+    "oracle_sr": 0.8166666666666667,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 68.49297586498626,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 5,
+        "n": 8,
+        "sr": 0.625
+      },
+      "rf_fail_reorder": {
+        "succ": 9,
+        "n": 17,
+        "sr": 0.5294117647058824
+      },
+      "rf_valid": {
+        "succ": 35,
+        "n": 35,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.7222222222222222,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  },
+  "arm_e": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.9833333333333333,
+    "feasibility": 0.9833333333333333,
+    "optimality": 0.9,
+    "oracle_sr": 0.9833333333333333,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 114.35909576296883,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 7,
+        "n": 8,
+        "sr": 0.875
+      },
+      "rf_fail_reorder": {
+        "succ": 17,
+        "n": 17,
+        "sr": 1.0
+      },
+      "rf_valid": {
+        "succ": 35,
+        "n": 35,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 1.0,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  },
+  "arm_s": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.8166666666666667,
+    "feasibility": 0.8166666666666667,
+    "optimality": 0.8166666666666667,
+    "oracle_sr": 0.95,
+    "selection_loss": 0.1333333333333333,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 502.69934104871936,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 5,
+        "n": 8,
+        "sr": 0.625
+      },
+      "rf_fail_reorder": {
+        "succ": 9,
+        "n": 17,
+        "sr": 0.5294117647058824
+      },
+      "rf_valid": {
+        "succ": 35,
+        "n": 35,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.7222222222222222,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  },
+  "verify": {
+    "n": 80,
+    "macro_f1": 0.5826587515740241,
+    "valid_false_reject_rate": 0.0,
+    "valid_fp_rate": 0.0,
+    "invalid_false_accept_rate": 0.725,
+    "invalid_recall": 0.275,
+    "first_error_step_acc": 0.275,
+    "joint_step_reason_acc": 0.275,
+    "mean_latency_ms": 10.466008711591712,
+    "by_reason": {
+      "collision": {
+        "n": 10,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "out_of_bounds": {
+        "n": 10,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "illegal_action": {
+        "n": 10,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      },
+      "goal_not_reached": {
+        "n": 10,
+        "invalid_det": 0.1,
+        "reason_recall": 0.1,
+        "step_acc": 0.1,
+        "joint_acc": 0.1
+      }
+    },
+    "twins_pair_n": 0,
+    "twins_joint_pair_acc": null,
+    "same_disp_collision_n": 0,
+    "same_disp_coll_invalid_det_rate": null,
+    "same_disp_coll_reason_recall": null,
+    "same_disp_coll_step_acc": null,
+    "same_disp_coll_joint_acc": null,
+    "ece_l_le_5": 0.17795201827403764,
+    "ece_l_6": 0.12811911602026763,
+    "ece_l_ge_7": 0.11299725831850077
+  },
+  "ctrl_repair": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.9833333333333333,
+    "feasibility": 0.9833333333333333,
+    "optimality": 0.9666666666666667,
+    "oracle_sr": 0.9833333333333333,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 91.54401848112077,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 5,
+        "n": 5,
+        "sr": 1.0
+      },
+      "rf_fail_reorder": {
+        "succ": 19,
+        "n": 20,
+        "sr": 0.95
+      },
+      "rf_valid": {
+        "succ": 35,
+        "n": 35,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {
+      "collision": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      },
+      "goal_not_reached": {
+        "succ": 14,
+        "n": 15,
+        "sr": 0.9333333333333333
+      },
+      "illegal_action": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      },
+      "out_of_bounds": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      }
+    },
+    "obs5_sr": 0.9411764705882353,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  }
+}

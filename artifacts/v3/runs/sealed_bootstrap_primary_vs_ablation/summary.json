@@ -1,0 +1,91 @@
+{
+  "test_id_arm_s_bootstrap": {
+    "diff": 0.16666666666666663,
+    "ci95_low": 0.08333333333333326,
+    "ci95_high": 0.2666666666666667,
+    "n_clusters": 60
+  },
+  "eval_status": {
+    "sealed_e1_t5_base_test_id": {
+      "split": "test_id",
+      "status": "ok"
+    },
+    "sealed_e1_t5_base_test_ood": {
+      "split": "test_ood",
+      "status": "ok"
+    },
+    "sealed_e1_t5_base_test_dense": {
+      "split": "test_dense",
+      "status": "ok"
+    },
+    "sealed_e1_t5_base_test_7x7": {
+      "split": "test_7x7",
+      "status": "ok"
+    },
+    "sealed_e1_flan_t5_base_test_id": {
+      "split": "test_id",
+      "status": "ok"
+    },
+    "sealed_e1_flan_t5_base_test_ood": {
+      "split": "test_ood",
+      "status": "ok"
+    },
+    "sealed_e1_bart_base_test_id": {
+      "split": "test_id",
+      "status": "ok"
+    },
+    "sealed_e1_bart_base_test_ood": {
+      "split": "test_ood",
+      "status": "ok"
+    },
+    "sealed_primary_full_test_id": {
+      "split": "test_id",
+      "status": "ok"
+    },
+    "sealed_primary_full_test_ood": {
+      "split": "test_ood",
+      "status": "ok"
+    },
+    "sealed_primary_full_test_dense": {
+      "split": "test_dense",
+      "status": "ok"
+    },
+    "sealed_primary_full_test_7x7": {
+      "split": "test_7x7",
+      "status": "ok"
+    },
+    "sealed_primary_ablation_test_id": {
+      "split": "test_id",
+      "status": "ok"
+    },
+    "sealed_primary_ablation_test_ood": {
+      "split": "test_ood",
+      "status": "ok"
+    },
+    "sealed_primary_ablation_test_dense": {
+      "split": "test_dense",
+      "status": "ok"
+    },
+    "sealed_primary_ablation_test_7x7": {
+      "split": "test_7x7",
+      "status": "ok"
+    }
+  },
+  "ledger": {
+    "entries": 83,
+    "gpu_hours_by_phase": {
+      "phase1": 0.96045,
+      "phase2": 0.44795,
+      "v2_historical": 7.15
+    },
+    "cpu_hours_by_phase": {
+      "phase1": 0.00054,
+      "phase2": 0.00089
+    },
+    "v3_total_gpu_hours": 1.40841,
+    "cumulative_project_gpu_hours": 8.55841,
+    "cumulative_project_gpu_hours_exact": 8.558406,
+    "cap_gpu_hours": 20.0,
+    "within_cap": true
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "schema_version": "3.0",
+  "primary_selection_sha256": "334b0cb5a3131bc78dc0ff378f139eb64a1426093303e535d87a08ca3cdeabcf",
+  "frozen_git_commit": "e73a533",
+  "code_manifest_sha256": "8c638ceb61258981615baff66de5a38f914e36e51fdb1891743e221a4a47e1cc",
+  "notes": "Gate 3 Final Frozen Matrix: 3 matched E1 baselines under exact 06debde search_protocol='legacy_e1' + primary_full (p_alpha_unary_400r + pure 4-edit e4_v2_ntm T=1.0000) + primary_ablation (identical planner, identical 920 pure 4-edit V, identical 2D-NTM arch & search_protocol='v3_multiscale', ONLY cell_lambda=1.0 -> 0.0, dev-fit T=1.0752).",
+  "systems": [
+    {
+      "tag": "e1_t5_base",
+      "role": "baseline",
+      "planner_dir": "artifacts/v3/runs/e1_p_t5",
+      "verifier_dir": "artifacts/v3/runs/e1_v_t5",
+      "planner_ckpt_sha256": "00b83a18899022c00b7ba084ab5704d1ac9cede4c8eb45d233dcf7e7e4f080bc",
+      "verifier_ckpt_sha256": "a52702ef7bcac134826d23474ac1b9576552d0d5fecc218a1532b5954bf6ab25",
+      "calibration_file": "artifacts/v3/runs/e1_dev_t5/calibrated_verifier.json",
+      "temperature": 1.0880292654037476,
+      "splits": [
+        "test_id",
+        "test_ood",
+        "test_dense",
+        "test_7x7"
+      ],
+      "k_rounds": 2,
+      "use_rem": 1,
+      "reciprocal_plan": 0,
+      "reciprocal_verify": 0,
+      "search_protocol": "legacy_e1",
+      "skip_thresh": 0.85,
+      "abs_thresh": 0.55,
+      "delta_thresh": 0.15,
+      "soft_lambda": 2.0
+    },
+    {
+      "tag": "e1_flan_t5_base",
+      "role": "baseline",
+      "planner_dir": "artifacts/v3/runs/e1_p_flan",
+      "verifier_dir": "artifacts/v3/runs/e1_v_flan",
+      "planner_ckpt_sha256": "2f786b46c4fbb65b06c7db8b30b3ce6a88c416abe3685e9e5b4b83021a2e61f8",
+      "verifier_ckpt_sha256": "f676c04dd0d0821bfb6a5945ba56fa44b0f048446005c4d098074c1bbf369452",
+      "calibration_file": "artifacts/v3/runs/e1_dev_flan/calibrated_verifier.json",
+      "temperature": 1.0892672538757324,
+      "splits": [
+        "test_id",
+        "test_ood"
+      ],
+      "k_rounds": 2,
+      "use_rem": 1,
+      "reciprocal_plan": 0,
+      "reciprocal_verify": 0,
+      "search_protocol": "legacy_e1",
+      "skip_thresh": 0.85,
+      "abs_thresh": 0.55,
+      "delta_thresh": 0.15,
+      "soft_lambda": 2.0
+    },
+    {
+      "tag": "e1_bart_base",
+      "role": "baseline",
+      "planner_dir": "artifacts/v3/runs/e1_p_bart",
+      "verifier_dir": "artifacts/v3/runs/e1_v_bart",
+      "planner_ckpt_sha256": "e2ea328c24473b25ea3ddfa211939cd0223447b9d83abc969e665e2a01f9a111",
+      "verifier_ckpt_sha256": "837c3b2306c84e9b7bdfbdf3fda78ac785d7016d88fb404191ee228dd785e21d",
+      "calibration_file": "artifacts/v3/runs/e1_dev_bart/calibrated_verifier.json",
+      "temperature": 1.0833954811096191,
+      "splits": [
+        "test_id",
+        "test_ood"
+      ],
+      "k_rounds": 2,
+      "use_rem": 1,
+      "reciprocal_plan": 0,
+      "reciprocal_verify": 0,
+      "search_protocol": "legacy_e1",
+      "skip_thresh": 0.85,
+      "abs_thresh": 0.55,
+      "delta_thresh": 0.15,
+      "soft_lambda": 2.0
+    },
+    {
+      "tag": "primary_full",
+      "role": "primary_full",
+      "planner_dir": "artifacts/v3/runs/p_alpha_unary_400r",
+      "verifier_dir": "artifacts/v3/runs/e4_v2_ntm",
+      "planner_ckpt_sha256": "5a6082acced332eadf1dd7a8468fcfbf6a8fb6988f2a7865e770c55881fcf9a8",
+      "verifier_ckpt_sha256": "6d413ed85fb60d043e74a235a1b2307a71f8ca1dbdb70245133b7b5c4776df19",
+      "calibration_file": "artifacts/v3/runs/e5_dev_unary_400r_v2ntm/calibrated_verifier.json",
+      "temperature": 1.0,
+      "splits": [
+        "test_id",
+        "test_ood",
+        "test_dense",
+        "test_7x7"
+      ],
+      "k_rounds": 2,
+      "use_rem": 1,
+      "reciprocal_plan": 1,
+      "reciprocal_verify": 0,
+      "search_protocol": "v3_multiscale",
+      "skip_thresh": 0.85,
+      "abs_thresh": 0.55,
+      "delta_thresh": 0.15,
+      "soft_lambda": 12.0
+    },
+    {
+      "tag": "primary_ablation",
+      "role": "primary_ablation",
+      "planner_dir": "artifacts/v3/runs/p_alpha_unary_400r",
+      "verifier_dir": "artifacts/v3/runs/abl_v_no_ground",
+      "planner_ckpt_sha256": "5a6082acced332eadf1dd7a8468fcfbf6a8fb6988f2a7865e770c55881fcf9a8",
+      "verifier_ckpt_sha256": "86ce2749ca5ce84e7e6b3faf0c10ffc763d801307a69f75ab121dd95d7067420",
+      "calibration_file": "artifacts/v3/runs/abl_dev_unary_400r_noground/calibrated_verifier.json",
+      "temperature": 1.0752408504486084,
+      "splits": [
+        "test_id",
+        "test_ood",
+        "test_dense",
+        "test_7x7"
+      ],
+      "k_rounds": 2,
+      "use_rem": 1,
+      "reciprocal_plan": 1,
+      "reciprocal_verify": 0,
+      "search_protocol": "v3_multiscale",
+      "skip_thresh": 0.85,
+      "abs_thresh": 0.55,
+      "delta_thresh": 0.15,
+      "soft_lambda": 12.0
+    }
+  ]
+}

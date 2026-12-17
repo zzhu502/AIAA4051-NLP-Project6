@@ -741,6 +741,7 @@ def test_reaudit_p0_r02_r04_r05_p1_r02_r03_r04_r05_and_p2_r01(tmp_path: Path, mo
     ]
     ver_tiny = GroundedSurvivalVerifier(_tiny_t5(tok_t5), arch="linear", gru_dim=32)
     with (
+        mock.patch("run_v3._device", return_value=torch.device("cpu")),
         mock.patch("run_v3.load_split", return_value=tw_rows),
         mock.patch("run_v3._load_oof_verified", return_value=(ver_tiny, tok_t5, {})),
     ):

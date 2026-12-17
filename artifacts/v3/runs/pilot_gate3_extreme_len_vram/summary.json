@@ -1,0 +1,17 @@
+{
+  "run_id": "pilot_gate3_extreme_len_vram",
+  "git_commit": "ba52ee8",
+  "code_manifest_sha256": "4090d36d6f8de0f798805223da6f732767d1927ebad3137e504d30c25234e851",
+  "cpu_ga_rel_err_alpha_unary": 2.45245e-07,
+  "cuda_ga_rel_err_verifier_ntm": 6.845722e-07,
+  "case_19obs_repair_tokens": 263,
+  "case_19obs_arm_e_valid": true,
+  "case_19obs_arm_s_valid": true,
+  "case_extreme41obs_24act_repair_tokens": 409,
+  "case_extreme41obs_arm_e_valid": true,
+  "case_extreme41obs_arm_s_valid": true,
+  "vram_alloc_gb": 1.3003,
+  "vram_res_gb": 1.4297,
+  "wall_sec": 2.962,
+  "pass": true
+}

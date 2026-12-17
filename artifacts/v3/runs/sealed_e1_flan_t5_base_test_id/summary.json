@@ -1,0 +1,247 @@
+{
+  "run_id": "sealed_e1_flan_t5_base_test_id",
+  "split": "test_id",
+  "mode": "test_once",
+  "git_commit": "e73a533",
+  "git_dirty": false,
+  "code_manifest_sha256": "8c638ceb61258981615baff66de5a38f914e36e51fdb1891743e221a4a47e1cc",
+  "planner_model_id": "google/flan-t5-base",
+  "planner_rev": "7bcac572ce56db69c1ea7c8af255c5d7c9672fc2",
+  "verifier_model_id": "google/flan-t5-base",
+  "verifier_rev": "7bcac572ce56db69c1ea7c8af255c5d7c9672fc2",
+  "planner_dir": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/e1_p_flan",
+  "verifier_dir": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/e1_v_flan",
+  "effective_config": {
+    "phase": "phase2",
+    "stage": "e1_baselines",
+    "verifier_stage": "e1_baselines",
+    "k_rounds": 2,
+    "use_rem": true,
+    "reciprocal_plan": false,
+    "reciprocal_verify": false,
+    "calibrate_temp": false,
+    "temperature": 1.0892672538757324,
+    "shift": null,
+    "skip_thresh": 0.85,
+    "abs_thresh": 0.55,
+    "delta_thresh": 0.15,
+    "soft_lambda": 2.0,
+    "search_protocol": "legacy_e1"
+  },
+  "vram_alloc_gb": 1.3548,
+  "vram_res_gb": 1.4883,
+  "direct_g": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.5833333333333334,
+    "feasibility": 0.5833333333333334,
+    "optimality": 0.5833333333333334,
+    "oracle_sr": 0.5833333333333334,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 73.3664297828606,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 0,
+        "n": 8,
+        "sr": 0.0
+      },
+      "rf_fail_reorder": {
+        "succ": 0,
+        "n": 17,
+        "sr": 0.0
+      },
+      "rf_valid": {
+        "succ": 35,
+        "n": 35,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.3888888888888889,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  },
+  "arm_e": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.8833333333333333,
+    "feasibility": 0.95,
+    "optimality": 0.8666666666666667,
+    "oracle_sr": 0.8833333333333333,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 136.09473669930594,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 5,
+        "n": 8,
+        "sr": 0.625
+      },
+      "rf_fail_reorder": {
+        "succ": 13,
+        "n": 17,
+        "sr": 0.7647058823529411
+      },
+      "rf_valid": {
+        "succ": 35,
+        "n": 35,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.8888888888888888,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {
+      "never_reached_dist1": 2,
+      "never_reached_dist2": 1,
+      "never_reached_dist3plus": 1
+    }
+  },
+  "arm_s": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.5833333333333334,
+    "feasibility": 0.5833333333333334,
+    "optimality": 0.5833333333333334,
+    "oracle_sr": 0.5833333333333334,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 231.67331251655318,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 0,
+        "n": 8,
+        "sr": 0.0
+      },
+      "rf_fail_reorder": {
+        "succ": 0,
+        "n": 17,
+        "sr": 0.0
+      },
+      "rf_valid": {
+        "succ": 35,
+        "n": 35,
+        "sr": 1.0
+      }
+    },
+    "by_failure_reason": {},
+    "obs5_sr": 0.3888888888888889,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {}
+  },
+  "verify": {
+    "n": 80,
+    "macro_f1": 0.5826587515740241,
+    "valid_false_reject_rate": 0.0,
+    "valid_fp_rate": 0.0,
+    "invalid_false_accept_rate": 0.725,
+    "invalid_recall": 0.275,
+    "first_error_step_acc": 0.275,
+    "joint_step_reason_acc": 0.275,
+    "mean_latency_ms": 8.467792925512185,
+    "by_reason": {
+      "collision": {
+        "n": 10,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "out_of_bounds": {
+        "n": 10,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "illegal_action": {
+        "n": 10,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      },
+      "goal_not_reached": {
+        "n": 10,
+        "invalid_det": 0.1,
+        "reason_recall": 0.1,
+        "step_acc": 0.1,
+        "joint_acc": 0.1
+      }
+    },
+    "twins_pair_n": 0,
+    "twins_joint_pair_acc": null,
+    "same_disp_collision_n": 0,
+    "same_disp_coll_invalid_det_rate": null,
+    "same_disp_coll_reason_recall": null,
+    "same_disp_coll_step_acc": null,
+    "same_disp_coll_joint_acc": null,
+    "ece_l_le_5": 0.14988640126052072,
+    "ece_l_6": 0.14283116590983508,
+    "ece_l_ge_7": 0.0984578729153145
+  },
+  "ctrl_repair": {
+    "n": 60,
+    "missing": 0,
+    "success_rate": 0.95,
+    "feasibility": 0.9666666666666667,
+    "optimality": 0.95,
+    "oracle_sr": 0.95,
+    "selection_loss": 0.0,
+    "regression_count": 0,
+    "regression_rate": 0.0,
+    "mean_latency_ms": 94.51182661772084,
+    "by_rf_stratum": {
+      "rf_fail_detour": {
+        "succ": 4,
+        "n": 5,
+        "sr": 0.8
+      },
+      "rf_fail_reorder": {
+        "succ": 20,
+        "n": 20,
+        "sr": 1.0
+      },
+      "rf_valid": {
+        "succ": 33,
+        "n": 35,
+        "sr": 0.9428571428571428
+      }
+    },
+    "by_failure_reason": {
+      "collision": {
+        "succ": 14,
+        "n": 15,
+        "sr": 0.9333333333333333
+      },
+      "goal_not_reached": {
+        "succ": 13,
+        "n": 15,
+        "sr": 0.8666666666666667
+      },
+      "illegal_action": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      },
+      "out_of_bounds": {
+        "succ": 15,
+        "n": 15,
+        "sr": 1.0
+      }
+    },
+    "obs5_sr": 0.8823529411764706,
+    "new_row_col_6_sr": null,
+    "long_l8_early_eos_rate": 0.0,
+    "gnr_failure_decomp": {
+      "never_reached_dist1": 1
+    }
+  }
+}

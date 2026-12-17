@@ -1,0 +1,108 @@
+{
+  "run_id": "e4_oof_v4_ntm",
+  "oof_file": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/oof/oof_real_rollouts_0r.jsonl",
+  "fold0_verifier_dir": "artifacts/v3/runs/oof_v4_ntm_f0",
+  "fold1_verifier_dir": "artifacts/v3/runs/oof_v4_ntm_f1",
+  "oof_rollout_metrics": {
+    "n": 400,
+    "macro_f1": 1.0,
+    "valid_false_reject_rate": 0.0,
+    "valid_fp_rate": 0.0,
+    "invalid_false_accept_rate": 0.0,
+    "invalid_recall": 1.0,
+    "first_error_step_acc": 1.0,
+    "joint_step_reason_acc": 1.0,
+    "mean_latency_ms": 12.531298457906814,
+    "by_reason": {
+      "collision": {
+        "n": 197,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      },
+      "out_of_bounds": {
+        "n": 4,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      },
+      "illegal_action": {
+        "n": 0,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "goal_not_reached": {
+        "n": 13,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      }
+    },
+    "twins_pair_n": 0,
+    "twins_joint_pair_acc": null,
+    "same_disp_collision_n": 183,
+    "same_disp_coll_invalid_det_rate": 1.0,
+    "same_disp_coll_reason_recall": 1.0,
+    "same_disp_coll_step_acc": 1.0,
+    "same_disp_coll_joint_acc": 1.0,
+    "ece_l_le_5": 0.0002637843616169287,
+    "ece_l_6": 0.00030681048334087223,
+    "ece_l_ge_7": 0.0002296003298026754
+  },
+  "heldout_twins_metrics": {
+    "n": 280,
+    "macro_f1": 1.0,
+    "valid_false_reject_rate": 0.0,
+    "valid_fp_rate": 0.0,
+    "invalid_false_accept_rate": 0.0,
+    "invalid_recall": 1.0,
+    "first_error_step_acc": 1.0,
+    "joint_step_reason_acc": 1.0,
+    "mean_latency_ms": 9.819299315131502,
+    "by_reason": {
+      "collision": {
+        "n": 149,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      },
+      "out_of_bounds": {
+        "n": 0,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "illegal_action": {
+        "n": 0,
+        "invalid_det": 0.0,
+        "reason_recall": 0.0,
+        "step_acc": 0.0,
+        "joint_acc": 0.0
+      },
+      "goal_not_reached": {
+        "n": 51,
+        "invalid_det": 1.0,
+        "reason_recall": 1.0,
+        "step_acc": 1.0,
+        "joint_acc": 1.0
+      }
+    },
+    "twins_pair_n": 140,
+    "twins_joint_pair_acc": 1.0,
+    "same_disp_collision_n": 80,
+    "same_disp_coll_invalid_det_rate": 1.0,
+    "same_disp_coll_reason_recall": 1.0,
+    "same_disp_coll_step_acc": 1.0,
+    "same_disp_coll_joint_acc": 1.0,
+    "ece_l_le_5": 0.00010761527933712348,
+    "ece_l_6": 9.031437455829088e-05,
+    "ece_l_ge_7": 0.00011067070888659006
+  }
+}

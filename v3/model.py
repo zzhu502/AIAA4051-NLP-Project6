@@ -11,6 +11,16 @@ Supports exact chunk-wide denominator Gradient Accumulation across all loss term
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 4（v3/model.py）：解耦双模块神经架构（~333M 参数，零硬编码地图物理规则）
+# 核心职责：
+#   1. SpatialPlanner（~223M Seq2Seq）：专责规划（G）与修复（R），消除共享编码器梯度冲突
+#   2. GroundedSurvivalVerifier（~110M Encoder-Only）：去除 12 层解码器，推理提速至 ~10.4ms
+#      - 2D-NTM 3x3 Shift-Attention：由网络学习 3x3 局部移位核（F.unfold + bmm），零硬编码 MOVES
+#      - Factorized Survival-Hazard（3L+2）：FP32 锁定精确生存-风险分解，全局概率和恒等于 1.0
+#      - Step-to-Cell 空间接地监督（cell_lambda=1.0）：单因素消融验证的因果核心
+# =============================================================================
+
 from dataclasses import dataclass
 import hashlib
 import math
@@ -74,6 +84,7 @@ def _build_sinusoidal_2d_coords(dim_per_axis: int = 16) -> torch.Tensor:
     return torch.cat([torch.sin(r_ang), torch.cos(r_ang), torch.sin(c_ang), torch.cos(c_ang)], dim=-1)
 
 
+# 零初始化 2D (行, 列) 画布位置嵌入：仅注入 81 个画布 token，消除 T5 相对位置桶 24 的列对齐歧义
 class Canvas2DPosEmbed(nn.Module):
     """Zero-initialized 2D (row, col) embedding added strictly to the 81 canvas tokens."""
 
@@ -110,6 +121,7 @@ def compute_planner_chunk_denominators(chunk: Sequence[Mapping[str, Any]]) -> Di
     return {"seq": max(1, n_seq), "aff": n_aff}
 
 
+# 模块 A：独立 Seq2Seq 空间规划器（支持 alpha_unary 无数字空间提示，强制关闭 no_repeat_ngram_size）
 class SpatialPlanner(nn.Module):
     """Dedicated Seq2Seq Planner (G + optional R) with set-loss & 4-neighbor affordance."""
 
@@ -247,6 +259,9 @@ def _extract_encoder_only(base_model: Any) -> Tuple[nn.Module, nn.Module, int]:
     raise ContractError(f"Unsupported model for Encoder-Only extraction: {type(base_model)}")
 
 
+# FP32 锁定的生存-风险（3L+2）联合对数概率分解：
+#   P(valid) = (∏_{k=1}^L p_k(safe)) * p_end(AT_GOAL)
+#   P(t, r)  = (∏_{k=1}^{t-1} p_k(safe)) * p_t(r)，全部 3L+2 个互斥结果严格归一和为 1.0
 def factorized_survival_log_probs(
     step_logits: torch.Tensor,
     end_logits: torch.Tensor,
@@ -289,6 +304,7 @@ def pack_flat_outcome_log_probs(
     return torch.cat([lp_v.unsqueeze(1), lp_g.unsqueeze(1), masked], dim=1)
 
 
+# 梯度累积全块分母预统计：确保 NLL / Endpoint / Cell / Twins 四个子损失在微批次 GA 下与整批严格等价
 def compute_verifier_chunk_denominators(chunk: Sequence[Mapping[str, Any]]) -> Dict[str, int]:
     """Exact chunk-wide denominators guaranteeing <1e-6 GA parity on NLL+End+Cell+Twins."""
     d_nll = sum(int(b["outcome_idx"].shape[0]) for b in chunk)
@@ -309,6 +325,7 @@ def compute_verifier_chunk_denominators(chunk: Sequence[Mapping[str, Any]]) -> D
     return {"nll": max(1, d_nll), "end": d_end, "cell": d_cell, "twin": d_twin}
 
 
+# 模块 B：独立 Encoder-Only 空间接地验证器（~110M，仅提取编码器 + 词嵌入，大幅降低显存与延迟）
 class GroundedSurvivalVerifier(nn.Module):
     """Dedicated Encoder-Only (~110M) Spatial Verifier with closed-loop GRU & Survival-Hazard."""
 
@@ -408,16 +425,20 @@ class GroundedSurvivalVerifier(nn.Module):
                 k_grid = self.k_proj(e_grid) + self.k_2d.grid_bias().unsqueeze(0)
                 k_all = torch.cat([k_grid, self.k_out.expand(bsz, 1, -1)], dim=1)
                 v_all = torch.cat([self.v_proj(e_grid_pos), self.v_out.expand(bsz, 1, -1)], dim=1)
+                # --- 2D-NTM 3x3 局部移位注意力闭环追踪（零硬编码动作映射与碰撞物理）---
                 p_grid = F.one_hot(start_cell_idx, CANVAS_CELLS).float().view(bsz, CANVAS_SIZE, CANVAS_SIZE)
                 scale = float(self.gru_dim) ** -0.5
                 zs, cs, attns = [], [], []
                 for t in range(max_l):
+                    # 1) 结合当前动作表征 s_in 与上一格点读出 c_prev 更新隐状态 z_new
                     z_new = self.gru_cell(torch.cat([s_in[:, t], c_prev], dim=-1), z_prev)
+                    # 2) 纯神经网络预测 3x3 移位分布 k_3x3，经 unfold+bmm 平移空间概率图 p_grid
                     k_3x3 = F.softmax(self.shift_head(z_new), dim=-1)
                     patches = F.unfold(p_grid.unsqueeze(1), kernel_size=3, padding=1)
                     p_sh = torch.bmm(k_3x3.unsqueeze(1), patches).squeeze(1)
                     p_out = (1.0 - p_sh.sum(dim=-1, keepdim=True)).clamp(min=0.0)
                     p_ntm = torch.cat([p_sh, p_out], dim=-1)
+                    # 3) 融合微量内容注意力修正，读出当前格点状态 c_new 并更新追踪分布
                     q_t = self.q_proj(z_new).unsqueeze(1)
                     content_log = torch.bmm(q_t, k_all.transpose(1, 2)).squeeze(1) * scale
                     a_log = torch.log(p_ntm.clamp(min=1e-7)) + 0.1 * content_log
@@ -433,6 +454,7 @@ class GroundedSurvivalVerifier(nn.Module):
                     attns.append(a_log)
                 attn_logits = torch.stack(attns, dim=1)
                 step_logits = self.step_head(torch.cat([torch.stack(zs, dim=1), torch.stack(cs, dim=1)], dim=-1))
+                # 提取目标点周围 3x3 概率邻域 patch，辅助 6 类终点残差分类头判断是否到达或差一步
                 p_pad = F.pad(p_grid, (1, 1, 1, 1))
                 gr, gc = goal_cell_idx // CANVAS_SIZE, goal_cell_idx % CANVAS_SIZE
                 g_patch = p_pad[
@@ -490,6 +512,7 @@ class GroundedSurvivalVerifier(nn.Module):
             total = total + end_lambda * el
             metrics["end_loss"] = float(el.detach().item())
 
+        # Step-to-Cell 逐步空间定位监督（仅训练期启用，推理 0 开销；消融实验将其由 1.0 置为 0.0）
         ct = batch.get("cell_targets")
         if out["attn_logits"] is not None and ct is not None and cell_lambda > 0.0 and denoms["cell"] > 0:
             cm = (ct != -100).float()

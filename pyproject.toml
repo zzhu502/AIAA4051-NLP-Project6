@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aiaa4051-p6"
-version = "1.0.0"
-description = "AIAA 4051 NLP Project 6: Single-Goal 6x6 Grid Path Planning Generate-Verify-Repair"
+version = "2.0.0"
+description = "AIAA 4051 NLP Project 6: Decoupled 2D-Grounded Generate-Verify-Repair for Grid Path Planning"
 requires-python = ">=3.10"
 dependencies = []
 
@@ -23,8 +23,9 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["."]
+include = ["v3*"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
-testpaths = ["tests"]
+pythonpath = ["."]
+testpaths = ["tests_v3"]

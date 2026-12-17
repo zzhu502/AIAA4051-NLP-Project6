@@ -1,136 +1,110 @@
-# AIAA 4051 NLP Project 6 — Counterfactual Prefix-Action Tabu (CPAT) Decoding for Small-LM Grid Path Planning
+# AIAA 4051 NLP Project 6 — Decoupled 2D-Grounded Generate–Verify–Repair (GVR) for Grid Path Planning
 
-> **Standalone Single-Track Release (`rebuild-main`, anchored at sealed freeze `266b5245f7cb`)** · **Private Team Repository**
-> **Authors:** Zihong Zhu (`50026640`, `zzhu502@connect.hkust-gz.edu.cn`) · Yiyang Cai (`50026949`, `ycai514@connect.hkust-gz.edu.cn`) · Kedao Feng (`50026030`, `kfeng005@connect.hkust-gz.edu.cn`) — AI Thrust, Information Hub, HKUST (Guangzhou) *(Equal contribution: 33.3% each)*
-> **Regression Suite:** `20 passed, 0 failed, 0 skipped` · **Total Accountable GPU Spend:** `7.1514 actual GPU-h` (`7.4953 standalone-equiv GPU-h`, `35.8%` of 20 GPU-h cap on 1× RTX 4060 Ti 8GB; Peak VRAM `4.80 / 5.60 GB`, `0` OOM)
-
-This repository contains the complete refactored single-track source code (`src/p6_core/` pure-stdlib + `src/p6_models/`), audited frozen datasets, complete per-sample sealed-test prediction logs, compressed full compute ledger, final deliverables (LaTeX Report PDF, 56×86 cm Print Poster PDF & editable PowerPoint PPTX, 6–7 min Oral Script + 12-question Q&A guide), and all **14 formal trained model checkpoints** (hosted in Release [`v2.0-rebuild-weights`](https://github.com/zzhu502/AIAA4051-NLP-Project6/releases/tag/v2.0-rebuild-weights)).
-
----
-
-## 1. Headline Sealed-Test Results (`flan-t5-base`, 247.6M, `<= 4,000` Train Examples)
-
-Primary backbone selected formally on `dev` alone (`Score_dev = 0.288268` vs `flan-t5-small` `0.282442` and `bart-base` `0.277497`), evaluated once across zero-overlap `test_id` (`60` envs), `test_ood` (`60` double-error envs), and sealed high-obstacle `test_dense` (`150` envs):
-
-| Model / Decoding Arm | `test_id` E2E SR / Feas | `test_ood` E2E SR / Feas | `test_dense` E2E SR / Feas | Ctrl Repair `K=2` SR (ID / OOD / Dense) |
-| :--- | :---: | :---: | :---: | :---: |
-| `m3_std_sample_mean` — Direct `G` | `63.33%` / `66.67%` | `61.67%` / `63.33%` | `48.33%` / `48.33%` | — |
-| `m3_std_sample_mean` — `E_greedy` | `63.33%` / `68.33%` | `63.33%` / `65.00%` | `50.00%` / `50.00%` | `58.57%` / `52.86%` / `55.71%` |
-| `m3_std_sample_mean` — `S_s_greedy` (0 online exec) | `65.00%` / `68.33%` | `63.33%` / `65.00%` | `48.33%` / `48.33%` | `22.86%` / `21.43%` / `35.71%` |
-| **`m3_std_sample_mean` — `E_cpat` (Primary Std)** | **`76.67%` / `96.67%`** | **`75.00%` / `96.67%`** | **`63.33%` / `88.33%`** | **`80.00%` / `68.57%` / `74.29%`** |
-| **`m3_aug_noswap_4k` — `E_cpat` (Shortcut-Breaking)** | **`75.00%` / `95.00%`** | **`80.00%` / `98.33%`** | **`71.67%` / `93.33%`** | **`70.00%` / `65.71%` / `78.57%`** |
-
-- Eliminates Round-1 exact-repetition collapse (`90.9%–96.8% -> 0%`), achieves `0` regressions on `K=1 -> K=2` transitions, and yields statistically significant `env_hash`-clustered paired Bootstrap gains (`95%` CI strictly `> 0`) across all `18/18` within-arm comparisons.
-- Inference latency: `E_cpat` runs at `139.1 ms/example` (`+4.5 ms` over `E_greedy`, `2.81x` faster than self-verification).
+> **Course:** AIAA 4051 Natural Language Processing · HKUST (Guangzhou)
+> **Authors:** Zihong Zhu (`50026640`) · Yiyang Cai (`50026949`) · Kedao Feng (`50026030`) *(Equal contribution: 33.3% each)*
+> **Frozen Evaluation Anchor:** Production commit `e73a533` (`code_manifest_sha256`: `8c638ceb6125...`; current HEAD adds pure Chinese comments with **100% AST identity**, verified by `reproduce.py`)
+> **Quality & Efficiency:** `23/23` offline pytest PASS (`0` lines `> 120` chars) · Cumulative Compute: **`~8.56 / 20.0 GPU-h`** (`7.15h` Stage-1 foundation + `1.41h` Stage-2 decoupled architecture & 16-job sealed eval on instructor-approved `1× RTX 4060 Ti 8GB`, native `bf16`) · Gate 4 Peak VRAM: **`1.35 GiB` alloc / `1.78 GiB` res**
 
 ---
 
-## 2. Quick Start & Restoring Model Weights / Ledger
+## 1. Project Overview & Two-Stage Engineering Progression
 
-> **Private Repository Access**: Authenticate via GitHub CLI (`gh auth login`, recommended) or export `GITHUB_TOKEN` before downloading Release assets.
+This repository implements a compact, rule-compliant **Generate–Verify–Repair (GVR)** framework (`~333M` total parameters, zero hardcoded map-physics rules in neural decoding) for **PPNL Single-Goal Grid Path Planning** under strict `≤ 4,000` training examples, `≤ 3.0` epochs, and `≤ 20.0 GPU-h` total compute:
+
+1. **Stage 1 — Core Infrastructure & Unified Multitask Exploration (`7.15 GPU-h`, preserved in Git branch `rebuild-main`):**
+   Established the five foundational systems primitives reused throughout the project (strict 1-based executor with upstream AST parity, `forbid_online_executor()` zero-leakage guard, subword prefix-trie CPAT decoding, cluster-Bootstrap evaluator, and single append-only compute ledger) and studied single-checkpoint multitask Seq2Seq (`Flan-T5-base` + ST-CoT). Structural training-set audits and `dev` diagnostics revealed `17.7%` D4 layout symmetry (`656 → 540`), `49.9%` delayed-collision prefix lock-in, ST-CoT latency/shortcut bottlenecks (`391 ms/ex`), and `7×7` numeric extrapolation collapse (`|d|=6`).
+2. **Stage 2 — Decoupled 2D-Grounded GVR, Ablation & Frozen Sealed Evaluation (`1.41 GPU-h`):**
+   Consolidated the codebase into 8 clean modules (`v3/` + `run_v3.py`) with strict D4-canonical environment isolation (`0` overlap across all 6 splits), decoupling planning and verification into:
+   - **`SpatialPlanner` (`google-t5/t5-base`, `~223M`, `dev`-selected over `Flan-T5-base` and `BART-base`):** Digit-free unary spatial displacement (**`alpha_unary`**, `max_length=512`, `2,600 G + 400 R`) eliminating unseen-digit collapse on `7×7`.
+   - **`GroundedSurvivalVerifier` (Encoder-Only `google-t5/t5-base`, `~110M`, `10.4–10.7 ms/ex`):** `9×9` wall-framed canvas (`W O B S G |`) + learned **`3×3` Shift-Attention (2D-NTM)** (`F.unfold + torch.bmm`, zero hardcoded `MOVES`) + FP32-locked **Factorized Survival-Hazard (`3L+2`)** + **Step-to-Cell grounding supervision (`cell_lambda=1.0`)**, trained on `920` pure 4-edit single-error V samples (`0` Swap invalid, dev-calibrated `T=1.0000`).
+   - **Multi-Scale Adaptive CPAT + Reciprocal Planning (`v3_multiscale`):** Adaptive `Global / Step-k / Rewind` branching, `no_backtrack` on repair candidates, and zero-online-executor **Arm S** strictly enforced by `forbid_online_executor()`.
+
+See [docs/architecture_evolution.md](docs/architecture_evolution.md) for the complete technical progression, disclosures, and error analysis.
+
+---
+
+## 2. Official Gate 4 Sealed Evaluation Results (`16/16 ok`, Independently Audited)
+
+All 9 checkpoints were frozen in [artifacts/v3/freeze_manifest.json](artifacts/v3/freeze_manifest.json) prior to a single atomic `O_CREAT|O_EXCL` unlock ([sealed_test_opened.lock](artifacts/v3/sealed_test_opened.lock)). All rates in `%`; `Valid FR` = Valid False Reject Rate; `Inv FA` = Invalid False Accept Rate.
+
+| System (`search_protocol`) | Split | Direct G (SR / Feas / Opt) | Arm E (SR / Opt / Reg / ms) | **Arm S Zero-Exec** (SR / Opt / Orc / Reg / ms) | **Verify** (F1 / Valid FR / Inv FA / Joint / ms) | Ctrl Repair (SR / Feas / Opt) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **`primary_full`** (`v3_multiscale`) | **`test_id`** | **`81.7` / `81.7` / `81.7`** | **`98.3`** / `90.0` / `0` / `111.9` | **`98.3`** / `90.0` / `98.3` / `0` / `132.8` | **`100.0`** / `0.0` / `0.0` / **`100.0`** / `10.4` | **`98.3`** / `98.3` / `96.7` |
+| **`primary_full`** (`v3_multiscale`) | **`test_ood`** | `76.7` / `76.7` / `76.7` | **`96.7`** / `83.3` / `0` / `140.5` | **`96.7`** / `83.3` / `96.7` / `0` / `160.2` | **`100.0`** / `0.0` / `0.0` / **`100.0`** / `10.6` | **`98.3`** / `98.3` / `96.7` |
+| **`primary_full`** (`v3_multiscale`) | **`test_dense`** | `56.7` / `56.7` / `56.7` | **`85.0`** / `80.0` / `0` / `227.7` | **`85.0`** / `80.0` / `85.0` / `0` / `264.3` | **`100.0`** / `0.0` / `0.0` / **`100.0`** / `10.6` | **`86.7`** / `88.3` / `86.7` |
+| **`primary_full`** (`v3_multiscale`) | **`test_7x7`** | **`80.0` / `81.7` / `80.0`** | **`100.0`** / `90.0` / `0` / `108.8` | **`100.0`** / `90.0` / `100.0` / `0` / `124.0` | **`100.0`** / `0.0` / `0.0` / **`100.0`** / `10.7` | **`100.0`** / `100.0` / `100.0` |
+| `primary_ablation` (`cell_lambda=0`) | `test_id` | `81.7` / `81.7` / `81.7` | `98.3` / `90.0` / `0` / `114.4` | `81.7` / `81.7` / `95.0` / `0` / `502.7` | `58.3` / `0.0` / `72.5` / `27.5` / `10.5` | `98.3` / `98.3` / `96.7` |
+| `primary_ablation` (`cell_lambda=0`) | `test_ood` | `76.7` / `76.7` / `76.7` | `96.7` / `83.3` / `0` / `139.3` | `73.3` / `71.7` / `96.7` / `2` / `522.1` | `61.9` / `0.0` / `67.5` / `27.5` / `10.5` | `98.3` / `98.3` / `96.7` |
+| `primary_ablation` (`cell_lambda=0`) | `test_dense` | `56.7` / `56.7` / `56.7` | `85.0` / `80.0` / `0` / `225.5` | `56.7` / `56.7` / `71.7` / `0` / `498.4` | `58.3` / `0.0` / `72.5` / `27.5` / `10.4` | `86.7` / `88.3` / `86.7` |
+| `primary_ablation` (`cell_lambda=0`) | `test_7x7` | `80.0` / `81.7` / `80.0` | `100.0` / `90.0` / `0` / `113.0` | `80.0` / `80.0` / `95.0` / `0` / `544.7` | `60.1` / `0.0` / `70.0` / `30.0` / `10.6` | `100.0` / `100.0` / `100.0` |
+| `e1_t5_base` (`legacy_e1`) | `test_id` | `61.7` / `61.7` / `61.7` | `86.7` / `83.3` / `0` / `134.0` | `61.7` / `61.7` / `61.7` / `0` / `212.4` | `58.3` / `0.0` / `72.5` / `27.5` / `7.3` | `93.3` / `95.0` / `93.3` |
+| `e1_t5_base` (`legacy_e1`) | `test_ood` | `63.3` / `63.3` / `63.3` | `91.7` / `76.7` / `0` / `133.8` | `63.3` / `63.3` / `63.3` / `0` / `214.1` | `60.9` / `2.5` / `67.5` / `27.5` / `7.2` | `95.0` / `96.7` / `95.0` |
+| `e1_t5_base` (`legacy_e1`) | `test_dense` | `36.7` / `36.7` / `36.7` | `75.0` / `68.3` / `0` / `176.5` | `36.7` / `36.7` / `36.7` / `0` / `202.1` | `58.3` / `0.0` / `72.5` / `27.5` / `7.6` | `76.7` / `86.7` / `71.7` |
+| `e1_t5_base` (`legacy_e1`) | `test_7x7` | `66.7` / `71.7` / `66.7` | `86.7` / `80.0` / `0` / `127.6` | `66.7` / `66.7` / `66.7` / `0` / `217.1` | `60.1` / `0.0` / `70.0` / `30.0` / `7.7` | `85.0` / `96.7` / `85.0` |
+| `e1_flan_t5_base` (`legacy_e1`) | `test_id` | `58.3` / `58.3` / `58.3` | `88.3` / `86.7` / `0` / `136.1` | `58.3` / `58.3` / `58.3` / `0` / `231.7` | `58.3` / `0.0` / `72.5` / `27.5` / `8.5` | `95.0` / `96.7` / `95.0` |
+| `e1_flan_t5_base` (`legacy_e1`) | `test_ood` | `63.3` / `63.3` / `63.3` | `91.7` / `76.7` / `0` / `149.1` | `63.3` / `63.3` / `63.3` / `0` / `236.9` | `61.9` / `0.0` / `67.5` / `27.5` / `8.4` | `96.7` / `100.0` / `95.0` |
+| `e1_bart_base` (`legacy_e1`) | `test_id` | `58.3` / `58.3` / `58.3` | `81.7` / `80.0` / `0` / `58.4` | `58.3` / `58.3` / `58.3` / `0` / `91.0` | `58.3` / `0.0` / `72.5` / `27.5` / `3.7` | `91.7` / `98.3` / `91.7` |
+| `e1_bart_base` (`legacy_e1`) | `test_ood` | `63.3` / `63.3` / `63.3` | `78.3` / `73.3` / `0` / `67.7` | `63.3` / `63.3` / `63.3` / `0` / `98.3` | `60.1` / `0.0` / `70.0` / `25.0` / `3.3` | `91.7` / `98.3` / `91.7` |
+
+- **Statistical Significance (`Arm S`, D4-Clustered Paired Bootstrap `n=60`, `seed=42`, exact McNemar `p ≤ 0.00195`):**
+  - `Full − Ablation`: `ID +16.67pp [+8.33, +26.67]` *(frozen)* · `OOD +23.33pp [+13.33, +33.33]` · `Dense +28.33pp [+16.67, +40.00]` · `7×7 +20.00pp [+10.00, +31.67]`.
+  - `Full − E1 T5`: `ID +36.67pp [+25.00, +48.33]` · `OOD +33.33pp [+21.67, +45.00]` · `Dense +48.33pp [+35.00, +61.67]` · `7×7 +33.33pp [+23.33, +45.00]`.
+- **Key Highlights:** Zero-executor `Arm S` rescues `51` failed tasks (`177/240 → 228/240`, `0` regressions, `0` selection loss), cuts latency `3.0×` vs ungrounded ablation (`170.3 ms` vs `517.0 ms`), solves **`5/5` unseen `|d|=6` tasks** and **`31/31` new `row/col=6` tasks** zero-shot on `7×7`, and cleanly separates `228/228` valid candidates (`P ≥ 0.9995`) from `248/248` invalid candidates (`P ≤ 8.4e-5`), including **`104/104` real same-displacement collisions**.
+
+---
+
+## 3. One-Command Verification & Live Reproduction
 
 ```bash
-gh auth login
-gh repo clone zzhu502/AIAA4051-NLP-Project6
-cd AIAA4051-NLP-Project6
+# 1. Run full offline regression suite (23/23 PASS in ~6s, zero GPU)
+pytest tests_v3 -v
+
+# 2. Pure-CPU complete Gate 4 audit (~2s, zero GPU, zero disk writes):
+#    Verifies e73a533 AST identity, lock & checkpoint SHA-256, 15/15 zero D4 overlap,
+#    exact <1e-12 re-scoring of all 5,120 predictions, 8 Bootstraps, 104 same-disp
+#    collisions, 12 residual failures, and the 84-entry compute ledger.
+python reproduce.py --audit-all
+
+# 3. Live interpretable inference walkthrough on real frozen weights (works on CPU or GPU):
+#    Displays alpha_unary prompt -> Direct G -> 2D-NTM per-step cell trace -> Arm S repair
+#    and asserts 100% action-for-action match against frozen predictions.jsonl.
+python reproduce.py --demo-case test_7x7
 ```
-
-### Restore Compressed Ledger & Trained Model Checkpoints (`v2.0-rebuild-weights`)
-
-Because GitHub enforces a `100 MB` single-file Git limit, `artifacts/runs/cost_ledger.jsonl` (`89 MB` raw) is stored in Git as `artifacts/runs/cost_ledger.jsonl.gz` (`2.9 MB`), and all **14 formal trained `final_model/` checkpoints** (`~9.83 GiB` total) are hosted in Release [`v2.0-rebuild-weights`](https://github.com/zzhu502/AIAA4051-NLP-Project6/releases/tag/v2.0-rebuild-weights) across 7 `< 2 GiB` archives with `SHA256SUMS.txt`:
-
-```bash
-# Pure offline (0 network): restore artifacts/runs/cost_ledger.jsonl from .gz
-bash scripts/download_weights.sh ledger
-
-# Recommended (~3.70 GiB): restore the 4 flagship M3 checkpoints + cost ledger
-bash scripts/download_weights.sh core
-
-# All 5 M3 multitask checkpoints (~4.62 GiB) + cost ledger
-bash scripts/download_weights.sh m3
-
-# All 9 M0 per-task baseline checkpoints (~5.21 GiB) + cost ledger
-bash scripts/download_weights.sh m0
-
-# Full (~9.83 GiB): restore ALL 14 formal trained checkpoints + cost ledger
-bash scripts/download_weights.sh all
-
-# Review Only (~2 MB): download standalone Report/Poster/PPTX/Tables bundle
-bash scripts/download_weights.sh review
-```
-
-### Release Weight Inventory (`v2.0-rebuild-weights`, 14/14 Formal Models)
-
-| Release Asset | Models Included (Checkpoint Hash Prefix) | Size |
-| :--- | :--- | :---: |
-| `weights_01_m3_primary_std.zip` | **`m3_std_sample_mean`** (`ff449ffc8bc3`, Primary) + `m3_std_stcot` (`212bd39d10db`) | `~1.85 GiB` |
-| `weights_02_m3_aug_and_2k_part1.zip` | **`m3_aug_noswap_4k`** (`9c0e981020b0`, Best OOD/Dense) + `m3_aug_noswap_2k` (`ee2497e76d1e`) | `~1.85 GiB` |
-| `weights_03_m3_std_2k.zip` | `m3_std_2k` (`b0ab5e913e0e`, 2k Budget Ablation) | `~0.92 GiB` |
-| `weights_04_m0_flan_t5_base_part1.zip` | `dev/m0_flan_t5_base` `train_generate` + `train_verify` (2 models) | `~1.85 GiB` |
-| `weights_05_m0_flan_t5_base_part2.zip` | `dev/m0_flan_t5_base` `train_repair` (1 model) | `~0.92 GiB` |
-| `weights_06_m0_bart_base.zip` | `dev/m0_bart_base` `train_generate` + `train_verify` + `train_repair` (3 models) | `~1.57 GiB` |
-| `weights_07_m0_flan_t5_small.zip` | `dev/m0_flan_t5_small` `train_generate` + `train_verify` + `train_repair` (3 models) | `~0.87 GiB` |
-| `NLP_Project6_Review_Bundle_v2.zip` | Standalone Report PDF, Poster PDF & PPTX, Oral Script, and Exported Summary Tables | `~2 MB` |
-| `SHA256SUMS.txt` | Exact SHA-256 verification checksums for all 8 Release archives | `< 1 KB` |
 
 ---
 
-## 3. Repository Structure
+## 4. Clean Repository Layout & Code Map
 
 ```text
-AIAA4051-NLP-Project6/
-├── report/                             # Camera-ready NeurIPS-style report (main.pdf, main.tex, figures/, .sty, .bib)
-├── poster/                             # 56x86 cm print poster (poster.pdf, poster.tex, poster.pptx, build_pptx.py, figures/, oral_script.md)
-├── configs/experiments.json            # Full hyperparameter grid, 3 M0 baselines, and M3 multitask/ablation specs
-├── prompts/                            # Whitelist-enforced public prompt templates (grid.txt, tasks.json)
-├── src/
-│   ├── p6_core/                        # 100% Python stdlib core (executor, data, parser, scorer, ledger)
-│   └── p6_models/                      # Prompts, CPAT subword-trie decoding, GVR pipeline, unified Trainer
-├── scripts/                            # build_data.py, build_aug_data.py, run.py, diagnose.py, export_tables.py, download_weights.sh
-├── tests/                              # 20 offline contract, decoding, parity, and lock-integrity tests
-├── artifacts/
-│   ├── data/                           # Audited zero-overlap splits (standard, standard_2k, aug_noswap_2k, aug_noswap_4k + parity audits)
-│   └── runs/
-│       ├── reports/                    # Exported master tables & JSON bundles (final_full_8arms, final_standard_6arms)
-│       ├── test_once/                  # Frozen sealed-test predictions & eval_manifest.json (8 arms × 3 splits)
-│       ├── dev/ & final_train/         # Dev primary selection outputs & training manifests (weights in Release)
-│       ├── freeze_manifest.json        # Cryptographic Step 5 lock manifest (git commit 266b5245f7cb)
-│       ├── primary_selection.json      # Unrounded dev model selection audit
-│       ├── sealed_test_opened.lock     # One-shot Step 5 seal audit record
-│       └── cost_ledger.jsonl.gz        # Complete 143,915-record dual compute ledger (decompress via download_weights.sh ledger)
-├── 项目要求/ & 数据与接口约定/           # Official AIAA 4051 project specification & evaluation rubric PDFs
-└── AGENTS.md                           # Workspace architecture, hardware disclosure, and reproducibility guardrails
+NLP_Project6/
+├── README.md                        # Project overview, official Gate 4 scoreboard & verification commands
+├── reproduce.py                     # 1-command CPU full audit + live interpretable single-case walkthrough
+├── run_v3.py                        # Declarative CLI for data build, pilot, training, dev eval, & test-once
+├── v3/                              # Core 8-module package (PEP8 <= 120 chars, Chinese comments, AST === e73a533)
+│   ├── grid.py                      # 1-based strict executor, forbid_online_executor(), D4 hash, upstream AST parity
+│   ├── data.py                      # D4 split, 4k union registry, non-degenerate 2-err builder, O_CREAT|O_EXCL lock
+│   ├── prompts.py                   # alpha_unary digit-free spatial frame & 9x9 W O B S G | canvas + span checks
+│   ├── model.py                     # SpatialPlanner + Encoder-Only 2D-NTM GroundedSurvivalVerifier (3L+2)
+│   ├── cpat.py                      # Stateless prefix-trie Multi-Scale CPAT (hard ban, soft tabu, no_backtrack)
+│   ├── engine.py                    # bf16 exact-GA trainer, T>=1 calibration, isolated Arm E & Arm S pipelines
+│   └── eval.py                      # sample_id scorer, anti-shortcut & ECE metrics, D4 Bootstrap, ComputeLedger
+├── configs/v3.json                  # Single declarative experiment configuration & pinned HuggingFace revisions
+├── tests_v3/                        # 23 offline anti-leakage, GA parity, CPAT, & lock regression tests
+├── artifacts/v3/                    # Frozen lightweight manifests, cost_ledger.jsonl, & 16 sealed summaries/preds
+├── docs/architecture_evolution.md   # Technical progression, audit disclosures, & residual error analysis
+├── report/                          # Final course report (LaTeX + PDF)
+└── poster/                          # Final course poster (PDF + charts)
 ```
 
-> **Quick Result Trace (Table → Raw JSON → Per-Sample Trace):** To verify e.g. Primary `test_dense` `E_cpat` (`38/60 = 63.33%`), look up key `m3_std_sample_mean:test_dense` in `artifacts/runs/test_once/eval_manifest.json` → open `eval_summary.json` (`scores.end_to_end.E_cpat`) → inspect per-sample rounds in `pred_e2e_E_cpat.jsonl` (e.g., `p6_test_dense_generate_00007`).
+### Paper-to-Code Traceability Map
 
----
-
-## 4. Pure-CPU Verification & Reproducibility (No GPU Required)
-
-```bash
-# 1. Install package in editable mode (Python 3.11+)
-pip install -e .
-
-# 2. Run offline regression suite (20/20 passed)
-pytest -v
-
-# 3. Restore compressed compute ledger and regenerate master tables purely on CPU
-bash scripts/download_weights.sh ledger
-python3 scripts/export_tables.py \
-  --eval-manifest artifacts/runs/test_once/eval_manifest.json \
-  --strict \
-  --dataset-dir artifacts/data/standard \
-  --lock-path artifacts/runs/sealed_test_opened.lock \
-  --ledger-path artifacts/runs/cost_ledger.jsonl \
-  --primary-selection artifacts/runs/primary_selection.json \
-  --out-dir artifacts/runs/reports/recheck_8arms
-```
-
----
-
-## 5. Reproducibility Anchors
-
-- **Frozen Experiment Commit:** Branch `rebuild-main`, commit `266b5245f7cbf286ee6c321c7ee8788d987dea39`
-- **Pinned Upstream PPNL Commit:** `5fd0376fc50ae9860bc986085165ebac5675fd44` (`executor-point-sg.py` SHA-256 `37546262...`)
-- **Hardware Disclosure (Instructor-Approved):** Single `NVIDIA GeForce RTX 4060 Ti 8GB` (Compute Capability `8.9`, native `bf16`), `torch 2.15.0+cu132`, `transformers 5.24.1`, `datasets 5.2.0`.
+| Method / Metric / Contract | Exact Implementation |
+| :--- | :--- |
+| Strict 1-based executor & `forbid_online_executor()` | [v3/grid.py](v3/grid.py) (`execute`, `forbid_online_executor`, `audit_upstream_parity`) |
+| D4 8-symmetry canonicalization & `O_CREAT\|O_EXCL` atomic lock | [v3/grid.py](v3/grid.py) (`compute_d4_canonical_env_hash`), [v3/data.py](v3/data.py) (`acquire_sealed_test_lock`) |
+| `4,000` cross-run union guard & reference-relative 2-error filter | [v3/data.py](v3/data.py) (`audit_and_register_training_run`, `propose_double_error`) |
+| Digit-free `alpha_unary` (`512` limit) & `9×9` canvas spans | [v3/prompts.py](v3/prompts.py) (`render_alpha_unary`, `render_beta_canvas`, `encode_prompt_with_spans`) |
+| Learned 2D-NTM `3×3` Shift-Attention & Survival-Hazard `3L+2` | [v3/model.py](v3/model.py) (`GroundedSurvivalVerifier.forward`, `factorized_survival_log_probs`) |
+| Exact chunk-denominator GA & Step-to-Cell loss (`cell_lambda`) | [v3/model.py](v3/model.py) (`compute_verifier_chunk_denominators`, `compute_loss`), [v3/engine.py](v3/engine.py) (`run_training_loop`) |
+| Stateless Multi-Scale CPAT, `no_backtrack`, & Arm E/S isolation | [v3/cpat.py](v3/cpat.py) (`StatelessCPATLogitsProcessor`, `plan_branch_prefixes`), [v3/engine.py](v3/engine.py) (`run_arm_e_one`, `run_arm_s_one`) |
+| D4-clustered Bootstrap & cumulative `8.56 / 20.0 GPU-h` ledger | [v3/eval.py](v3/eval.py) (`cluster_paired_bootstrap`, `ComputeLedger`) |

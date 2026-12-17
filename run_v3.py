@@ -7,6 +7,15 @@ select-primary, oof-collect, oof-eval-verifier, oof-eval-2err, test-once, trace.
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 8（run_v3.py）：统一声明式实验 CLI 与一次性封存开箱编排器
+# 核心职责：
+#   1. 全命令统一走 _run_logged() 结算壁钟耗时、GPU-h 与峰值显存（GiB），失败同样入账
+#   2. train-planner / train-verifier：先设全局种子再建模型，严格校验 4,000 跨 run 并集与 Step-40 Pilot
+#   3. _parse_and_validate_freeze_manifest()：建锁前全量校验代码摘要、权重角色/SHA-256 与单因素消融
+#   4. cmd_test_once()：双确认 + 排他锁一次性执行 16 项封存评测与 D4 聚类配对 Bootstrap
+# =============================================================================
+
 import argparse
 import hashlib
 import json
@@ -151,6 +160,7 @@ def _cuda_vram_gb(dev: torch.device) -> Tuple[float, float]:
     )
 
 
+# 统一账本包装器：运行前检查 20 GPU-h 余量，重置显存峰值，结束及异常时均自动结算入账
 def _run_logged(
     ledger: ComputeLedger, run_id: str, phase: str, stage: str, dev: torch.device,
     fn: Callable[[], Tuple[Any, Dict[str, Any]]],
@@ -679,6 +689,7 @@ def cmd_oof_eval_2err(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: 
     _run_logged(ledger, args.run_id, "phase1", "e5_oof_2err", dev, _work)
 
 
+# 统一评测流水线：按共享初始 Direct G 缓存分别执行 Arm E 与严格零执行器 Arm S，禁止两臂反馈交叉
 def cmd_eval_split(
     cfg: Mapping[str, Any], args: argparse.Namespace, ledger: ComputeLedger, *,
     mode: str, split: str, auth: Optional[SealedTestAuthorization] = None,
@@ -836,6 +847,7 @@ def _strict_float(val: Any, name: str, *, lo: float, hi: Optional[float] = None,
     return f
 
 
+# 建锁前冻结矩阵严格预检：全部参数解析、代码哈希、权重 SHA-256/角色校验及消融差分检查均在建锁前完成
 def _parse_and_validate_freeze_manifest(
     cfg: Mapping[str, Any], fm: Mapping[str, Any], *, require_clean_git: bool = False
 ) -> Tuple[List[Tuple[str, argparse.Namespace]], str, str]:
@@ -1010,6 +1022,7 @@ def _validate_freeze_manifest(cfg: Mapping[str, Any], fm: Mapping[str, Any]) -> 
     _parse_and_validate_freeze_manifest(cfg, fm, require_clean_git=False)
 
 
+# Gate 4 一次性封存开箱主入口：先预检再建排他锁，隔离可选集异常，依次完成 16 项评测与配对 Bootstrap
 def cmd_test_once(cfg: Mapping[str, Any], args: argparse.Namespace, ledger: ComputeLedger) -> None:
     if not (args.unlock_sealed_test and args.confirm_once):
         raise ContractError("test-once requires BOTH --unlock-sealed-test and --confirm-once.")

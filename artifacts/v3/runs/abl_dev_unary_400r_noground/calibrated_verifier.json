@@ -1,0 +1,6 @@
+{
+  "verifier_dir": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/abl_v_no_ground",
+  "temperature": 1.0752408504486084,
+  "calibrated": true,
+  "run_id": "abl_dev_unary_400r_noground"
+}

@@ -1,0 +1,6 @@
+{
+  "verifier_dir": "/home/zzhu/projects/NLP_Project6/artifacts/v3/runs/e4_v4_ntm",
+  "temperature": 1.0,
+  "calibrated": true,
+  "run_id": "e5_dev_unary_0r_v4ntm"
+}

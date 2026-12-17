@@ -1,0 +1,101 @@
+{
+  "test_id_d4": 85,
+  "test_ood_d4": 84,
+  "split_status": {
+    "test_id": {
+      "status": "ok",
+      "rows": 200,
+      "d4_groups": 85
+    },
+    "test_ood": {
+      "status": "ok",
+      "rows": 200,
+      "d4_groups": 84
+    },
+    "test_dense": {
+      "status": "ok",
+      "rows": 200,
+      "d4_groups": 150,
+      "excluded_overlap_d4_count": 0
+    },
+    "test_7x7": {
+      "status": "ok",
+      "rows": 200,
+      "d4_groups": 109
+    }
+  },
+  "test_dense": {
+    "commit": "5fd0376fc50ae9860bc986085165ebac5675fd44",
+    "grid_size": 6,
+    "raw_env_count": 150,
+    "d4_group_count": 150,
+    "file_sha256": {
+      "1_goals_test_unseen_6x6more_obstacles_samples.json": "8825fee0599751b4da946b9b6a75808bd9aeff8a5595e8db9e833ee38828b16d"
+    },
+    "counts": {
+      "raw": 4500,
+      "accepted": 3058,
+      "unreach_or_short": 1378,
+      "dup_merged": 64
+    }
+  },
+  "test_7x7": {
+    "commit": "5fd0376fc50ae9860bc986085165ebac5675fd44",
+    "grid_size": 7,
+    "raw_env_count": 125,
+    "d4_group_count": 109,
+    "file_sha256": {
+      "1_goals_test_unseen_7x7_samples.json": "db358fd01da87004c2d62551e44cfcb506cb00e88aba29815ebc0fd1c288eb58"
+    },
+    "counts": {
+      "raw": 3750,
+      "accepted": 3027,
+      "unreach_or_short": 701,
+      "dup_merged": 22
+    }
+  },
+  "meta_6x6": {
+    "commit": "5fd0376fc50ae9860bc986085165ebac5675fd44",
+    "grid_size": 6,
+    "raw_env_count": 817,
+    "d4_group_count": 659,
+    "file_sha256": {
+      "1dev_set_6x6_samples.json": "aad6f181c4eff903c1f262ae009f2c3ac2d0f787abae4765c51976fd1ee8c574",
+      "1_goals_test_seen_6x6_samples.json": "ebdc305d207b0fda3d147b76ddd93fdecdb879dd5bd6acfad90bd242c15a2507",
+      "1goals_unseen_6x6_samples.json": "ee841e3adb907116471989331f0e4cffed16038c46592491abdd7bafd34d432e",
+      "1_train_set_6x6_samples.json": "b20a44269cff617abd5132d3ad209f72fb0ce92f78b4eaefc5aa8a92fac093e2"
+    },
+    "counts": {
+      "raw": 25080,
+      "unreach_or_short": 6116,
+      "accepted": 18692,
+      "dup_merged": 272
+    }
+  },
+  "ok_splits": [
+    "test_id",
+    "test_ood",
+    "test_dense",
+    "test_7x7"
+  ],
+  "upstream_parity": {
+    "required_id_ood": {
+      "checked_canonical": 630,
+      "non_canonical_illegal_extensions": 50,
+      "upstream_sha256": "375462625e1c133d5b469037c03a18cbc33160a31b2ba88a0da89a127364a6e4",
+      "parity": "100%"
+    },
+    "test_dense": {
+      "checked_canonical": 315,
+      "non_canonical_illegal_extensions": 25,
+      "upstream_sha256": "375462625e1c133d5b469037c03a18cbc33160a31b2ba88a0da89a127364a6e4",
+      "parity": "100%"
+    },
+    "test_7x7": {
+      "checked_canonical": 315,
+      "non_canonical_illegal_extensions": 25,
+      "upstream_sha256": "375462625e1c133d5b469037c03a18cbc33160a31b2ba88a0da89a127364a6e4",
+      "parity": "100%"
+    }
+  }
+}

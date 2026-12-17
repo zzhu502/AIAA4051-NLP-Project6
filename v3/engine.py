@@ -5,6 +5,15 @@ strictly isolated Arm E / Arm S (forbid_online_executor) pipelines.
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 6（v3/engine.py）：解耦 bf16 训练引擎、温度校准与严格隔离的 Arm E / Arm S 推理流水线
+# 核心职责：
+#   1. run_training_loop()：统一 <= 3.0 epochs，精确分母 GA、非有限梯度跳步、零副作用 Step-40 Pilot
+#   2. calibrate_verifier_temperature()：单参数 dev 温度校准（强制下界 T >= 1.0 防止过度锐化）
+#   3. run_arm_e_one()：执行器指导修复（多尺度 CPAT 硬禁忌 + Reciprocal + 正交首步，零退化零重复）
+#   4. run_arm_s_one()：全程运行在 forbid_online_executor() 内，纯神经 2D-NTM 自验证与软禁忌修复
+# =============================================================================
+
 import math
 import random
 import time
@@ -235,6 +244,7 @@ def _vram_gb(device: torch.device) -> Tuple[float, float]:
     )
 
 
+# 统一 bf16 训练循环：强制 epochs <= 3.0，检查 loss 与梯度范数有限性，支持无副作用第 40 步 Pilot 回调
 def run_training_loop(
     model: torch.nn.Module,
     batches_fn: Callable[[int], List[Dict[str, Any]]],
@@ -347,6 +357,7 @@ def run_training_loop(
     }
 
 
+# 验证器单标量温度校准：冻结其余权重仅优化 log_temperature，下界截断 min=0.0 保证 T >= 1.0
 def calibrate_verifier_temperature(
     verifier: GroundedSurvivalVerifier, batches: Sequence[Dict[str, Any]], *, steps: int = 40
 ) -> float:
@@ -468,6 +479,7 @@ def _validate_search_protocol(protocol: str) -> bool:
     return protocol == "legacy_e1"
 
 
+# Arm E（带执行器指导）：严格 0 退化、0 重复执行；通过 search_protocol 显式区分 legacy_e1 与 v3_multiscale
 def run_arm_e_one(
     planner: SpatialPlanner, tokenizer: Any, task: TaskView, initial_actions: Sequence[str], device: torch.device, *,
     repr_mode: str = "beta", max_rounds: int = 2, use_r_prompt: bool = True, use_rem: bool = True,
@@ -577,6 +589,7 @@ def run_arm_e_one(
     return _ret(cur_c, max_rounds)
 
 
+# Arm S（零在线执行器）：整段逻辑包裹在 forbid_online_executor() 上下文内，任何执行器调用直接报错
 def run_arm_s_one(
     planner: SpatialPlanner, verifier: GroundedSurvivalVerifier, planner_tokenizer: Any, verifier_tokenizer: Any,
     task: TaskView, initial_actions: Sequence[str], device: torch.device, *, repr_mode: str = "beta",
@@ -592,6 +605,7 @@ def run_arm_s_one(
     use_of = not is_legacy
     early_stop = not is_legacy
     t0 = time.perf_counter()
+    # 关键隔离边界：进入零在线执行器守卫，禁止一切 execute() 调用
     with forbid_online_executor():
         p0, s0 = score_plan_with_verifier(
             verifier, verifier_tokenizer, task, initial_actions, device,

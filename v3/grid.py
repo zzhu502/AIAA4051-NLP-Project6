@@ -6,6 +6,15 @@ Zero third-party dependencies (never imports torch or transformers).
 
 from __future__ import annotations
 
+# =============================================================================
+# 模块 1（v3/grid.py）：网格底层原语与零泄漏执行器（100% 纯标准库，零 torch 依赖）
+# 核心职责：
+#   1. 严格 1-based 单目标网格执行器 execute()（遇首错立即中止并记录完整轨迹）
+#   2. ContextVar 运行时防泄漏守卫 forbid_online_executor()（硬性禁止 Arm S 调用执行器）
+#   3. D4 八对称规范化哈希（4 次旋转 x 2 次镜像）消除几何等价布局泄漏
+#   4. 离线最短路 / 最少转弯路 / Layer-2 上游官方执行器 AST 一致性核验
+# =============================================================================
+
 import ast
 import contextvars
 import hashlib
@@ -61,6 +70,7 @@ _PROTECTED = (
     "src",
     "scripts",
 )
+# 运行时上下文守卫：在 Arm S（零在线执行器推理）内设为 True，任何调用 execute() 均触发 ContractError
 _ONLINE_EXECUTOR_FORBIDDEN: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "v3_online_executor_forbidden", default=False
 )
@@ -186,6 +196,7 @@ def compute_raw_env_hash(cells: Sequence[Sequence[int]]) -> str:
     return sha256_canon({"h": len(cells), "w": len(cells[0]), "cells": [list(r) for r in cells]})
 
 
+# 计算 D4 八对称规范哈希：枚举 4 种旋转及其左右镜像，取字典序最小矩阵，杜绝几何等价环境跨划分泄漏
 def compute_d4_canonical_env_hash(cells: Sequence[Sequence[int]]) -> str:
     """Collapse all 8 D4 symmetries (4 rotations x 2 reflections) into one hash."""
     cur = tuple(tuple(int(v) for v in row) for row in cells)
@@ -202,6 +213,7 @@ def manhattan(a: Coord, b: Coord) -> int:
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
+# 严格 1-based 单目标执行器：按步骤依次校验 非法词 -> 越界 -> 撞障 -> 终点到达，遇首个错误立即返回
 def execute(task: TaskView, actions: Sequence[str]) -> ExecutionResult:
     """Strict 1-based single-goal grid executor (stops immediately on first error)."""
     if _ONLINE_EXECUTOR_FORBIDDEN.get():
@@ -262,6 +274,7 @@ def shortest_path(task: TaskView) -> Optional[List[str]]:
     return path
 
 
+# 确定性最少转弯最短路（动态规划，平局按 CANONICAL_ACTIONS 固定顺序打破，仅用于离线构造参考标签）
 def min_turn_shortest_path(task: TaskView) -> Optional[List[str]]:
     """Deterministic shortest path minimizing turns (tie-broken strictly by CANONICAL_ACTIONS)."""
     dist_g = bfs_dist_to_goal(task)
@@ -335,6 +348,7 @@ def four_neighbor_affordance(task: TaskView, actions: Sequence[str]) -> List[Tup
     return out
 
 
+# 互反动作变换：将反向规划（Goal -> Start）动作序列逆序并逐项取反方向，用于 Reciprocal Planning
 def reverse_invert_actions(actions: Sequence[str]) -> List[str]:
     """Pure action-sequence reversal + direction inversion (no dummy TaskView)."""
     return [INVERSE_MOVE.get(a, a) for a in reversed(actions)]
@@ -348,6 +362,7 @@ def invert_task_and_plan(
     return rev_task, (None if actions is None else reverse_invert_actions(actions))
 
 
+# Layer-2 官方执行器一致性核验：先检 SHA-256，再用 AST 仅提取 is_goal 函数，零副作用逐条比对返回码
 def load_upstream_is_goal(
     executor_path: Path | str, *, expected_sha256: str = OFFICIAL_EXECUTOR_SHA256
 ) -> Tuple[Callable[..., int], str]:
