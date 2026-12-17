@@ -1,0 +1,11 @@
+# Core runtime & GPU training/inference dependencies (Python >= 3.10)
+# Verified on Python 3.11.18, PyTorch 2.15.0+cu132, Transformers 5.24.1
+torch>=2.1
+transformers>=5.0
+accelerate>=1.0
+tokenizers>=0.20
+safetensors>=0.4
+sentencepiece>=0.2
+
+# Offline verification & test suite
+pytest>=8.0

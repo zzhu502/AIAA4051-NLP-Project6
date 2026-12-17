@@ -53,19 +53,28 @@ All 9 checkpoints were frozen in [artifacts/v3/freeze_manifest.json](artifacts/v
 
 ---
 
-## 3. One-Command Verification & Live Reproduction
+## 3. Setup, Weight Download & One-Command Reproduction
+
+> **Model Checkpoints (`checkpoint.pt`):** Because individual `.pt` checkpoints are `313–945 MB` (above GitHub's `100 MB` Git blob limit), all **9 frozen Gate 4 checkpoints** + `SHA256SUMS.txt` are hosted on **GitHub Releases** ([`v3.0-gate4-weights`](https://github.com/zzhu502/AIAA4051-NLP-Project6/releases/tag/v3.0-gate4-weights)) and downloaded/SHA-256-verified with one command below.
 
 ```bash
-# 1. Run full offline regression suite (23/23 PASS in ~6s, zero GPU)
+# 0. Install Python dependencies (Python >= 3.10)
+pip install -r requirements.txt
+
+# 1. Run full offline regression suite (23/23 PASS in ~6s, zero GPU, zero weights needed)
 pytest tests_v3 -v
 
-# 2. Pure-CPU complete Gate 4 audit (~2s, zero GPU, zero disk writes):
+# 2. Download frozen checkpoints from GitHub Release (auto-verifies SHA-256 against freeze_manifest.json)
+python reproduce.py --download-weights primary   # 2 Primary Full checkpoints (~1.27 GB, for live demos)
+# python reproduce.py --download-weights all     # All 9 frozen checkpoints (~5.18 GB, for 9/9 audit)
+
+# 3. Pure-CPU complete Gate 4 audit (~2s, zero GPU, zero disk writes):
 #    Verifies e73a533 AST identity, lock & checkpoint SHA-256, 15/15 zero D4 overlap,
 #    exact <1e-12 re-scoring of all 5,120 predictions, 8 Bootstraps, 104 same-disp
 #    collisions, 12 residual failures, and the 84-entry compute ledger.
 python reproduce.py --audit-all
 
-# 3. Live interpretable inference walkthrough on real frozen weights (works on CPU or GPU):
+# 4. Live interpretable inference walkthrough on real frozen weights (CPU or GPU, ~10s on CPU):
 #    Displays alpha_unary prompt -> Direct G -> 2D-NTM per-step cell trace -> Arm S repair
 #    and asserts 100% action-for-action match against frozen predictions.jsonl.
 python reproduce.py --demo-case test_7x7
@@ -78,7 +87,9 @@ python reproduce.py --demo-case test_7x7
 ```text
 NLP_Project6/
 ├── README.md                        # Project overview, official Gate 4 scoreboard & verification commands
-├── reproduce.py                     # 1-command CPU full audit + live interpretable single-case walkthrough
+├── requirements.txt                 # Exact Python dependency specification (mirrors pyproject.toml)
+├── pyproject.toml                   # Package & pytest configuration
+├── reproduce.py                     # 1-command weight fetcher, CPU full audit, & live single-case walkthrough
 ├── run_v3.py                        # Declarative CLI for data build, pilot, training, dev eval, & test-once
 ├── v3/                              # Core 8-module package (PEP8 <= 120 chars, Chinese comments, AST === e73a533)
 │   ├── grid.py                      # 1-based strict executor, forbid_online_executor(), D4 hash, upstream AST parity
@@ -90,10 +101,11 @@ NLP_Project6/
 │   └── eval.py                      # sample_id scorer, anti-shortcut & ECE metrics, D4 Bootstrap, ComputeLedger
 ├── configs/v3.json                  # Single declarative experiment configuration & pinned HuggingFace revisions
 ├── tests_v3/                        # 23 offline anti-leakage, GA parity, CPAT, & lock regression tests
-├── artifacts/v3/                    # Frozen lightweight manifests, cost_ledger.jsonl, & 16 sealed summaries/preds
+├── artifacts/v3/                    # Frozen manifests, cost_ledger.jsonl, data splits & 16 sealed summaries/preds
+│                                    # (9 frozen checkpoint.pt files hosted on GitHub Release v3.0-gate4-weights)
 ├── docs/architecture_evolution.md   # Technical progression, audit disclosures, & residual error analysis
-├── report/                          # Final course report (LaTeX + PDF)
-└── poster/                          # Final course poster (PDF + charts)
+├── report/                          # Final 13-page course report (LaTeX + pure-vector TikZ + main.pdf)
+└── poster/                          # Final 56x86cm course poster (LaTeX + pure-vector TikZ + poster.pdf)
 ```
 
 ### Paper-to-Code Traceability Map

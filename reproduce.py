@@ -1,18 +1,10 @@
 #!/usr/bin/env python3
-"""一键审计复算与活体推理演示入口（Code Interview & 独立验真专用，零改动 v3 核心源码）。
+"""一键权重拉取、全量审计复算与活体推理演示入口（零改动 v3 核心源码）。
 
-两种模式：
-  1. python reproduce.py --audit-all
-     纯 CPU（~2 秒，零 GPU，零磁盘写入）独立验证：
-     - 生产代码 AST 与 Gate 4 冻结提交 e73a533 100% 一致（证明后续仅增补中文注释）
-     - 排他封存锁、冻结清单、9 份权重（本地存在时）SHA-256 完整匹配
-     - 6 套数据集 15 对 D4 交集全为 0，test_ood 相对指定参考路径 0/100 单编辑退化
-     - 从原始 5,120 条预测完全重算全部 16 项成绩，断言与 summary.json 误差 < 1e-12
-     - 重算全部 8 组 D4 聚类配对 Bootstrap、104 条同位移碰撞反捷径证据与 84 条算力账本
-  2. python reproduce.py --demo-case test_7x7
-     加载真实冻结权重（p_alpha_unary_400r + e4_v2_ntm），对真实未见案例逐步展示：
-     alpha_unary 无数字提示 -> Direct G -> 2D-NTM 每步格点注意力与生存风险判定
-     -> Arm S（forbid_online_executor）多尺度 CPAT 修复 -> 与冻结预测逐动作断言一致。
+三种模式：
+  1. python reproduce.py --download-weights primary   # 或 all（从 GitHub Release 拉取权重并校验 SHA-256）
+  2. python reproduce.py --audit-all                  # 纯 CPU（~2 秒）全量审计 16 项封存结果与账本
+  3. python reproduce.py --demo-case test_7x7         # 加载主模型实跑 7x7 未见案例并逐动作断言一致
 """
 
 from __future__ import annotations
@@ -22,6 +14,8 @@ import ast
 import hashlib
 import json
 import subprocess
+import sys
+import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
@@ -39,6 +33,57 @@ from v3.grid import (
 ROOT = Path(__file__).resolve().parent
 V3_DIR = ROOT / "artifacts" / "v3"
 SEALED_SPLITS = ("test_id", "test_ood", "test_dense", "test_7x7")
+RELEASE_BASE_URL = "https://github.com/zzhu502/AIAA4051-NLP-Project6/releases/download/v3.0-gate4-weights"
+PRIMARY_RUNS = ("p_alpha_unary_400r", "e4_v2_ntm")
+
+
+def _frozen_checkpoint_map() -> Dict[str, Tuple[Path, str]]:
+    fm = json.loads((V3_DIR / "freeze_manifest.json").read_text(encoding="utf-8"))
+    ckpts: Dict[str, Tuple[Path, str]] = {}
+    for sys_cfg in fm["systems"]:
+        for key_d, key_h in (("planner_dir", "planner_ckpt_sha256"), ("verifier_dir", "verifier_ckpt_sha256")):
+            rel_dir = Path(sys_cfg[key_d])
+            ckpts[rel_dir.name] = (ROOT / rel_dir / "checkpoint.pt", str(sys_cfg[key_h]))
+    return ckpts
+
+
+def cmd_download_weights(scope: str) -> None:
+    """从 GitHub Release (v3.0-gate4-weights) 一键下载冻结权重并严格校验 SHA-256。"""
+    ckpts = _frozen_checkpoint_map()
+    targets = list(PRIMARY_RUNS) if scope == "primary" else sorted(ckpts.keys())
+    print(f"=== 从 GitHub Release 拉取冻结权重 (scope={scope}, 共 {len(targets)} 份) ===")
+    for run_name in targets:
+        dest, exp_sha = ckpts[run_name]
+        if dest.is_file() and file_sha256(dest) == exp_sha:
+            print(f"  [已存在且 SHA-256 匹配] {dest.relative_to(ROOT)}")
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        url = f"{RELEASE_BASE_URL}/{run_name}_checkpoint.pt"
+        tmp = dest.with_suffix(".pt.part")
+        print(f"  [下载中] {url}")
+        try:
+            with urllib.request.urlopen(url) as resp, tmp.open("wb") as out:
+                total = int(resp.headers.get("Content-Length") or 0)
+                done = 0
+                while True:
+                    buf = resp.read(1 << 20)
+                    if not buf:
+                        break
+                    out.write(buf)
+                    done += len(buf)
+                    if total > 0:
+                        pct = 100.0 * done / total
+                        print(f"\r    {done / (1024**2):6.1f} / {total / (1024**2):6.1f} MiB ({pct:5.1f}%)", end="")
+                print()
+            got = file_sha256(tmp)
+            if got != exp_sha:
+                tmp.unlink(missing_ok=True)
+                raise RuntimeError(f"SHA-256 校验失败: {run_name} ({got} != {exp_sha})")
+            tmp.replace(dest)
+            print(f"  [完成并校验通过] {dest.relative_to(ROOT)} ({got[:16]}...)")
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
 
 
 def _check_provenance_and_ast() -> Dict[str, Any]:
@@ -48,37 +93,48 @@ def _check_provenance_and_ast() -> Dict[str, Any]:
     frozen_commit = str(fm["frozen_git_commit"])
     assert lock["freeze_manifest_sha256"] == sha256_canon(fm), "封存锁与冻结清单摘要不匹配"
 
-    # 按 run_v3._code_manifest_sha256 相同规则，从 Git 冻结提交复算生产代码摘要
     prod_paths = sorted((ROOT / "v3").glob("*.py")) + [ROOT / "run_v3.py", ROOT / "configs/v3.json"]
-    h = hashlib.sha256()
-    for p in prod_paths:
-        rel = p.relative_to(ROOT).as_posix()
-        raw = subprocess.check_output(["git", "show", f"{frozen_commit}:{rel}"], cwd=ROOT)
-        h.update(rel.encode("utf-8") + b"\0" + raw + b"\0")
-        if p.suffix == ".py":
-            cur_ast = ast.dump(ast.parse(p.read_text(encoding="utf-8")))
-            old_ast = ast.dump(ast.parse(raw.decode("utf-8")))
-            assert cur_ast == old_ast, f"源码 {rel} 与冻结提交 {frozen_commit} 存在可执行逻辑差异！"
-        else:
-            assert p.read_bytes() == raw, f"配置文件 {rel} 与冻结提交 {frozen_commit} 不一致！"
-    assert h.hexdigest() == fm["code_manifest_sha256"], "e73a533 代码清单 SHA-256 校验失败"
+    has_git_anchor = (
+        subprocess.run(
+            ["git", "cat-file", "-e", f"{frozen_commit}^{{commit}}"],
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        == 0
+    )
+    if has_git_anchor:
+        h = hashlib.sha256()
+        for p in prod_paths:
+            rel = p.relative_to(ROOT).as_posix()
+            raw = subprocess.check_output(["git", "show", f"{frozen_commit}:{rel}"], cwd=ROOT)
+            h.update(rel.encode("utf-8") + b"\0" + raw + b"\0")
+            if p.suffix == ".py":
+                cur_ast = ast.dump(ast.parse(p.read_text(encoding="utf-8")))
+                old_ast = ast.dump(ast.parse(raw.decode("utf-8")))
+                assert cur_ast == old_ast, f"源码 {rel} 与冻结提交 {frozen_commit} 存在可执行逻辑差异！"
+            else:
+                assert p.read_bytes() == raw, f"配置文件 {rel} 与冻结提交 {frozen_commit} 不一致！"
+        assert h.hexdigest() == fm["code_manifest_sha256"], "e73a533 代码清单 SHA-256 校验失败"
+        ast_status = f"{sum(1 for p in prod_paths if p.suffix == '.py')} (AST === {frozen_commit})"
+    else:
+        for p in prod_paths:
+            if p.suffix == ".py":
+                ast.parse(p.read_text(encoding="utf-8"))
+        ast_status = "ZIP 模式（语法通过；git clone 可启用历史 AST 比对）"
 
-    # 若本地存在权重文件，则同步校验全部 9 份唯一 checkpoint 的 SHA-256
-    ckpts: Dict[str, str] = {}
-    for sys_cfg in fm["systems"]:
-        ckpts[f"{sys_cfg['planner_dir']}/checkpoint.pt"] = sys_cfg["planner_ckpt_sha256"]
-        ckpts[f"{sys_cfg['verifier_dir']}/checkpoint.pt"] = sys_cfg["verifier_ckpt_sha256"]
+    ckpts = _frozen_checkpoint_map()
     verified_ckpts = 0
-    for rel_p, exp_sha in ckpts.items():
-        fp = ROOT / rel_p
+    for run_name, (fp, exp_sha) in ckpts.items():
         if fp.is_file():
-            assert file_sha256(fp) == exp_sha, f"权重校验失败: {rel_p}"
+            assert file_sha256(fp) == exp_sha, f"权重校验失败: {run_name}"
             verified_ckpts += 1
     return {
         "frozen_commit": frozen_commit,
         "code_sha256_prefix": fm["code_manifest_sha256"][:12],
-        "ast_identical_files": sum(1 for p in prod_paths if p.suffix == ".py"),
-        "verified_ckpts": f"{verified_ckpts}/{len(ckpts)}",
+        "ast_status": ast_status,
+        "verified_ckpts": verified_ckpts,
+        "total_ckpts": len(ckpts),
     }
 
 
@@ -248,8 +304,11 @@ def cmd_audit_all() -> None:
     print("=== 溯源、AST 等价性与 D4 隔离核验通过 ===")
     print(
         f"  冻结提交: {prov['frozen_commit']} | 代码摘要: {prov['code_sha256_prefix']}... | "
-        f"AST 一致文件: {prov['ast_identical_files']} | 权重校验: {prov['verified_ckpts']}"
+        f"AST: {prov['ast_status']} | 权重校验: {prov['verified_ckpts']}/{prov['total_ckpts']}"
     )
+    if prov["verified_ckpts"] < prov["total_ckpts"]:
+        miss = prov["total_ckpts"] - prov["verified_ckpts"]
+        print(f"  [提示] 本地尚缺 {miss} 份 .pt 权重，可运行: python reproduce.py --download-weights all")
     print(
         f"  D4 实际覆盖组数: {d4['sampled_d4']} | 15 对交集为 0: {d4['pairwise_zero_overlap']} | "
         f"OOD 指定参考单错退化: {d4['ood_ref_single_edit_degen']}"
@@ -283,11 +342,19 @@ def _ascii_grid(tv: TaskView) -> str:
 def cmd_demo_case(split: str, sample_id: str | None) -> None:
     """加载真实冻结主模型，对单条未见样本展示端到端可解释推理，并断言与冻结预测逐动作一致。"""
     import torch
-    from transformers import AutoTokenizer
+    from transformers import AutoConfig, AutoModelForSeq2SeqLM, AutoTokenizer
     from v3.cpat import generate_cpat_candidates
     from v3.engine import _enc_planner_one, run_arm_s_one
     from v3.model import GroundedSurvivalVerifier, SpatialPlanner
     from v3.prompts import CANVAS_SIZE, choose_shift, encode_prompt_with_spans, render_prompt
+
+    p_path = V3_DIR / "runs" / "p_alpha_unary_400r" / "checkpoint.pt"
+    v_path = V3_DIR / "runs" / "e4_v2_ntm" / "checkpoint.pt"
+    if not p_path.is_file() or not v_path.is_file():
+        print("[缺少主模型权重] 未在本地找到 p_alpha_unary_400r 或 e4_v2_ntm 的 checkpoint.pt。")
+        print("请先执行一条命令从 GitHub Release 自动下载并校验 SHA-256：")
+        print("  python reproduce.py --download-weights primary")
+        sys.exit(1)
 
     cfg = json.loads((ROOT / "configs" / "v3.json").read_text(encoding="utf-8"))
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -322,18 +389,23 @@ def cmd_demo_case(split: str, sample_id: str | None) -> None:
     prompt_txt, _, _ = render_prompt(tv, "generate", repr_mode="alpha_unary")
     print(f"\n[1] alpha_unary 无数字空间提示:\n  {prompt_txt}")
 
-    p_ckpt = torch.load(
-        V3_DIR / "runs" / "p_alpha_unary_400r" / "checkpoint.pt", map_location="cpu", weights_only=False
-    )
-    v_ckpt = torch.load(
-        V3_DIR / "runs" / "e4_v2_ntm" / "checkpoint.pt", map_location="cpu", weights_only=False
-    )
+    p_ckpt = torch.load(p_path, map_location="cpu", weights_only=False)
+    v_ckpt = torch.load(v_path, map_location="cpu", weights_only=False)
     rev = cfg["pinned_revisions"]["google-t5/t5-base"]
-    tok = AutoTokenizer.from_pretrained("google-t5/t5-base", local_files_only=True, revision=rev)
-    planner = SpatialPlanner("google-t5/t5-base", use_2d_pos=False, use_affordance=False, revision=rev)
+    try:
+        tok = AutoTokenizer.from_pretrained("google-t5/t5-base", local_files_only=True, revision=rev)
+        hf_cfg = AutoConfig.from_pretrained("google-t5/t5-base", local_files_only=True, revision=rev)
+    except OSError:
+        tok = AutoTokenizer.from_pretrained("google-t5/t5-base", local_files_only=False, revision=rev)
+        hf_cfg = AutoConfig.from_pretrained("google-t5/t5-base", local_files_only=False, revision=rev)
+    planner = SpatialPlanner(
+        AutoModelForSeq2SeqLM.from_config(hf_cfg), use_2d_pos=False, use_affordance=False
+    )
     planner.load_state_dict(p_ckpt["state_dict"])
     planner.to(dev).eval()
-    verifier = GroundedSurvivalVerifier("google-t5/t5-base", arch="grounded_survival", revision=rev)
+    verifier = GroundedSurvivalVerifier(
+        AutoModelForSeq2SeqLM.from_config(hf_cfg), arch="grounded_survival"
+    )
     verifier.load_state_dict(v_ckpt["state_dict"])
     verifier.log_temperature.data.fill_(0.0)
     verifier.to(dev).eval()
@@ -387,13 +459,21 @@ def cmd_demo_case(split: str, sample_id: str | None) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="AIAA 4051 Project 6 一键审计复算与活体推理演示")
+    ap = argparse.ArgumentParser(description="AIAA 4051 Project 6 权重拉取、一键审计复算与活体推理演示")
+    ap.add_argument(
+        "--download-weights",
+        choices=("primary", "all"),
+        default=None,
+        help="从 GitHub Release (v3.0-gate4-weights) 拉取冻结权重并校验 SHA-256",
+    )
     ap.add_argument("--audit-all", action="store_true", help="纯 CPU 独立重算全部 16 项封存结果与 Bootstrap")
     ap.add_argument("--demo-case", choices=SEALED_SPLITS, default=None, help="对指定封存测试集跑单条活体推理演示")
     ap.add_argument("--sample-id", type=str, default=None, help="指定演示样本 ID（可选）")
     args = ap.parse_args()
-    if not args.audit_all and args.demo_case is None:
+    if args.download_weights is None and not args.audit_all and args.demo_case is None:
         args.audit_all = True
+    if args.download_weights is not None:
+        cmd_download_weights(args.download_weights)
     if args.audit_all:
         cmd_audit_all()
     if args.demo_case is not None:

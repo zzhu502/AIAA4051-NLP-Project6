@@ -48,10 +48,15 @@ scratch/
 wandb/
 .ipynb_checkpoints/
 
-# Private individual interview & oral presentation prep (kept locally, excluded from GitHub)
+# Private individual interview, oral prep & internal local workspace docs (excluded from GitHub)
+AGENTS.md
 docs/code_interview_guide.md
 docs/interview_part*
 docs/poster_pre_*
+docs/v3_handoff/
+poster/oral_script.md
+数据与接口约定/
+项目要求/
 
 # Artifacts: ignore all local historical / bulky dirs by default, allowlist lightweight frozen V3 audit trails
 artifacts/*
